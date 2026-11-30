@@ -32,7 +32,7 @@
     "mlm.settings.label_ripple_width": "Desktop avatar width",
     "mlm.settings.label_ripple_mobile_width": "Mobile avatar width",
     "mlm.settings.label_ripple_ratio": "Avatar aspect ratio (H/W)",
-    "mlm.settings.label_ripple_corner": "Flush outer corner radius",
+    "mlm.settings.label_ripple_corner": "Avatar corner radius",
     "mlm.settings.btn_reset_ripple": "Reset defaults",
     "mlm.settings.section_zoom": "Avatar Zoom & Diagnostics",
     "mlm.settings.label_avatarzoom_desktop": "Avatar zoom (desktop)",

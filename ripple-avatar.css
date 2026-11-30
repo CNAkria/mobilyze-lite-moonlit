@@ -82,7 +82,7 @@ body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):
     outline: none !important;
     box-shadow: none !important;
     background: transparent !important;
-    border-radius: var(--mlm-ripple-corner, 10px) 0 0 0 !important;
+    border-radius: var(--mlm-ripple-corner, 10px) !important;
     overflow: hidden !important;
 }
 
@@ -99,14 +99,9 @@ body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):
     border: 0 !important;
     outline: none !important;
     box-shadow: none !important;
-    border-radius: var(--mlm-ripple-corner, 10px) 0 0 0 !important;
+    border-radius: var(--mlm-ripple-corner, 10px) !important;
     margin: 0 !important;
     padding: 0 !important;
-}
-
-body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes).mlm-avatar-right .mesAvatarWrapper .avatar,
-body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes).mlm-avatar-right .mesAvatarWrapper .avatar img {
-    border-radius: 0 var(--mlm-ripple-corner, 10px) 0 0 !important;
 }
 
 /* ─── Configurable 4-Edge Feather Mask: Bot ("你") vs User ("我") ──────────── */

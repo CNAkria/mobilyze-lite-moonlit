@@ -32,7 +32,7 @@
     "mlm.settings.label_ripple_width": "桌面端头像宽度",
     "mlm.settings.label_ripple_mobile_width": "移动端头像宽度",
     "mlm.settings.label_ripple_ratio": "头像高宽比例",
-    "mlm.settings.label_ripple_corner": "贴边外侧圆角",
+    "mlm.settings.label_ripple_corner": "头像圆角",
     "mlm.settings.btn_reset_ripple": "恢复默认参数",
     "mlm.settings.section_zoom": "头像点击放大与调试",
     "mlm.settings.label_avatarzoom_desktop": "头像点击放大（电脑版）",

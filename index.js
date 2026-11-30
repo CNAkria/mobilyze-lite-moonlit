@@ -177,6 +177,9 @@ async function bootstrap() {
                 cur.enabled = true;
                 cur.rippleAvatarEnabled = true;
                 cur.rippleFeatherEnabled = true;
+                if (!Number.isFinite(Number(cur.rippleFeatherStrength)) || Number(cur.rippleFeatherStrength) < 10) {
+                    cur.rippleFeatherStrength = DEFAULTS.rippleFeatherStrength;
+                }
             } else {
                 if (nativeVal !== null) {
                     cur.prevNativeAvatarStyle = nativeVal;

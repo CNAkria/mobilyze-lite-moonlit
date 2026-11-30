@@ -11,7 +11,7 @@ const MODULE   = 'settings';
 const EXT_NAME = 'mobilyze_moonlit';
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             3,
+    schemaVersion:             4,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -29,10 +29,10 @@ export const DEFAULTS = Object.freeze({
     featherBotRight:           true,
     featherUserTop:            false,
     featherUserBottom:         true,
-    featherUserLeft:           false,
-    featherUserRight:          true,
+    featherUserLeft:           true,
+    featherUserRight:          false,
     rippleHideUserAvatar:      false,
-    forceUserAvatarLeft:       true,
+    forceUserAvatarLeft:       false,
     relocateMesMeta:           true,
     textPaddingX:              12,
     rippleAvatarCorner:        10,
@@ -62,9 +62,18 @@ export function getSettings() {
         settings.schemaVersion = 2;
         saveSettings();
     }
-    if ((settings.schemaVersion ?? 1) < 3) {
-        settings.forceUserAvatarLeft = true;
-        settings.schemaVersion = 3;
+    if ((settings.schemaVersion ?? 1) < 4) {
+        if (settings.forceUserAvatarLeft === undefined) {
+            settings.forceUserAvatarLeft = false;
+        }
+        const userOnLeft = !!settings.forceUserAvatarLeft;
+        settings.featherUserBottom = true;
+        settings.featherUserLeft = !userOnLeft;
+        settings.featherUserRight = userOnLeft;
+        if (!Number.isFinite(Number(settings.rippleFeatherStrength)) || Number(settings.rippleFeatherStrength) < 10) {
+            settings.rippleFeatherStrength = 100;
+        }
+        settings.schemaVersion = 4;
         saveSettings();
     }
     for (const [key, defaultVal] of Object.entries(DEFAULTS)) {
@@ -203,7 +212,7 @@ function injectSettingsPanel() {
 
             <div class="mlm-range-row">
                 <div class="mlm-range-header">
-                    <span data-i18n="mlm.settings.label_ripple_corner">贴边外侧圆角</span>
+                    <span data-i18n="mlm.settings.label_ripple_corner">头像圆角</span>
                     <span class="mlm-range-value" id="mlm-ripple-corner-val">10px</span>
                 </div>
                 <input type="range" class="mlm-slider" id="mlm-ripple-corner" min="0" max="20" step="1">
@@ -333,6 +342,9 @@ export async function initSettings(onToggle, onDebugToggle, onSync) {
 
     $('#mlm-force-left').on('change', function () {
         settings.forceUserAvatarLeft = this.checked;
+        settings.featherUserLeft = !this.checked;
+        settings.featherUserRight = this.checked;
+        syncSettingsDrawerUI();
         saveSettings();
         notifySync();
     });
@@ -427,8 +439,8 @@ export async function initSettings(onToggle, onDebugToggle, onSync) {
         settings.featherBotRight = DEFAULTS.featherBotRight;
         settings.featherUserTop = DEFAULTS.featherUserTop;
         settings.featherUserBottom = DEFAULTS.featherUserBottom;
-        settings.featherUserLeft = DEFAULTS.featherUserLeft;
-        settings.featherUserRight = DEFAULTS.featherUserRight;
+        settings.featherUserLeft = !settings.forceUserAvatarLeft;
+        settings.featherUserRight = !!settings.forceUserAvatarLeft;
         settings.rippleAvatarCorner = DEFAULTS.rippleAvatarCorner;
         settings.rippleAvatarWidth = DEFAULTS.rippleAvatarWidth;
         settings.rippleAvatarMobileWidth = DEFAULTS.rippleAvatarMobileWidth;
