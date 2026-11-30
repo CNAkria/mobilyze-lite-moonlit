@@ -270,3 +270,58 @@ body.mlm-ripple-avatar.mlm-ripple-hide-user:not(.echostyle):not(.whisperstyle):n
     justify-content: flex-end;
     margin: 4px 0 8px;
 }
+
+#mlm-settings .mlm-subpanel {
+    margin: 2px 0 8px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.14));
+    background: rgba(0, 0, 0, 0.14);
+}
+
+#mlm-settings .mlm-subpanel-summary {
+    cursor: pointer;
+    user-select: none;
+    font-size: 0.88em;
+    opacity: 0.88;
+    padding: 4px 0;
+    list-style-position: inside;
+}
+
+#mlm-settings .mlm-subpanel-body {
+    padding-top: 6px;
+    border-top: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.1));
+}
+
+#mlm-settings .mlm-color-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0;
+    font-size: 0.9em;
+}
+
+#mlm-settings .mlm-color-control {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#mlm-settings input[type="color"].mlm-color-input {
+    width: 34px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.25));
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
+}
+
+#mlm-settings .mlm-color-hex {
+    font-family: monospace;
+    font-size: 0.86em;
+    opacity: 0.85;
+    min-width: 62px;
+    text-align: right;
+}
