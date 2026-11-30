@@ -4,7 +4,7 @@
     "js": "index.js",
     "css": "style.css",
     "author": "ZapoVerde / Rivelle (Isolated Avatar Fade Port)",
-    "version": "0.7.0",
+    "version": "0.6.0",
     "homePage": "https://github.com/CNAkria/mobilyze-lite-moonlit",
     "auto_update": true,
     "i18n": {
