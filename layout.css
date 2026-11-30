@@ -1,7 +1,7 @@
 /**
  * @file mobilyze-lite-moonlit/layout.css
- * @description Chat message container overrides with symmetric horizontal text padding
- *              and Mobilyze Lite float-wrap support.
+ * @description Chat message container overrides with symmetric horizontal text padding,
+ *              Mobilyze Lite float-wrap support, and optional unified left-aligned user layout.
  */
 
 :root {
@@ -43,7 +43,8 @@ body.mlm-active.mlm-wrap-active:not(.echostyle):not(.whisperstyle):not(.ripplest
     z-index:        2;
 }
 
-/* Optional: force user message avatars onto the left side too */
+/* ─── Unified Left-Aligned User & Bot Message Format ────────────────────────── */
+
 body.mlm-active.mlm-force-left:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .mesAvatarWrapper {
     float: left !important;
 }
@@ -51,14 +52,32 @@ body.mlm-active.mlm-force-left:not(.echostyle):not(.whisperstyle):not(.ripplesty
 body.mlm-active.mlm-force-left:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .ch_name > .flex-container {
     flex-direction: row !important;
     justify-content: flex-start !important;
+    padding-left: 0 !important;
+    padding-right: 8px !important;
+}
+
+body.mlm-active.mlm-force-left:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .ch_name .alignItemsBaseline > .name_text,
+body.mlm-active.mlm-force-left:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .ch_name .alignItemsBaseline > .timestamp {
+    order: initial !important;
+}
+
+body.mlm-active.mlm-force-left:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .name_text {
+    text-align: left !important;
+}
+
+body.mlm-active.mlm-force-left:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .ch_name small.timestamp {
+    margin-left: 14px !important;
+    margin-right: 0 !important;
 }
 
 body.mlm-active.mlm-force-left:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .ch_name > .mes_buttons,
 body.mlm-active.mlm-force-left:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .ch_name > .lacommon--quickActions {
     justify-content: flex-start !important;
+    padding-left: 0 !important;
+    padding-right: 8px !important;
 }
 
-/* ─── Symmetric Left & Right Text Padding (2.2 Fix) ────────────────────────── */
+/* ─── Symmetric Left & Right Text Padding ───────────────────────────────────── */
 
 body.mlm-active #chat .mes .mes_block .mes_text {
     padding-left:         var(--mlm-text-padding-x, 12px) !important;

@@ -11,7 +11,7 @@ const MODULE   = 'settings';
 const EXT_NAME = 'mobilyze_moonlit';
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             2,
+    schemaVersion:             3,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -21,8 +21,18 @@ export const DEFAULTS = Object.freeze({
     rippleAvatarEnabled:       true,
     rippleUseOriginalAvatar:   true,
     rippleFeatherEnabled:      true,
+    rippleFeatherStrength:     100,
+    rippleFeatherRange:        35,
+    featherBotTop:             false,
+    featherBotBottom:          true,
+    featherBotLeft:            false,
+    featherBotRight:           true,
+    featherUserTop:            false,
+    featherUserBottom:         true,
+    featherUserLeft:           false,
+    featherUserRight:          true,
     rippleHideUserAvatar:      false,
-    forceUserAvatarLeft:       false,
+    forceUserAvatarLeft:       true,
     relocateMesMeta:           true,
     textPaddingX:              12,
     rippleAvatarCorner:        10,
@@ -46,11 +56,15 @@ export function getSettings() {
     }
 
     const settings = ctx.extensionSettings[EXT_NAME];
-    // One-time migration from v0.3.x so Avatar Fade updates immediately activate bidirectional feathering
     if ((settings.schemaVersion ?? 1) < 2) {
         settings.rippleFeatherEnabled = true;
         settings.relocateMesMeta = true;
         settings.schemaVersion = 2;
+        saveSettings();
+    }
+    if ((settings.schemaVersion ?? 1) < 3) {
+        settings.forceUserAvatarLeft = true;
+        settings.schemaVersion = 3;
         saveSettings();
     }
     for (const [key, defaultVal] of Object.entries(DEFAULTS)) {
@@ -69,6 +83,19 @@ export function clampNumber(value, min, max, fallback) {
     const num = Number(value);
     if (!Number.isFinite(num)) return fallback;
     return Math.min(max, Math.max(min, num));
+}
+
+function renderDirectionGrid(prefix, titleKey, titleFallback) {
+    return `
+            <div class="mlm-feather-group">
+                <div class="mlm-feather-label" data-i18n="${titleKey}">${titleFallback}</div>
+                <div class="mlm-dir-grid">
+                    <label class="mlm-dir-cell"><input type="checkbox" id="${prefix}-top"><span data-i18n="mlm.settings.dir_top">上</span></label>
+                    <label class="mlm-dir-cell"><input type="checkbox" id="${prefix}-bottom"><span data-i18n="mlm.settings.dir_bottom">下</span></label>
+                    <label class="mlm-dir-cell"><input type="checkbox" id="${prefix}-left"><span data-i18n="mlm.settings.dir_left">左</span></label>
+                    <label class="mlm-dir-cell"><input type="checkbox" id="${prefix}-right"><span data-i18n="mlm.settings.dir_right">右</span></label>
+                </div>
+            </div>`;
 }
 
 function injectSettingsPanel() {
@@ -94,13 +121,13 @@ function injectSettingsPanel() {
                 <input type="checkbox" id="mlm-wrap">
                 <span data-i18n="mlm.settings.label_wrap">启用头像旁文字环绕</span>
             </label>
-            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_force_left" title="强制将用户消息头像也固定到左侧显示">
+            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_force_left" title="统一用户与角色消息框格式，将用户头像也居左对齐">
                 <input type="checkbox" id="mlm-force-left">
-                <span data-i18n="mlm.settings.label_force_left">强制所有头像居左</span>
+                <span data-i18n="mlm.settings.label_force_left">统一用户与角色格式（头像均居左）</span>
             </label>
-            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_relocate_meta" title="将楼层号、耗时、Token 移到消息操作图标行下方横向排列，避免撑高头像区">
+            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_relocate_meta" title="将楼层号、耗时、Token 移到消息操作图标行下方均分排布">
                 <input type="checkbox" id="mlm-relocate-meta">
-                <span data-i18n="mlm.settings.label_relocate_meta">将楼层/耗时/Token 移至操作栏下方</span>
+                <span data-i18n="mlm.settings.label_relocate_meta">将楼层/耗时/Token 移至操作栏下方均分</span>
             </label>
 
             <div class="mlm-range-row">
@@ -121,10 +148,30 @@ function injectSettingsPanel() {
                 <input type="checkbox" id="mlm-ripple-original">
                 <span data-i18n="mlm.settings.label_ripple_original">使用原图高清头像</span>
             </label>
-            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_ripple_feather" title="头像内侧 30% 与底部 40% 柔和羽化渐隐">
+            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_ripple_feather" title="控制边缘羽化渐隐效果总开关">
                 <input type="checkbox" id="mlm-ripple-feather">
                 <span data-i18n="mlm.settings.label_ripple_feather">启用边缘羽化渐隐</span>
             </label>
+
+            <div class="mlm-range-row">
+                <div class="mlm-range-header">
+                    <span data-i18n="mlm.settings.label_feather_strength">羽化强度</span>
+                    <span class="mlm-range-value" id="mlm-feather-strength-val">100%</span>
+                </div>
+                <input type="range" class="mlm-slider" id="mlm-feather-strength" min="0" max="100" step="1">
+            </div>
+
+            <div class="mlm-range-row">
+                <div class="mlm-range-header">
+                    <span data-i18n="mlm.settings.label_feather_range">羽化范围</span>
+                    <span class="mlm-range-value" id="mlm-feather-range-val">35%</span>
+                </div>
+                <input type="range" class="mlm-slider" id="mlm-feather-range" min="5" max="80" step="1">
+            </div>
+
+            ${renderDirectionGrid('mlm-feather-bot', 'mlm.settings.label_feather_bot_dirs', '角色头像羽化方向（你）')}
+            ${renderDirectionGrid('mlm-feather-user', 'mlm.settings.label_feather_user_dirs', '用户头像羽化方向（我）')}
+
             <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_ripple_hide_user" title="隐藏聊天消息中的用户头像">
                 <input type="checkbox" id="mlm-ripple-hide-user">
                 <span data-i18n="mlm.settings.label_ripple_hide_user">隐藏用户消息头像</span>
@@ -194,6 +241,17 @@ export function removeSettingsPanel() {
     $('#mlm-settings').remove();
 }
 
+const DIRECTION_BINDINGS = [
+    ['#mlm-feather-bot-top',     'featherBotTop'],
+    ['#mlm-feather-bot-bottom',  'featherBotBottom'],
+    ['#mlm-feather-bot-left',    'featherBotLeft'],
+    ['#mlm-feather-bot-right',   'featherBotRight'],
+    ['#mlm-feather-user-top',    'featherUserTop'],
+    ['#mlm-feather-user-bottom', 'featherUserBottom'],
+    ['#mlm-feather-user-left',   'featherUserLeft'],
+    ['#mlm-feather-user-right',  'featherUserRight'],
+];
+
 export function syncSettingsDrawerUI() {
     const settings = getSettings();
     $('#mlm-enabled').prop('checked', !!settings.enabled);
@@ -209,6 +267,18 @@ export function syncSettingsDrawerUI() {
     $('#mlm-ripple-enabled').prop('checked', !!settings.rippleAvatarEnabled);
     $('#mlm-ripple-original').prop('checked', !!settings.rippleUseOriginalAvatar);
     $('#mlm-ripple-feather').prop('checked', !!settings.rippleFeatherEnabled);
+
+    const strength = clampNumber(settings.rippleFeatherStrength, 0, 100, DEFAULTS.rippleFeatherStrength);
+    const range = clampNumber(settings.rippleFeatherRange, 5, 80, DEFAULTS.rippleFeatherRange);
+    $('#mlm-feather-strength').val(strength);
+    $('#mlm-feather-strength-val').text(`${strength}%`);
+    $('#mlm-feather-range').val(range);
+    $('#mlm-feather-range-val').text(`${range}%`);
+
+    for (const [selector, key] of DIRECTION_BINDINGS) {
+        $(selector).prop('checked', !!settings[key]);
+    }
+
     $('#mlm-ripple-hide-user').prop('checked', !!settings.rippleHideUserAvatar);
 
     $('#mlm-ripple-width').val(settings.rippleAvatarWidth);
@@ -228,6 +298,8 @@ export function syncSettingsDrawerUI() {
 export async function initSettings(onToggle, onDebugToggle, onSync) {
     const settings = getSettings();
     settings.textPaddingX = clampNumber(settings.textPaddingX, 0, 32, DEFAULTS.textPaddingX);
+    settings.rippleFeatherStrength = clampNumber(settings.rippleFeatherStrength, 0, 100, DEFAULTS.rippleFeatherStrength);
+    settings.rippleFeatherRange = clampNumber(settings.rippleFeatherRange, 5, 80, DEFAULTS.rippleFeatherRange);
     settings.rippleAvatarCorner = clampNumber(settings.rippleAvatarCorner, 0, 20, DEFAULTS.rippleAvatarCorner);
     settings.rippleAvatarWidth = clampNumber(settings.rippleAvatarWidth, 80, 300, DEFAULTS.rippleAvatarWidth);
     settings.rippleAvatarMobileWidth = clampNumber(settings.rippleAvatarMobileWidth, 60, 200, DEFAULTS.rippleAvatarMobileWidth);
@@ -295,6 +367,26 @@ export async function initSettings(onToggle, onDebugToggle, onSync) {
         notifySync();
     });
 
+    $('#mlm-feather-strength').on('input', function () {
+        settings.rippleFeatherStrength = clampNumber(this.value, 0, 100, DEFAULTS.rippleFeatherStrength);
+        $('#mlm-feather-strength-val').text(`${settings.rippleFeatherStrength}%`);
+        notifySync();
+    }).on('change', saveSettings);
+
+    $('#mlm-feather-range').on('input', function () {
+        settings.rippleFeatherRange = clampNumber(this.value, 5, 80, DEFAULTS.rippleFeatherRange);
+        $('#mlm-feather-range-val').text(`${settings.rippleFeatherRange}%`);
+        notifySync();
+    }).on('change', saveSettings);
+
+    for (const [selector, key] of DIRECTION_BINDINGS) {
+        $(selector).on('change', function () {
+            settings[key] = this.checked;
+            saveSettings();
+            notifySync();
+        });
+    }
+
     $('#mlm-ripple-hide-user').on('change', function () {
         settings.rippleHideUserAvatar = this.checked;
         saveSettings();
@@ -327,6 +419,16 @@ export async function initSettings(onToggle, onDebugToggle, onSync) {
 
     $('#mlm-ripple-reset').on('click', () => {
         settings.textPaddingX = DEFAULTS.textPaddingX;
+        settings.rippleFeatherStrength = DEFAULTS.rippleFeatherStrength;
+        settings.rippleFeatherRange = DEFAULTS.rippleFeatherRange;
+        settings.featherBotTop = DEFAULTS.featherBotTop;
+        settings.featherBotBottom = DEFAULTS.featherBotBottom;
+        settings.featherBotLeft = DEFAULTS.featherBotLeft;
+        settings.featherBotRight = DEFAULTS.featherBotRight;
+        settings.featherUserTop = DEFAULTS.featherUserTop;
+        settings.featherUserBottom = DEFAULTS.featherUserBottom;
+        settings.featherUserLeft = DEFAULTS.featherUserLeft;
+        settings.featherUserRight = DEFAULTS.featherUserRight;
         settings.rippleAvatarCorner = DEFAULTS.rippleAvatarCorner;
         settings.rippleAvatarWidth = DEFAULTS.rippleAvatarWidth;
         settings.rippleAvatarMobileWidth = DEFAULTS.rippleAvatarMobileWidth;
