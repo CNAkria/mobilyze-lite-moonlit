@@ -1,0 +1,45 @@
+/**
+ * @file mobilyze-lite-moonlit/layout.css
+ * @description Chat message container overrides (isolated Mobilyze Lite layout).
+ */
+
+/* ─── Global Message Layout Overrides ─────────────────────────────────────── */
+
+body.mlm-active .mes {
+    padding-left:  0 !important;
+    padding-right: 0 !important;
+}
+
+body.mlm-active .mes_block {
+    padding-left:  0 !important;
+    padding-right: 0 !important;
+}
+
+/* ─── Wrap-Active Avatar Reflow ─────────────────────────────────────────────── */
+
+body.mlm-active.mlm-wrap-active:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) .mes {
+    display: flow-root !important;
+}
+
+body.mlm-active.mlm-wrap-active:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) .mes_block {
+    overflow: visible !important;
+}
+
+body.mlm-active.mlm-wrap-active:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) .mesAvatarWrapper {
+    float:          left;
+    margin:         0 10px 10px 10px;
+    padding-bottom: 10px;
+    position:       relative;
+    z-index:        2;
+}
+
+body.mlm-active .mes_block .mes_text {
+    padding-left:  23px !important;
+    padding-right: 25px !important;
+    margin-left:   0    !important;
+    margin-right:  0    !important;
+}
+
+body.mlm-active.documentstyle #chat .mes .mes_block {
+    margin-right: 0 !important;
+}

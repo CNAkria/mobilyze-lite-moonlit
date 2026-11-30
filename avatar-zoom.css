@@ -1,0 +1,76 @@
+/**
+ * @file mobilyze-lite-moonlit/avatar-zoom.css
+ * @description Floating avatar preview overlay styling (#mlm-floating-avatar).
+ */
+
+#mlm-floating-avatar {
+    position:             fixed !important;
+    z-index:              2147483647 !important;
+    display:              flex !important;
+    cursor:               grab;
+    isolation:            isolate;
+    contain:              layout;
+    user-select:          none;
+    -webkit-user-select:  none;
+    -webkit-touch-callout: none;
+    touch-action:         none;
+    box-shadow:           0 8px 24px rgba(0, 0, 0, 0.5);
+    border-radius:        8px;
+    transform-origin:     center center;
+    transition:           transform 0.1s cubic-bezier(0.2, 0, 0.2, 1), opacity 0.15s ease-out;
+    opacity:              0;
+    pointer-events:       auto;
+}
+
+#mlm-floating-avatar.mlm-visible {
+    opacity: 1;
+}
+
+#mlm-floating-avatar:active {
+    cursor: grabbing;
+}
+
+#mlm-floating-avatar img {
+    display:        block;
+    max-width:      min(400px, 92vw);
+    max-height:     80dvh;
+    border-radius:  8px;
+    pointer-events: none;
+    -webkit-touch-callout: none;
+}
+
+#mlm-close-wrapper {
+    position:         absolute;
+    top:              8px;
+    right:            8px;
+    min-width:        40px;
+    min-height:       40px;
+    display:          flex;
+    align-items:      center;
+    justify-content:  center;
+    opacity:          0;
+    transition:       opacity 0.2s ease-in-out;
+    transform-origin: top right;
+    z-index:          10;
+    pointer-events:   auto;
+}
+
+#mlm-floating-avatar:hover #mlm-close-wrapper {
+    opacity: 1;
+}
+
+#mlm-floating-avatar.mlm-touch #mlm-close-wrapper {
+    opacity: 1;
+}
+
+.mlm-close-btn {
+    color:   rgba(255, 255, 255, 0.88);
+    font-size: 26px;
+    cursor:  pointer;
+    filter:  drop-shadow(0 2px 5px rgba(0, 0, 0, 0.8));
+}
+
+.mlm-close-btn:hover {
+    color:     #ff4757;
+    transform: scale(1.15);
+}

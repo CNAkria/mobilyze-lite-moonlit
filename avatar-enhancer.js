@@ -1,0 +1,268 @@
+/**
+ * @file mobilyze-lite-moonlit/avatar-enhancer.js
+ * @description Upgrades SillyTavern square chat avatar thumbnails to full-resolution original
+ *              character/persona images via srcset (ported from Moonlit Echoes observers.js)
+ *              so 2:3 vertical portraits stay sharp and uncropped, with automatic fallback.
+ */
+
+'use strict';
+
+import { log } from './logger.js';
+
+const MODULE = 'avatar-enhancer';
+
+let _active = false;
+let _observer = null;
+let _debounceTimer = null;
+let _boundEvents = [];
+
+function stripOrigin(url) {
+    if (!url) return '';
+    const origin = window.location?.origin;
+    if (origin && url.startsWith(origin)) {
+        return url.slice(origin.length);
+    }
+    return url;
+}
+
+function encodePathSegments(path) {
+    return path.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+}
+
+function parseAvatarSource(rawSrc) {
+    if (!rawSrc) return null;
+    if (/^(data:|blob:)/i.test(rawSrc)) return null;
+
+    if (/^https?:\/\//i.test(rawSrc) && !rawSrc.startsWith(window.location.origin)) {
+        return null;
+    }
+
+    const normalized = stripOrigin(rawSrc);
+    const trimmed = normalized.startsWith('/') ? normalized.slice(1) : normalized;
+
+    try {
+        const parsed = new URL(normalized, window.location.origin);
+        if (parsed.pathname.endsWith('thumbnail')) {
+            const type = parsed.searchParams.get('type');
+            const file = parsed.searchParams.get('file');
+            if (type && file) {
+                return { type, file };
+            }
+        }
+    } catch (err) {
+        // Fall through to path prefix checks
+    }
+
+    if (trimmed.startsWith('characters/')) {
+        return { type: 'avatar', file: decodeURIComponentSafe(trimmed.replace(/^characters\//, '')) };
+    }
+
+    if (trimmed.startsWith('User Avatars/')) {
+        return { type: 'persona', file: decodeURIComponentSafe(trimmed.replace(/^User Avatars\//, '')) };
+    }
+
+    if (trimmed.startsWith('User%20Avatars/')) {
+        return { type: 'persona', file: decodeURIComponentSafe(trimmed.replace(/^User%20Avatars\//, '')) };
+    }
+
+    return { type: null, file: trimmed };
+}
+
+function decodeURIComponentSafe(value) {
+    try {
+        return decodeURIComponent(value);
+    } catch (err) {
+        return value;
+    }
+}
+
+function getAvatarSources(rawSrc) {
+    const info = parseAvatarSource(rawSrc);
+    if (!info || !info.file) {
+        return { thumb: null, original: null };
+    }
+
+    const { type, file } = info;
+    const ensureAbsolute = (path) => (path.startsWith('/') ? path : `/${path}`);
+
+    const thumb = (type === 'avatar' || type === 'persona' || type === 'user')
+        ? `/thumbnail?type=${encodeURIComponent(type)}&file=${encodeURIComponent(file)}`
+        : ensureAbsolute(file);
+
+    let original;
+    if (type === 'avatar') {
+        original = ensureAbsolute(`characters/${encodePathSegments(file)}`);
+    } else if (type === 'persona' || type === 'user') {
+        original = ensureAbsolute(`User%20Avatars/${encodePathSegments(file)}`);
+    } else {
+        original = ensureAbsolute(encodePathSegments(file));
+    }
+
+    return {
+        thumb: stripOrigin(thumb),
+        original: stripOrigin(original),
+    };
+}
+
+function formatSrcsetUrl(url) {
+    return url.replace(/,/g, '%2C');
+}
+
+function handleAvatarError() {
+    const img = this;
+    if (img.dataset.mlmManagedSrcset) {
+        img.dataset.mlmOriginalFailed = img.dataset.mlmManagedSrcset;
+        img.removeAttribute('srcset');
+        delete img.dataset.mlmManagedSrcset;
+        delete img.dataset.mlmOriginalSrc;
+    }
+}
+
+function enhanceSingleAvatar(img) {
+    const srcCandidate = img.getAttribute('src') || img.getAttribute('data-src');
+    if (!srcCandidate) return;
+
+    const { thumb, original } = getAvatarSources(srcCandidate);
+    if (!original) return;
+
+    const thumbUrl = thumb || original;
+    img.dataset.mlmThumbSrc = thumbUrl;
+    img.dataset.mlmOriginalSrc = original;
+
+    if (original === thumbUrl) return;
+
+    const srcsetVal = formatSrcsetUrl(original);
+    if (img.dataset.mlmOriginalFailed === srcsetVal) {
+        return;
+    }
+
+    if (!img.dataset.mlmErrorBound) {
+        img.dataset.mlmErrorBound = '1';
+        img.addEventListener('error', handleAvatarError);
+    }
+
+    if (img.getAttribute('srcset') !== srcsetVal) {
+        img.setAttribute('srcset', srcsetVal);
+        img.dataset.mlmManagedSrcset = srcsetVal;
+    }
+}
+
+export function refreshChatAvatars() {
+    if (!_active) return;
+    const chat = document.getElementById('chat');
+    if (!chat) return;
+    chat.querySelectorAll('.mes:not(.smallSysMes) .avatar img').forEach(enhanceSingleAvatar);
+}
+
+function scheduleRefresh() {
+    if (!_active) return;
+    clearTimeout(_debounceTimer);
+    _debounceTimer = setTimeout(refreshChatAvatars, 60);
+}
+
+function bindHostEvents() {
+    const ctx = globalThis.SillyTavern?.getContext?.();
+    const eventSource = ctx?.eventSource;
+    const eventTypes = ctx?.event_types;
+    if (!eventSource || !eventTypes) return;
+
+    const candidateEvents = [
+        eventTypes.CHARACTER_MESSAGE_RENDERED,
+        eventTypes.USER_MESSAGE_RENDERED,
+        eventTypes.MESSAGE_SWIPED,
+        eventTypes.MESSAGE_UPDATED,
+        eventTypes.CHAT_CHANGED,
+    ].filter(Boolean);
+
+    for (const eventName of candidateEvents) {
+        const handler = () => scheduleRefresh();
+        eventSource.on(eventName, handler);
+        _boundEvents.push({ eventSource, eventName, handler });
+    }
+}
+
+function unbindHostEvents() {
+    for (const { eventSource, eventName, handler } of _boundEvents) {
+        try {
+            eventSource.removeListener?.(eventName, handler);
+            eventSource.off?.(eventName, handler);
+        } catch (err) {
+            // ignore teardown error
+        }
+    }
+    _boundEvents = [];
+}
+
+function startObserver() {
+    if (_observer) {
+        _observer.disconnect();
+        _observer = null;
+    }
+    const chat = document.getElementById('chat');
+    if (!chat) return;
+
+    _observer = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+            if (m.type === 'childList' && m.addedNodes.length > 0) {
+                scheduleRefresh();
+                return;
+            }
+            if (m.type === 'attributes' && m.target?.matches?.('.avatar img')) {
+                scheduleRefresh();
+                return;
+            }
+        }
+    });
+
+    _observer.observe(chat, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['src'],
+    });
+}
+
+export function activateAvatarEnhancer() {
+    if (_active) {
+        refreshChatAvatars();
+        return;
+    }
+    _active = true;
+    startObserver();
+    bindHostEvents();
+    refreshChatAvatars();
+    log(MODULE, 'Activated original avatar resolution enhancer');
+}
+
+export function deactivateAvatarEnhancer() {
+    if (!_active) return;
+    _active = false;
+    clearTimeout(_debounceTimer);
+    _debounceTimer = null;
+
+    if (_observer) {
+        _observer.disconnect();
+        _observer = null;
+    }
+    unbindHostEvents();
+
+    const chat = document.getElementById('chat');
+    if (chat) {
+        chat.querySelectorAll('.mes .avatar img').forEach((img) => {
+            if (img.dataset.mlmManagedSrcset) {
+                if (img.getAttribute('srcset') === img.dataset.mlmManagedSrcset) {
+                    img.removeAttribute('srcset');
+                }
+                delete img.dataset.mlmManagedSrcset;
+            }
+            if (img.dataset.mlmErrorBound) {
+                img.removeEventListener('error', handleAvatarError);
+                delete img.dataset.mlmErrorBound;
+            }
+            delete img.dataset.mlmOriginalSrc;
+            delete img.dataset.mlmThumbSrc;
+            delete img.dataset.mlmOriginalFailed;
+        });
+    }
+    log(MODULE, 'Deactivated original avatar resolution enhancer');
+}

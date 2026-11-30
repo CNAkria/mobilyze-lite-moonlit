@@ -1,0 +1,171 @@
+/**
+ * @file mobilyze-lite-moonlit/ripple-avatar.css
+ * @description Moonlit Echoes (Ripple style) 2:3 feathered portrait avatar styling,
+ *              adapted to work seamlessly with Mobilyze Lite's text-wrap and native themes.
+ */
+
+:root {
+    --mlm-ripple-width: 180px;
+    --mlm-ripple-mobile-width: 100px;
+    --mlm-ripple-ratio: 1.5;
+    --mlm-ripple-radius: 15px 0 0 0;
+}
+
+/* ─── Avatar Container & Portrait Sizing (Desktop) ──────────────────────────── */
+
+body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding-right: 0;
+    position: relative;
+    z-index: 2;
+}
+
+body.mlm-ripple-avatar:not(.mlm-wrap-active):not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper {
+    float: none;
+    flex-shrink: 0;
+    align-self: flex-start;
+    margin: 0 12px 0 10px;
+    padding-bottom: 4px;
+}
+
+body.mlm-ripple-avatar.mlm-wrap-active:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper {
+    float: left;
+    margin: 0 12px 6px 10px;
+    padding-bottom: 4px;
+}
+
+body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper .avatar {
+    display: flex !important;
+    justify-content: center;
+    align-items: center;
+    flex: unset !important;
+    aspect-ratio: auto !important;
+    width: var(--mlm-ripple-width, 180px) !important;
+    height: calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5)) !important;
+    min-width: var(--mlm-ripple-width, 180px) !important;
+    min-height: calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5)) !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    border-radius: var(--mlm-ripple-radius, 15px 0 0 0) !important;
+    overflow: hidden !important;
+}
+
+body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper .avatar img {
+    display: block !important;
+    width: var(--mlm-ripple-width, 180px) !important;
+    height: calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5)) !important;
+    min-width: var(--mlm-ripple-width, 180px) !important;
+    min-height: calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5)) !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: cover !important;
+    object-position: center 20% !important;
+    border: 0 !important;
+    outline: none !important;
+    box-shadow: none !important;
+    border-radius: var(--mlm-ripple-radius, 15px 0 0 0) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+/* ─── Signature Moonlit Ripple Feathered Mask (Right 30% & Bottom 40%) ──────── */
+
+body.mlm-ripple-avatar.mlm-ripple-feather:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper .avatar img {
+    -webkit-mask-image:
+        linear-gradient(to left, rgba(0, 0, 0, 0), rgba(0, 0, 0, 1) 30%),
+        linear-gradient(to top, rgba(0, 0, 0, 0), rgba(0, 0, 0, 1) 40%);
+    mask-image:
+        linear-gradient(to left, rgba(0, 0, 0, 0), rgba(0, 0, 0, 1) 30%),
+        linear-gradient(to top, rgba(0, 0, 0, 0), rgba(0, 0, 0, 1) 40%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+}
+
+/* ─── Centered Message Meta Under Avatar (#id, timer, tokens) ───────────────── */
+
+body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay) {
+    text-align: center;
+    justify-self: center;
+    margin-left: 0;
+    margin-right: 0;
+}
+
+body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper .mesIDDisplay {
+    margin-top: 2px;
+    padding: 0 8px;
+    border-radius: 8px;
+}
+
+/* ─── Optional: Hide User Avatar ────────────────────────────────────────────── */
+
+body.mlm-ripple-avatar.mlm-ripple-hide-user:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .mesAvatarWrapper .avatar {
+    display: none !important;
+}
+
+body.mlm-ripple-avatar.mlm-ripple-hide-user:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .mesAvatarWrapper {
+    margin-left: 10px;
+}
+
+/* ─── Mobile Viewport (<= 1000px) ───────────────────────────────────────────── */
+
+@media screen and (max-width: 1000px) {
+    body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper .avatar,
+    body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper .avatar img {
+        width: var(--mlm-ripple-mobile-width, 100px) !important;
+        height: calc(var(--mlm-ripple-mobile-width, 100px) * var(--mlm-ripple-ratio, 1.5)) !important;
+        min-width: var(--mlm-ripple-mobile-width, 100px) !important;
+        min-height: calc(var(--mlm-ripple-mobile-width, 100px) * var(--mlm-ripple-ratio, 1.5)) !important;
+    }
+}
+
+/* ─── Settings Drawer Controls ──────────────────────────────────────────────── */
+
+#mlm-settings .mlm-section-title {
+    margin: 10px 0 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
+    font-weight: 600;
+    font-size: 0.92em;
+    opacity: 0.9;
+}
+
+#mlm-settings .mlm-range-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 6px 0 8px;
+}
+
+#mlm-settings .mlm-range-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.92em;
+}
+
+#mlm-settings .mlm-range-value {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
+}
+
+#mlm-settings input[type="range"].mlm-slider {
+    width: 100%;
+    min-height: 28px;
+    touch-action: pan-y;
+}
+
+#mlm-settings .mlm-reset-row {
+    display: flex;
+    justify-content: flex-end;
+    margin: 4px 0 8px;
+}
