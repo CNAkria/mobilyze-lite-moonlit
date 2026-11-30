@@ -1,5 +1,4 @@
 {
-    "mlm.native.avatar_fade": "头像渐隐",
     "mlm.settings.drawer_title": "Mobilyze Lite · 头像渐隐",
     "mlm.settings.label_enabled": "启用 Mobilyze Lite · 头像渐隐",
     "mlm.settings.title_enabled": "启用或停用本扩展的全部功能",
@@ -12,9 +11,9 @@
     "mlm.settings.label_relocate_meta": "将楼层/耗时/Token 移至操作栏下方均分",
     "mlm.settings.title_relocate_meta": "将楼层号、耗时、Token 移到消息操作图标行下方均分排布",
     "mlm.settings.label_text_padding_x": "正文左右对称边距",
-    "mlm.settings.section_ripple": "头像渐隐样式（已联动原生「头像样式」）",
+    "mlm.settings.section_ripple": "头像渐隐样式（2:3 贴边立绘）",
     "mlm.settings.label_ripple_enabled": "启用头像渐隐样式（2:3 贴边立绘）",
-    "mlm.settings.title_ripple_enabled": "与用户设置 -> UI主题 -> 头像样式中的「头像渐隐」联动",
+    "mlm.settings.title_ripple_enabled": "开启或关闭 2:3 贴边立绘与渐隐头像样式",
     "mlm.settings.label_ripple_original": "使用原图高清头像",
     "mlm.settings.title_ripple_original": "优先加载原图（/characters/ 与 /User%20Avatars/），避免竖版放大糊图或裁剪",
     "mlm.settings.label_ripple_feather": "启用边缘羽化渐隐",

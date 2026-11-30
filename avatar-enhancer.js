@@ -1,8 +1,7 @@
 /**
  * @file mobilyze-lite-moonlit/avatar-enhancer.js
  * @description Upgrades SillyTavern square chat avatar thumbnails to full-resolution original
- *              character/persona images via srcset (ported from Moonlit Echoes observers.js)
- *              so 2:3 vertical portraits stay sharp and uncropped, with automatic fallback.
+ *              character/persona images via srcset, resilient to delayed or replaced #chat DOM.
  */
 
 'use strict';
@@ -13,6 +12,8 @@ const MODULE = 'avatar-enhancer';
 
 let _active = false;
 let _observer = null;
+let _observedChat = null;
+let _domWatchObserver = null;
 let _debounceTimer = null;
 let _boundEvents = [];
 
@@ -27,6 +28,14 @@ function stripOrigin(url) {
 
 function encodePathSegments(path) {
     return path.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+}
+
+function decodeURIComponentSafe(value) {
+    try {
+        return decodeURIComponent(value);
+    } catch (err) {
+        return value;
+    }
 }
 
 function parseAvatarSource(rawSrc) {
@@ -66,14 +75,6 @@ function parseAvatarSource(rawSrc) {
     }
 
     return { type: null, file: trimmed };
-}
-
-function decodeURIComponentSafe(value) {
-    try {
-        return decodeURIComponent(value);
-    } catch (err) {
-        return value;
-    }
 }
 
 function getAvatarSources(rawSrc) {
@@ -149,6 +150,7 @@ function enhanceSingleAvatar(img) {
 
 export function refreshChatAvatars() {
     if (!_active) return;
+    ensureChatObserver();
     const chat = document.getElementById('chat');
     if (!chat) return;
     chat.querySelectorAll('.mes:not(.smallSysMes) .avatar img').forEach(enhanceSingleAvatar);
@@ -157,16 +159,18 @@ export function refreshChatAvatars() {
 function scheduleRefresh() {
     if (!_active) return;
     clearTimeout(_debounceTimer);
-    _debounceTimer = setTimeout(refreshChatAvatars, 60);
+    _debounceTimer = setTimeout(refreshChatAvatars, 50);
 }
 
 function bindHostEvents() {
+    if (_boundEvents.length > 0) return;
     const ctx = globalThis.SillyTavern?.getContext?.();
     const eventSource = ctx?.eventSource;
     const eventTypes = ctx?.event_types;
     if (!eventSource || !eventTypes) return;
 
     const candidateEvents = [
+        eventTypes.APP_READY,
         eventTypes.CHARACTER_MESSAGE_RENDERED,
         eventTypes.USER_MESSAGE_RENDERED,
         eventTypes.MESSAGE_SWIPED,
@@ -193,13 +197,36 @@ function unbindHostEvents() {
     _boundEvents = [];
 }
 
-function startObserver() {
+function ensureChatObserver() {
+    const chat = document.getElementById('chat');
+    if (chat && chat === _observedChat && _observer) {
+        return;
+    }
+
     if (_observer) {
         _observer.disconnect();
         _observer = null;
     }
-    const chat = document.getElementById('chat');
-    if (!chat) return;
+    _observedChat = chat || null;
+
+    if (!chat) {
+        if (!_domWatchObserver && document.body) {
+            _domWatchObserver = new MutationObserver(() => {
+                if (document.getElementById('chat')) {
+                    _domWatchObserver.disconnect();
+                    _domWatchObserver = null;
+                    refreshChatAvatars();
+                }
+            });
+            _domWatchObserver.observe(document.body, { childList: true, subtree: true });
+        }
+        return;
+    }
+
+    if (_domWatchObserver) {
+        _domWatchObserver.disconnect();
+        _domWatchObserver = null;
+    }
 
     _observer = new MutationObserver((mutations) => {
         for (const m of mutations) {
@@ -224,11 +251,12 @@ function startObserver() {
 
 export function activateAvatarEnhancer() {
     if (_active) {
+        bindHostEvents();
         refreshChatAvatars();
         return;
     }
     _active = true;
-    startObserver();
+    ensureChatObserver();
     bindHostEvents();
     refreshChatAvatars();
     log(MODULE, 'Activated original avatar resolution enhancer');
@@ -244,6 +272,11 @@ export function deactivateAvatarEnhancer() {
         _observer.disconnect();
         _observer = null;
     }
+    if (_domWatchObserver) {
+        _domWatchObserver.disconnect();
+        _domWatchObserver = null;
+    }
+    _observedChat = null;
     unbindHostEvents();
 
     const chat = document.getElementById('chat');

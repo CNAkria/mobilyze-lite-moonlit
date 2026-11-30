@@ -17,11 +17,10 @@ const STAT_SELECTOR = '.mesIDDisplay, .mes_timer, .tokenCounterDisplay';
 let _active = false;
 let _relocateEnabled = true;
 let _observer = null;
+let _observedChat = null;
+let _domWatchObserver = null;
 let _debounceTimer = null;
 let _boundEvents = [];
-
-// Tracks relocated stat elements -> { wrapper, placeholderIndex } for clean restoration
-const _relocatedNodes = new Set();
 
 function isRightFloatedAvatar(mes, wrapper) {
     if (!wrapper) return false;
@@ -29,7 +28,6 @@ function isRightFloatedAvatar(mes, wrapper) {
     if (computedFloat === 'right') return true;
     if (computedFloat === 'left') return false;
 
-    // Fallback check for bubblechat flex-direction: row-reverse on user messages
     if (mes.getAttribute('is_user') === 'true' && document.body.classList.contains('bubblechat')) {
         const computedDir = getComputedStyle(mes).flexDirection;
         if (computedDir === 'row-reverse') return true;
@@ -46,7 +44,6 @@ function getOrCreateMetaRow(mes) {
         row = document.createElement('div');
         row.className = META_ROW_CLASS;
 
-        // Place right after action buttons / quick actions inside .ch_name (before ::after hazard line)
         const quickActions = chName.querySelector(':scope > .lacommon--quickActions');
         const mesButtons = chName.querySelector(':scope > .mes_buttons');
         const anchor = quickActions || mesButtons || chName.lastElementChild;
@@ -80,7 +77,6 @@ function relocateStatsForMessage(mes) {
     stats.forEach((node) => {
         if (!node.dataset.mlmRelocated) {
             node.dataset.mlmRelocated = '1';
-            _relocatedNodes.add(node);
         }
         if (node.parentElement !== metaRow) {
             metaRow.appendChild(node);
@@ -95,7 +91,6 @@ function restoreStatsForMessage(mes) {
         const stats = Array.from(metaRow.children);
         stats.forEach((node) => {
             delete node.dataset.mlmRelocated;
-            _relocatedNodes.delete(node);
             wrapper.appendChild(node);
         });
     }
@@ -106,6 +101,7 @@ function restoreStatsForMessage(mes) {
 
 export function refreshMesMeta() {
     if (!_active) return;
+    ensureChatObserver();
     const chat = document.getElementById('chat');
     if (!chat) return;
     chat.querySelectorAll('.mes:not(.smallSysMes)').forEach(relocateStatsForMessage);
@@ -114,16 +110,25 @@ export function refreshMesMeta() {
 function scheduleRefresh() {
     if (!_active) return;
     clearTimeout(_debounceTimer);
-    _debounceTimer = setTimeout(refreshMesMeta, 50);
+    _debounceTimer = setTimeout(() => {
+        refreshMesMeta();
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+                if (_active) refreshMesMeta();
+            });
+        }
+    }, 50);
 }
 
 function bindHostEvents() {
+    if (_boundEvents.length > 0) return;
     const ctx = globalThis.SillyTavern?.getContext?.();
     const eventSource = ctx?.eventSource;
     const eventTypes = ctx?.event_types;
     if (!eventSource || !eventTypes) return;
 
     const candidateEvents = [
+        eventTypes.APP_READY,
         eventTypes.CHARACTER_MESSAGE_RENDERED,
         eventTypes.USER_MESSAGE_RENDERED,
         eventTypes.MESSAGE_SWIPED,
@@ -150,18 +155,40 @@ function unbindHostEvents() {
     _boundEvents = [];
 }
 
-function startObserver() {
+function ensureChatObserver() {
+    const chat = document.getElementById('chat');
+    if (chat && chat === _observedChat && _observer) {
+        return;
+    }
+
     if (_observer) {
         _observer.disconnect();
         _observer = null;
     }
-    const chat = document.getElementById('chat');
-    if (!chat) return;
+    _observedChat = chat || null;
+
+    if (!chat) {
+        if (!_domWatchObserver && document.body) {
+            _domWatchObserver = new MutationObserver(() => {
+                if (document.getElementById('chat')) {
+                    _domWatchObserver.disconnect();
+                    _domWatchObserver = null;
+                    refreshMesMeta();
+                }
+            });
+            _domWatchObserver.observe(document.body, { childList: true, subtree: true });
+        }
+        return;
+    }
+
+    if (_domWatchObserver) {
+        _domWatchObserver.disconnect();
+        _domWatchObserver = null;
+    }
 
     _observer = new MutationObserver((mutations) => {
         for (const m of mutations) {
             if (m.type === 'childList' && m.addedNodes.length > 0) {
-                // Ignore mutations caused by moving our own .mlm-mes-meta
                 const target = m.target;
                 if (target?.classList?.contains(META_ROW_CLASS)) continue;
                 scheduleRefresh();
@@ -176,11 +203,12 @@ function startObserver() {
 export function activateMesMeta(relocateEnabled) {
     _relocateEnabled = !!relocateEnabled;
     if (_active) {
+        bindHostEvents();
         refreshMesMeta();
         return;
     }
     _active = true;
-    startObserver();
+    ensureChatObserver();
     bindHostEvents();
     refreshMesMeta();
     log(MODULE, 'Activated message meta layout manager', { relocateEnabled: _relocateEnabled });
@@ -196,6 +224,11 @@ export function deactivateMesMeta() {
         _observer.disconnect();
         _observer = null;
     }
+    if (_domWatchObserver) {
+        _domWatchObserver.disconnect();
+        _domWatchObserver = null;
+    }
+    _observedChat = null;
     unbindHostEvents();
 
     const chat = document.getElementById('chat');
@@ -205,6 +238,5 @@ export function deactivateMesMeta() {
             mes.classList.remove(RIGHT_CLASS);
         });
     }
-    _relocatedNodes.clear();
     log(MODULE, 'Deactivated message meta layout manager');
 }

@@ -39,8 +39,10 @@ export const DEFAULTS = Object.freeze({
     rippleAvatarWidth:         180,
     rippleAvatarMobileWidth:   100,
     rippleAvatarRatio:         1.5,
-    prevNativeAvatarStyle:     '1',
 });
+
+let _panelObserver = null;
+let _callbacks = { onToggle: null, onDebugToggle: null, onSync: null };
 
 function getHostContext() {
     return globalThis.SillyTavern?.getContext?.() ?? null;
@@ -107,7 +109,7 @@ function renderDirectionGrid(prefix, titleKey, titleFallback) {
             </div>`;
 }
 
-function injectSettingsPanel() {
+function injectSettingsPanelHtml() {
     $('#mlm-settings').remove();
 
     const html = `
@@ -147,9 +149,9 @@ function injectSettingsPanel() {
                 <input type="range" class="mlm-slider" id="mlm-text-padding-x" min="0" max="32" step="1">
             </div>
 
-            <div class="mlm-section-title" data-i18n="mlm.settings.section_ripple">头像渐隐样式（已联动原生「头像样式」）</div>
+            <div class="mlm-section-title" data-i18n="mlm.settings.section_ripple">头像渐隐样式（2:3 贴边立绘）</div>
 
-            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_ripple_enabled" title="与用户设置 -> UI主题 -> 头像样式中的「头像渐隐」联动">
+            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_ripple_enabled" title="开启或关闭 2:3 贴边立绘与渐隐头像样式">
                 <input type="checkbox" id="mlm-ripple-enabled">
                 <span data-i18n="mlm.settings.label_ripple_enabled">启用头像渐隐样式（2:3 贴边立绘）</span>
             </label>
@@ -247,6 +249,10 @@ function injectSettingsPanel() {
 }
 
 export function removeSettingsPanel() {
+    if (_panelObserver) {
+        _panelObserver.disconnect();
+        _panelObserver = null;
+    }
     $('#mlm-settings').remove();
 }
 
@@ -262,6 +268,7 @@ const DIRECTION_BINDINGS = [
 ];
 
 export function syncSettingsDrawerUI() {
+    if (!document.getElementById('mlm-settings')) return;
     const settings = getSettings();
     $('#mlm-enabled').prop('checked', !!settings.enabled);
     $('#mlm-disable-wide').prop('checked', !!settings.disableOnWideScreens);
@@ -304,43 +311,35 @@ export function syncSettingsDrawerUI() {
     $('#mlm-debug').prop('checked', !!settings.debugLogging);
 }
 
-export async function initSettings(onToggle, onDebugToggle, onSync) {
-    const settings = getSettings();
-    settings.textPaddingX = clampNumber(settings.textPaddingX, 0, 32, DEFAULTS.textPaddingX);
-    settings.rippleFeatherStrength = clampNumber(settings.rippleFeatherStrength, 0, 100, DEFAULTS.rippleFeatherStrength);
-    settings.rippleFeatherRange = clampNumber(settings.rippleFeatherRange, 5, 80, DEFAULTS.rippleFeatherRange);
-    settings.rippleAvatarCorner = clampNumber(settings.rippleAvatarCorner, 0, 20, DEFAULTS.rippleAvatarCorner);
-    settings.rippleAvatarWidth = clampNumber(settings.rippleAvatarWidth, 80, 300, DEFAULTS.rippleAvatarWidth);
-    settings.rippleAvatarMobileWidth = clampNumber(settings.rippleAvatarMobileWidth, 60, 200, DEFAULTS.rippleAvatarMobileWidth);
-    settings.rippleAvatarRatio = clampNumber(settings.rippleAvatarRatio, 1.0, 2.0, DEFAULTS.rippleAvatarRatio);
-
-    injectSettingsPanel();
-    syncSettingsDrawerUI();
-
+function bindSettingsPanelListeners() {
     const notifySync = () => {
-        if (typeof onSync === 'function') onSync();
+        if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
     };
 
     $('#mlm-enabled').on('change', function () {
+        const settings = getSettings();
         settings.enabled = this.checked;
         saveSettings();
-        if (typeof onToggle === 'function') onToggle(settings.enabled);
+        if (typeof _callbacks.onToggle === 'function') _callbacks.onToggle(settings.enabled);
         notifySync();
     });
 
     $('#mlm-disable-wide').on('change', function () {
+        const settings = getSettings();
         settings.disableOnWideScreens = this.checked;
         saveSettings();
         notifySync();
     });
 
     $('#mlm-wrap').on('change', function () {
+        const settings = getSettings();
         settings.enableTextWrap = this.checked;
         saveSettings();
         notifySync();
     });
 
     $('#mlm-force-left').on('change', function () {
+        const settings = getSettings();
         settings.forceUserAvatarLeft = this.checked;
         settings.featherUserLeft = !this.checked;
         settings.featherUserRight = this.checked;
@@ -350,42 +349,49 @@ export async function initSettings(onToggle, onDebugToggle, onSync) {
     });
 
     $('#mlm-relocate-meta').on('change', function () {
+        const settings = getSettings();
         settings.relocateMesMeta = this.checked;
         saveSettings();
         notifySync();
     });
 
     $('#mlm-text-padding-x').on('input', function () {
+        const settings = getSettings();
         settings.textPaddingX = clampNumber(this.value, 0, 32, DEFAULTS.textPaddingX);
         $('#mlm-text-padding-x-val').text(`${settings.textPaddingX}px`);
         notifySync();
     }).on('change', saveSettings);
 
     $('#mlm-ripple-enabled').on('change', function () {
+        const settings = getSettings();
         settings.rippleAvatarEnabled = this.checked;
         saveSettings();
         notifySync();
     });
 
     $('#mlm-ripple-original').on('change', function () {
+        const settings = getSettings();
         settings.rippleUseOriginalAvatar = this.checked;
         saveSettings();
         notifySync();
     });
 
     $('#mlm-ripple-feather').on('change', function () {
+        const settings = getSettings();
         settings.rippleFeatherEnabled = this.checked;
         saveSettings();
         notifySync();
     });
 
     $('#mlm-feather-strength').on('input', function () {
+        const settings = getSettings();
         settings.rippleFeatherStrength = clampNumber(this.value, 0, 100, DEFAULTS.rippleFeatherStrength);
         $('#mlm-feather-strength-val').text(`${settings.rippleFeatherStrength}%`);
         notifySync();
     }).on('change', saveSettings);
 
     $('#mlm-feather-range').on('input', function () {
+        const settings = getSettings();
         settings.rippleFeatherRange = clampNumber(this.value, 5, 80, DEFAULTS.rippleFeatherRange);
         $('#mlm-feather-range-val').text(`${settings.rippleFeatherRange}%`);
         notifySync();
@@ -393,6 +399,7 @@ export async function initSettings(onToggle, onDebugToggle, onSync) {
 
     for (const [selector, key] of DIRECTION_BINDINGS) {
         $(selector).on('change', function () {
+            const settings = getSettings();
             settings[key] = this.checked;
             saveSettings();
             notifySync();
@@ -400,36 +407,42 @@ export async function initSettings(onToggle, onDebugToggle, onSync) {
     }
 
     $('#mlm-ripple-hide-user').on('change', function () {
+        const settings = getSettings();
         settings.rippleHideUserAvatar = this.checked;
         saveSettings();
         notifySync();
     });
 
     $('#mlm-ripple-width').on('input', function () {
+        const settings = getSettings();
         settings.rippleAvatarWidth = clampNumber(this.value, 80, 300, DEFAULTS.rippleAvatarWidth);
         $('#mlm-ripple-width-val').text(`${settings.rippleAvatarWidth}px`);
         notifySync();
     }).on('change', saveSettings);
 
     $('#mlm-ripple-mobile-width').on('input', function () {
+        const settings = getSettings();
         settings.rippleAvatarMobileWidth = clampNumber(this.value, 60, 200, DEFAULTS.rippleAvatarMobileWidth);
         $('#mlm-ripple-mobile-width-val').text(`${settings.rippleAvatarMobileWidth}px`);
         notifySync();
     }).on('change', saveSettings);
 
     $('#mlm-ripple-ratio').on('input', function () {
+        const settings = getSettings();
         settings.rippleAvatarRatio = clampNumber(this.value, 1.0, 2.0, DEFAULTS.rippleAvatarRatio);
         $('#mlm-ripple-ratio-val').text(Number(settings.rippleAvatarRatio).toFixed(2));
         notifySync();
     }).on('change', saveSettings);
 
     $('#mlm-ripple-corner').on('input', function () {
+        const settings = getSettings();
         settings.rippleAvatarCorner = clampNumber(this.value, 0, 20, DEFAULTS.rippleAvatarCorner);
         $('#mlm-ripple-corner-val').text(`${settings.rippleAvatarCorner}px`);
         notifySync();
     }).on('change', saveSettings);
 
     $('#mlm-ripple-reset').on('click', () => {
+        const settings = getSettings();
         settings.textPaddingX = DEFAULTS.textPaddingX;
         settings.rippleFeatherStrength = DEFAULTS.rippleFeatherStrength;
         settings.rippleFeatherRange = DEFAULTS.rippleFeatherRange;
@@ -451,20 +464,66 @@ export async function initSettings(onToggle, onDebugToggle, onSync) {
     });
 
     $('#mlm-avatarzoom-desktop').on('change', function () {
+        const settings = getSettings();
         settings.avatarZoomDesktop = this.checked;
         saveSettings();
         notifySync();
     });
 
     $('#mlm-avatarzoom-mobile').on('change', function () {
+        const settings = getSettings();
         settings.avatarZoomMobile = this.checked;
         saveSettings();
         notifySync();
     });
 
     $('#mlm-debug').on('change', function () {
+        const settings = getSettings();
         settings.debugLogging = this.checked;
         saveSettings();
-        if (typeof onDebugToggle === 'function') onDebugToggle(settings.debugLogging);
+        if (typeof _callbacks.onDebugToggle === 'function') _callbacks.onDebugToggle(settings.debugLogging);
     });
+}
+
+export function ensureSettingsPanel() {
+    if (document.getElementById('mlm-settings')) {
+        syncSettingsDrawerUI();
+        return true;
+    }
+    const container = document.getElementById('extensions_settings');
+    if (!container) return false;
+
+    injectSettingsPanelHtml();
+    bindSettingsPanelListeners();
+    syncSettingsDrawerUI();
+    return true;
+}
+
+export async function initSettings(onToggle, onDebugToggle, onSync) {
+    _callbacks = { onToggle, onDebugToggle, onSync };
+
+    const settings = getSettings();
+    settings.textPaddingX = clampNumber(settings.textPaddingX, 0, 32, DEFAULTS.textPaddingX);
+    settings.rippleFeatherStrength = clampNumber(settings.rippleFeatherStrength, 0, 100, DEFAULTS.rippleFeatherStrength);
+    settings.rippleFeatherRange = clampNumber(settings.rippleFeatherRange, 5, 80, DEFAULTS.rippleFeatherRange);
+    settings.rippleAvatarCorner = clampNumber(settings.rippleAvatarCorner, 0, 20, DEFAULTS.rippleAvatarCorner);
+    settings.rippleAvatarWidth = clampNumber(settings.rippleAvatarWidth, 80, 300, DEFAULTS.rippleAvatarWidth);
+    settings.rippleAvatarMobileWidth = clampNumber(settings.rippleAvatarMobileWidth, 60, 200, DEFAULTS.rippleAvatarMobileWidth);
+    settings.rippleAvatarRatio = clampNumber(settings.rippleAvatarRatio, 1.0, 2.0, DEFAULTS.rippleAvatarRatio);
+
+    if (ensureSettingsPanel()) return;
+
+    if (_panelObserver) {
+        _panelObserver.disconnect();
+        _panelObserver = null;
+    }
+    if (document.body) {
+        _panelObserver = new MutationObserver(() => {
+            if (ensureSettingsPanel()) {
+                _panelObserver.disconnect();
+                _panelObserver = null;
+            }
+        });
+        _panelObserver.observe(document.body, { childList: true, subtree: true });
+    }
 }

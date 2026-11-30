@@ -1,6 +1,7 @@
 /**
  * @file mobilyze-lite-moonlit/avatar-zoom.js
  * @description Click/tap avatar to open draggable & pinch/wheel zoomable high-res preview.
+ *              Uses document-level delegation so #chat replacement at startup never breaks binding.
  */
 
 'use strict';
@@ -169,14 +170,14 @@ export function activateAvatarZoom(touchMode) {
     $(`#${OVERLAY_ID}`).toggleClass('mlm-touch', _touchMode);
     if (_active) return;
     _active = true;
-    $('#chat').off(CLICK_NS).on(CLICK_NS, 'img', onAvatarClick);
+    $(document).off(CLICK_NS).on(CLICK_NS, '#chat img', onAvatarClick);
     log(MODULE, 'Activated', { touchMode: _touchMode });
 }
 
 export function deactivateAvatarZoom() {
     if (!_active && !$(`#${OVERLAY_ID}`).length) return;
     _active = false;
-    $('#chat').off(CLICK_NS);
+    $(document).off(CLICK_NS);
     $(`#${OVERLAY_ID}`).remove();
     log(MODULE, 'Deactivated');
 }

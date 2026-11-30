@@ -1,5 +1,4 @@
 {
-    "mlm.native.avatar_fade": "Avatar Fade",
     "mlm.settings.drawer_title": "Mobilyze Lite · Avatar Fade",
     "mlm.settings.label_enabled": "Enable Mobilyze Lite · Avatar Fade",
     "mlm.settings.title_enabled": "Enable or disable all features of this extension",
@@ -12,9 +11,9 @@
     "mlm.settings.label_relocate_meta": "Move #ID / timer / tokens into equal-width bar",
     "mlm.settings.title_relocate_meta": "Move floor ID, timer, and token count horizontally below action icons with equal column spacing",
     "mlm.settings.label_text_padding_x": "Symmetric horizontal text padding",
-    "mlm.settings.section_ripple": "Avatar Fade Style (Synced with native Avatar Style)",
+    "mlm.settings.section_ripple": "Avatar Fade Style (2:3 Flush Portrait)",
     "mlm.settings.label_ripple_enabled": "Enable Avatar Fade style (2:3 flush portrait)",
-    "mlm.settings.title_ripple_enabled": "Synced with User Settings -> UI Theme -> Avatar Style -> Avatar Fade",
+    "mlm.settings.title_ripple_enabled": "Enable or disable 2:3 flush portrait and edge feathering",
     "mlm.settings.label_ripple_original": "Use original high-resolution avatar",
     "mlm.settings.title_ripple_original": "Load full-resolution /characters/ and /User%20Avatars/ images via srcset with thumbnail fallback",
     "mlm.settings.label_ripple_feather": "Enable edge feather fade",
