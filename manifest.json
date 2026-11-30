@@ -1,10 +1,10 @@
 {
-    "display_name": "Mobilyze Lite · Moonlit Avatar",
+    "display_name": "Mobilyze Lite · Avatar Fade",
     "loading_order": 5,
     "js": "index.js",
     "css": "style.css",
-    "author": "ZapoVerde / Rivelle (Isolated Moonlit Avatar Port)",
-    "version": "0.3.0",
+    "author": "ZapoVerde / Rivelle (Isolated Avatar Fade Port)",
+    "version": "0.4.0",
     "homePage": "https://github.com/CNAkria/mobilyze-lite-moonlit",
     "auto_update": true,
     "i18n": {

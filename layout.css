@@ -1,31 +1,41 @@
 /**
  * @file mobilyze-lite-moonlit/layout.css
- * @description Chat message container overrides (isolated Mobilyze Lite layout).
+ * @description Chat message container overrides with symmetric horizontal text padding
+ *              and Mobilyze Lite float-wrap support.
  */
+
+:root {
+    --mlm-text-padding-x: 12px;
+}
 
 /* ─── Global Message Layout Overrides ─────────────────────────────────────── */
 
-body.mlm-active .mes {
+body.mlm-active #chat .mes {
     padding-left:  0 !important;
     padding-right: 0 !important;
 }
 
-body.mlm-active .mes_block {
+body.mlm-active #chat .mes .mes_block {
     padding-left:  0 !important;
     padding-right: 0 !important;
+    margin-left:   0 !important;
+    margin-right:  0 !important;
+    max-width:     none !important;
+    width:         auto !important;
 }
 
 /* ─── Wrap-Active Avatar Reflow ─────────────────────────────────────────────── */
 
-body.mlm-active.mlm-wrap-active:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) .mes {
+body.mlm-active.mlm-wrap-active:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes {
     display: flow-root !important;
 }
 
-body.mlm-active.mlm-wrap-active:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) .mes_block {
+body.mlm-active.mlm-wrap-active:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes .mes_block {
     overflow: visible !important;
+    width:    auto !important;
 }
 
-body.mlm-active.mlm-wrap-active:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) .mesAvatarWrapper {
+body.mlm-active.mlm-wrap-active:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes .mesAvatarWrapper {
     float:          left;
     margin:         0 10px 10px 10px;
     padding-bottom: 10px;
@@ -33,13 +43,33 @@ body.mlm-active.mlm-wrap-active:not(.echostyle):not(.whisperstyle):not(.ripplest
     z-index:        2;
 }
 
-body.mlm-active .mes_block .mes_text {
-    padding-left:  23px !important;
-    padding-right: 25px !important;
-    margin-left:   0    !important;
-    margin-right:  0    !important;
+/* Optional: force user message avatars onto the left side too */
+body.mlm-active.mlm-force-left:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .mesAvatarWrapper {
+    float: left !important;
 }
 
-body.mlm-active.documentstyle #chat .mes .mes_block {
-    margin-right: 0 !important;
+body.mlm-active.mlm-force-left:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .ch_name > .flex-container {
+    flex-direction: row !important;
+    justify-content: flex-start !important;
+}
+
+body.mlm-active.mlm-force-left:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .ch_name > .mes_buttons,
+body.mlm-active.mlm-force-left:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .ch_name > .lacommon--quickActions {
+    justify-content: flex-start !important;
+}
+
+/* ─── Symmetric Left & Right Text Padding (2.2 Fix) ────────────────────────── */
+
+body.mlm-active #chat .mes .mes_block .mes_text {
+    padding-left:         var(--mlm-text-padding-x, 12px) !important;
+    padding-right:        var(--mlm-text-padding-x, 12px) !important;
+    padding-inline-start: var(--mlm-text-padding-x, 12px) !important;
+    padding-inline-end:   var(--mlm-text-padding-x, 12px) !important;
+    margin-left:          0    !important;
+    margin-right:         0    !important;
+    margin-inline-start:  0    !important;
+    margin-inline-end:    0    !important;
+    max-width:            none !important;
+    width:                auto !important;
+    box-sizing:           border-box !important;
 }

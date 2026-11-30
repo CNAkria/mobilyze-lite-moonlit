@@ -1,19 +1,15 @@
-# Mobilyze Lite · Moonlit Avatar (Isolated Build)
+# Mobilyze Lite · 头像渐隐 (Isolated Build)
 
-基于 `Mobilyze Lite`（ZapoVerde）的独立隔离衍生扩展，完整保留聊天消息全宽排版、头像旁文字环绕与点击大图缩放功能，并从 `Moonlit Echoes Theme`（RivelleDays/SillyTavern-MoonlitEchoesTheme）移植 **Ripple（涟漪）** 头像样式。
+基于 `Mobilyze Lite`（ZapoVerde）的独立隔离衍生扩展，在保留文字环绕与点击头像放大功能的基础上，整合 `Moonlit Echoes Theme` 的 **Ripple（涟漪）** 头像渐隐样式，并与 Luker/SillyTavern 原生「头像样式」下拉框联动。
 
-## 隔离与兼容性说明
+## 主要功能
 
-- 扩展名、配置命名空间（`extensionSettings.mobilyze_moonlit`）、DOM ID（`#mlm-settings`、`#mlm-floating-avatar`）与 CSS 类名（`.mlm-*`）全部独立隔离，不会改动或覆盖原有 `mobilyze-lite` 文件与存档设置。
-- 若手机端 Luker 仍保留原版 `Mobilyze Lite`，启用本扩展前请先在扩展面板中取消勾选原版 `Mobilyze Lite`，避免两套文字环绕规则同时作用于同一条消息。
+1. **原生「头像样式」选项联动**：在「用户设置 → UI 主题 → 头像样式」中新增 `头像渐隐` 选项，可与原有 `圆形 / 矩形 / 圆角` 自由切换且不破坏原生配置存档。
+2. **贴边 2:3 竖版立绘与双向渐隐**：去除消息容器顶部与侧边余白，使头像贴合消息框外角（靠左头像贴左上角、向右与向下渐隐；靠右用户头像贴右上角、向左与向下渐隐），并自动加载 `/characters/` 与 `/User%20Avatars/` 原图。
+3. **正文左右对称边距**：统一重置气泡/主题带来的不对称右侧留白，使正文左右内边距严格对称（默认 `12px`，可在滑块中调节）。
+4. **参数栏重排**：将头像下方的 `#楼层`、`耗时`、`Token` 移至消息标题栏操作图标下方横向排列，消除头像下方被多余信息撑高的留白。
 
-## 新增的 Moonlit 涟漪头像能力
+## 隔离与使用提示
 
-- **2:3 竖版立绘比例**：默认桌面端 `180px`、移动端 `100px`、高宽比 `1.5`（可在扩展设置面板实时拖动滑块调节并一键复位）。
-- **右侧与底部羽化渐隐**：通过双轴 `mask-image` 交集遮罩实现右侧 `30%` 与底部 `40%` 平滑渐隐，与左上角 `15px` 圆角及底部的 `#ID / 耗时 / Token` 居中排布保持一致。
-- **原图高清头像升级**：自动将 `/thumbnail?type=avatar|persona&file=...` 通过 `srcset` 提升至 `/characters/...` 与 `/User Avatars/...` 原图，加载失败时自动回退缩略图，解决竖版放大模糊或方形裁剪问题。
-- **保留文字环绕与点击放大**：启用文字环绕时，消息正文紧邻渐变头像右侧并在头像底部以下恢复全宽流动；点击头像即可在独立浮层中拖拽、捏合/滚轮缩放原图。
-
-## 许可
-
-依据原项目协议继续采用 **AGPL-3.0** 开源。
+- 本扩展使用独立配置键（`extensionSettings.mobilyze_moonlit`）与独立 DOM/CSS 命名空间（`#mlm-*` / `.mlm-*`），不会修改原有 `mobilyze-lite` 文件或配置。
+- 若之前在扩展面板启用了原版 `Mobilyze Lite`，建议先取消勾选原版，再开启本扩展。

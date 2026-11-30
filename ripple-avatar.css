@@ -1,41 +1,60 @@
 /**
  * @file mobilyze-lite-moonlit/ripple-avatar.css
- * @description Moonlit Echoes (Ripple style) 2:3 feathered portrait avatar styling,
- *              adapted to work seamlessly with Mobilyze Lite's text-wrap and native themes.
+ * @description Moonlit Echoes (Ripple style) flush-to-corner 2:3 feathered portrait avatar,
+ *              bidirectional fade (left-aligned fades right+bottom; right-aligned fades left+bottom),
+ *              and horizontal metadata row relocation under message action icons.
  */
 
 :root {
     --mlm-ripple-width: 180px;
     --mlm-ripple-mobile-width: 100px;
     --mlm-ripple-ratio: 1.5;
-    --mlm-ripple-radius: 15px 0 0 0;
+    --mlm-ripple-corner: 10px;
 }
 
-/* ─── Avatar Container & Portrait Sizing (Desktop) ──────────────────────────── */
+/* ─── Flush-to-Border Message & Avatar Container (2.1 Fix) ──────────────────── */
+
+body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) {
+    padding-top:   0 !important;
+    padding-left:  0 !important;
+    padding-right: 0 !important;
+}
+
+body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mes_block > .ch_name {
+    padding-top: 6px;
+}
 
 body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 2px;
-    padding-right: 0;
     position: relative;
     z-index: 2;
 }
 
-body.mlm-ripple-avatar:not(.mlm-wrap-active):not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper {
+/* Left-aligned avatar: flush to top-left corner (0 top, 0 left) */
+body.mlm-ripple-avatar:not(.mlm-wrap-active):not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes):not(.mlm-avatar-right) .mesAvatarWrapper {
     float: none;
     flex-shrink: 0;
     align-self: flex-start;
-    margin: 0 12px 0 10px;
-    padding-bottom: 4px;
+    margin: 0 10px 0 0 !important;
+    padding: 0 !important;
 }
 
-body.mlm-ripple-avatar.mlm-wrap-active:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper {
+body.mlm-ripple-avatar.mlm-wrap-active:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes):not(.mlm-avatar-right) .mesAvatarWrapper {
     float: left;
-    margin: 0 12px 6px 10px;
-    padding-bottom: 4px;
+    margin: 0 10px 4px 0 !important;
+    padding: 0 !important;
 }
+
+/* Right-aligned avatar (when user bubble floats right): flush to top-right corner (0 top, 0 right) */
+body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes).mlm-avatar-right .mesAvatarWrapper {
+    margin: 0 0 4px 10px !important;
+    padding: 0 !important;
+}
+
+/* ─── Portrait Box & Image Sizing (Desktop) ─────────────────────────────────── */
 
 body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper .avatar {
     display: flex !important;
@@ -55,7 +74,7 @@ body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):
     outline: none !important;
     box-shadow: none !important;
     background: transparent !important;
-    border-radius: var(--mlm-ripple-radius, 15px 0 0 0) !important;
+    border-radius: var(--mlm-ripple-corner, 10px) 0 0 0 !important;
     overflow: hidden !important;
 }
 
@@ -72,14 +91,20 @@ body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):
     border: 0 !important;
     outline: none !important;
     box-shadow: none !important;
-    border-radius: var(--mlm-ripple-radius, 15px 0 0 0) !important;
+    border-radius: var(--mlm-ripple-corner, 10px) 0 0 0 !important;
     margin: 0 !important;
     padding: 0 !important;
 }
 
-/* ─── Signature Moonlit Ripple Feathered Mask (Right 30% & Bottom 40%) ──────── */
+/* Right-aligned avatar rounds the top-right corner instead of top-left */
+body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes).mlm-avatar-right .mesAvatarWrapper .avatar,
+body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes).mlm-avatar-right .mesAvatarWrapper .avatar img {
+    border-radius: 0 var(--mlm-ripple-corner, 10px) 0 0 !important;
+}
 
-body.mlm-ripple-avatar.mlm-ripple-feather:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper .avatar img {
+/* ─── Feathered Mask: Left Avatar fades Right (30%) & Bottom (40%) ──────────── */
+
+body.mlm-ripple-avatar.mlm-ripple-feather:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes):not(.mlm-avatar-right) .mesAvatarWrapper .avatar img {
     -webkit-mask-image:
         linear-gradient(to left, rgba(0, 0, 0, 0), rgba(0, 0, 0, 1) 30%),
         linear-gradient(to top, rgba(0, 0, 0, 0), rgba(0, 0, 0, 1) 40%);
@@ -90,8 +115,53 @@ body.mlm-ripple-avatar.mlm-ripple-feather:not(.hideChatAvatars):not(.echostyle):
     mask-composite: intersect;
 }
 
-/* ─── Centered Message Meta Under Avatar (#id, timer, tokens) ───────────────── */
+/* ─── Feathered Mask: Right Avatar fades Left (30%) & Bottom (40%) ──────────── */
 
+body.mlm-ripple-avatar.mlm-ripple-feather:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes).mlm-avatar-right .mesAvatarWrapper .avatar img {
+    -webkit-mask-image:
+        linear-gradient(to right, rgba(0, 0, 0, 0), rgba(0, 0, 0, 1) 30%),
+        linear-gradient(to top, rgba(0, 0, 0, 0), rgba(0, 0, 0, 1) 40%);
+    mask-image:
+        linear-gradient(to right, rgba(0, 0, 0, 0), rgba(0, 0, 0, 1) 30%),
+        linear-gradient(to top, rgba(0, 0, 0, 0), rgba(0, 0, 0, 1) 40%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+}
+
+/* ─── Relocated Meta Row Under Header Action Buttons (2.3 Fix) ──────────────── */
+
+#chat .mes .mes_block > .ch_name > .mlm-mes-meta {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    flex: 1 0 100%;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 4px 10px !important;
+    margin-top: 4px !important;
+    padding-left: 2px;
+    padding-right: 8px;
+    box-sizing: border-box !important;
+}
+
+#chat .mes.mlm-avatar-right .mes_block > .ch_name > .mlm-mes-meta {
+    justify-content: flex-end !important;
+    padding-left: 8px !important;
+    padding-right: 0 !important;
+}
+
+#chat .mes .mes_block > .ch_name > .mlm-mes-meta > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay) {
+    display: inline-flex !important;
+    align-items: center;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    transform: none !important;
+    font-size: 0.82em;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+/* Fallback centering when relocation is turned off */
 body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay) {
     text-align: center;
     justify-self: center;
@@ -99,20 +169,10 @@ body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):
     margin-right: 0;
 }
 
-body.mlm-ripple-avatar:not(.hideChatAvatars):not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes:not(.smallSysMes) .mesAvatarWrapper .mesIDDisplay {
-    margin-top: 2px;
-    padding: 0 8px;
-    border-radius: 8px;
-}
-
 /* ─── Optional: Hide User Avatar ────────────────────────────────────────────── */
 
 body.mlm-ripple-avatar.mlm-ripple-hide-user:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .mesAvatarWrapper .avatar {
     display: none !important;
-}
-
-body.mlm-ripple-avatar.mlm-ripple-hide-user:not(.echostyle):not(.whisperstyle):not(.ripplestyle):not(.hushstyle):not(.tidestyle) #chat .mes[is_user="true"] .mesAvatarWrapper {
-    margin-left: 10px;
 }
 
 /* ─── Mobile Viewport (<= 1000px) ───────────────────────────────────────────── */

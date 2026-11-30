@@ -11,6 +11,7 @@ const MODULE   = 'settings';
 const EXT_NAME = 'mobilyze_moonlit';
 
 export const DEFAULTS = Object.freeze({
+    schemaVersion:             2,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -21,9 +22,14 @@ export const DEFAULTS = Object.freeze({
     rippleUseOriginalAvatar:   true,
     rippleFeatherEnabled:      true,
     rippleHideUserAvatar:      false,
+    forceUserAvatarLeft:       false,
+    relocateMesMeta:           true,
+    textPaddingX:              12,
+    rippleAvatarCorner:        10,
     rippleAvatarWidth:         180,
     rippleAvatarMobileWidth:   100,
     rippleAvatarRatio:         1.5,
+    prevNativeAvatarStyle:     '1',
 });
 
 function getHostContext() {
@@ -40,6 +46,13 @@ export function getSettings() {
     }
 
     const settings = ctx.extensionSettings[EXT_NAME];
+    // One-time migration from v0.3.x so Avatar Fade updates immediately activate bidirectional feathering
+    if ((settings.schemaVersion ?? 1) < 2) {
+        settings.rippleFeatherEnabled = true;
+        settings.relocateMesMeta = true;
+        settings.schemaVersion = 2;
+        saveSettings();
+    }
     for (const [key, defaultVal] of Object.entries(DEFAULTS)) {
         if (settings[key] === undefined) {
             settings[key] = defaultVal;
@@ -48,7 +61,7 @@ export function getSettings() {
     return settings;
 }
 
-function saveSettings() {
+export function saveSettings() {
     getHostContext()?.saveSettingsDebounced?.();
 }
 
@@ -65,13 +78,13 @@ function injectSettingsPanel() {
 <div id="mlm-settings" class="extension_settings">
     <div class="inline-drawer">
         <div class="inline-drawer-toggle inline-drawer-header">
-            <b data-i18n="mlm.settings.drawer_title">Mobilyze Lite · Moonlit 头像</b>
+            <b data-i18n="mlm.settings.drawer_title">Mobilyze Lite · 头像渐隐</b>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
             <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_enabled" title="启用或停用本扩展的全部功能">
                 <input type="checkbox" id="mlm-enabled">
-                <span data-i18n="mlm.settings.label_enabled">启用 Mobilyze Lite · Moonlit 头像</span>
+                <span data-i18n="mlm.settings.label_enabled">启用 Mobilyze Lite · 头像渐隐</span>
             </label>
             <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_disable_wide" title="视口宽度大于等于 1000px 时自动停用移动端文字环绕布局">
                 <input type="checkbox" id="mlm-disable-wide">
@@ -81,18 +94,34 @@ function injectSettingsPanel() {
                 <input type="checkbox" id="mlm-wrap">
                 <span data-i18n="mlm.settings.label_wrap">启用头像旁文字环绕</span>
             </label>
-
-            <div class="mlm-section-title" data-i18n="mlm.settings.section_ripple">Moonlit 涟漪头像样式</div>
-
-            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_ripple_enabled" title="应用 Moonlit Echoes 涟漪风格的 2:3 竖版头像样式">
-                <input type="checkbox" id="mlm-ripple-enabled">
-                <span data-i18n="mlm.settings.label_ripple_enabled">启用 Moonlit 涟漪头像</span>
+            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_force_left" title="强制将用户消息头像也固定到左侧显示">
+                <input type="checkbox" id="mlm-force-left">
+                <span data-i18n="mlm.settings.label_force_left">强制所有头像居左</span>
             </label>
-            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_ripple_original" title="优先加载原图（/characters/ 与 /User Avatars/），避免竖版放大糊图或裁剪">
+            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_relocate_meta" title="将楼层号、耗时、Token 移到消息操作图标行下方横向排列，避免撑高头像区">
+                <input type="checkbox" id="mlm-relocate-meta">
+                <span data-i18n="mlm.settings.label_relocate_meta">将楼层/耗时/Token 移至操作栏下方</span>
+            </label>
+
+            <div class="mlm-range-row">
+                <div class="mlm-range-header">
+                    <span data-i18n="mlm.settings.label_text_padding_x">正文左右对称边距</span>
+                    <span class="mlm-range-value" id="mlm-text-padding-x-val">12px</span>
+                </div>
+                <input type="range" class="mlm-slider" id="mlm-text-padding-x" min="0" max="32" step="1">
+            </div>
+
+            <div class="mlm-section-title" data-i18n="mlm.settings.section_ripple">头像渐隐样式（已联动原生「头像样式」）</div>
+
+            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_ripple_enabled" title="与用户设置 -> UI主题 -> 头像样式中的「头像渐隐」联动">
+                <input type="checkbox" id="mlm-ripple-enabled">
+                <span data-i18n="mlm.settings.label_ripple_enabled">启用头像渐隐样式（2:3 贴边立绘）</span>
+            </label>
+            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_ripple_original" title="优先加载原图（/characters/ 与 /User%20Avatars/），避免竖版放大糊图或裁剪">
                 <input type="checkbox" id="mlm-ripple-original">
                 <span data-i18n="mlm.settings.label_ripple_original">使用原图高清头像</span>
             </label>
-            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_ripple_feather" title="右侧 30% 与底部 40% 柔和羽化渐隐（涟漪核心效果）">
+            <label class="checkbox_label flexGap5" data-i18n="[title]mlm.settings.title_ripple_feather" title="头像内侧 30% 与底部 40% 柔和羽化渐隐">
                 <input type="checkbox" id="mlm-ripple-feather">
                 <span data-i18n="mlm.settings.label_ripple_feather">启用边缘羽化渐隐</span>
             </label>
@@ -125,10 +154,18 @@ function injectSettingsPanel() {
                 <input type="range" class="mlm-slider" id="mlm-ripple-ratio" min="1.0" max="2.0" step="0.05">
             </div>
 
+            <div class="mlm-range-row">
+                <div class="mlm-range-header">
+                    <span data-i18n="mlm.settings.label_ripple_corner">贴边外侧圆角</span>
+                    <span class="mlm-range-value" id="mlm-ripple-corner-val">10px</span>
+                </div>
+                <input type="range" class="mlm-slider" id="mlm-ripple-corner" min="0" max="20" step="1">
+            </div>
+
             <div class="mlm-reset-row">
                 <button type="button" class="menu_button menu_button_icon" id="mlm-ripple-reset">
                     <i class="fa-solid fa-rotate-left"></i>
-                    <span data-i18n="mlm.settings.btn_reset_ripple">恢复涟漪默认尺寸</span>
+                    <span data-i18n="mlm.settings.btn_reset_ripple">恢复默认参数</span>
                 </button>
             </div>
 
@@ -157,142 +194,161 @@ export function removeSettingsPanel() {
     $('#mlm-settings').remove();
 }
 
+export function syncSettingsDrawerUI() {
+    const settings = getSettings();
+    $('#mlm-enabled').prop('checked', !!settings.enabled);
+    $('#mlm-disable-wide').prop('checked', !!settings.disableOnWideScreens);
+    $('#mlm-wrap').prop('checked', !!settings.enableTextWrap);
+    $('#mlm-force-left').prop('checked', !!settings.forceUserAvatarLeft);
+    $('#mlm-relocate-meta').prop('checked', !!settings.relocateMesMeta);
+
+    const padX = clampNumber(settings.textPaddingX, 0, 32, DEFAULTS.textPaddingX);
+    $('#mlm-text-padding-x').val(padX);
+    $('#mlm-text-padding-x-val').text(`${padX}px`);
+
+    $('#mlm-ripple-enabled').prop('checked', !!settings.rippleAvatarEnabled);
+    $('#mlm-ripple-original').prop('checked', !!settings.rippleUseOriginalAvatar);
+    $('#mlm-ripple-feather').prop('checked', !!settings.rippleFeatherEnabled);
+    $('#mlm-ripple-hide-user').prop('checked', !!settings.rippleHideUserAvatar);
+
+    $('#mlm-ripple-width').val(settings.rippleAvatarWidth);
+    $('#mlm-ripple-width-val').text(`${settings.rippleAvatarWidth}px`);
+    $('#mlm-ripple-mobile-width').val(settings.rippleAvatarMobileWidth);
+    $('#mlm-ripple-mobile-width-val').text(`${settings.rippleAvatarMobileWidth}px`);
+    $('#mlm-ripple-ratio').val(settings.rippleAvatarRatio);
+    $('#mlm-ripple-ratio-val').text(Number(settings.rippleAvatarRatio).toFixed(2));
+    $('#mlm-ripple-corner').val(settings.rippleAvatarCorner);
+    $('#mlm-ripple-corner-val').text(`${settings.rippleAvatarCorner}px`);
+
+    $('#mlm-avatarzoom-desktop').prop('checked', !!settings.avatarZoomDesktop);
+    $('#mlm-avatarzoom-mobile').prop('checked', !!settings.avatarZoomMobile);
+    $('#mlm-debug').prop('checked', !!settings.debugLogging);
+}
+
 export async function initSettings(onToggle, onDebugToggle, onSync) {
     const settings = getSettings();
+    settings.textPaddingX = clampNumber(settings.textPaddingX, 0, 32, DEFAULTS.textPaddingX);
+    settings.rippleAvatarCorner = clampNumber(settings.rippleAvatarCorner, 0, 20, DEFAULTS.rippleAvatarCorner);
     settings.rippleAvatarWidth = clampNumber(settings.rippleAvatarWidth, 80, 300, DEFAULTS.rippleAvatarWidth);
     settings.rippleAvatarMobileWidth = clampNumber(settings.rippleAvatarMobileWidth, 60, 200, DEFAULTS.rippleAvatarMobileWidth);
     settings.rippleAvatarRatio = clampNumber(settings.rippleAvatarRatio, 1.0, 2.0, DEFAULTS.rippleAvatarRatio);
 
     injectSettingsPanel();
-
-    const $enabled          = $('#mlm-enabled');
-    const $wideDisable      = $('#mlm-disable-wide');
-    const $wrap             = $('#mlm-wrap');
-    const $rippleEnabled    = $('#mlm-ripple-enabled');
-    const $rippleOriginal   = $('#mlm-ripple-original');
-    const $rippleFeather    = $('#mlm-ripple-feather');
-    const $rippleHideUser   = $('#mlm-ripple-hide-user');
-    const $rippleWidth      = $('#mlm-ripple-width');
-    const $rippleWidthVal   = $('#mlm-ripple-width-val');
-    const $rippleMobWidth   = $('#mlm-ripple-mobile-width');
-    const $rippleMobVal     = $('#mlm-ripple-mobile-width-val');
-    const $rippleRatio      = $('#mlm-ripple-ratio');
-    const $rippleRatioVal   = $('#mlm-ripple-ratio-val');
-    const $rippleReset      = $('#mlm-ripple-reset');
-    const $zoomDesktop      = $('#mlm-avatarzoom-desktop');
-    const $zoomMobile       = $('#mlm-avatarzoom-mobile');
-    const $debug            = $('#mlm-debug');
-
-    const syncUiFromSettings = () => {
-        $enabled.prop('checked', !!settings.enabled);
-        $wideDisable.prop('checked', !!settings.disableOnWideScreens);
-        $wrap.prop('checked', !!settings.enableTextWrap);
-        $rippleEnabled.prop('checked', !!settings.rippleAvatarEnabled);
-        $rippleOriginal.prop('checked', !!settings.rippleUseOriginalAvatar);
-        $rippleFeather.prop('checked', !!settings.rippleFeatherEnabled);
-        $rippleHideUser.prop('checked', !!settings.rippleHideUserAvatar);
-
-        $rippleWidth.val(settings.rippleAvatarWidth);
-        $rippleWidthVal.text(`${settings.rippleAvatarWidth}px`);
-        $rippleMobWidth.val(settings.rippleAvatarMobileWidth);
-        $rippleMobVal.text(`${settings.rippleAvatarMobileWidth}px`);
-        $rippleRatio.val(settings.rippleAvatarRatio);
-        $rippleRatioVal.text(Number(settings.rippleAvatarRatio).toFixed(2));
-
-        $zoomDesktop.prop('checked', !!settings.avatarZoomDesktop);
-        $zoomMobile.prop('checked', !!settings.avatarZoomMobile);
-        $debug.prop('checked', !!settings.debugLogging);
-    };
-
-    syncUiFromSettings();
+    syncSettingsDrawerUI();
 
     const notifySync = () => {
         if (typeof onSync === 'function') onSync();
     };
 
-    $enabled.on('change', function () {
+    $('#mlm-enabled').on('change', function () {
         settings.enabled = this.checked;
         saveSettings();
         if (typeof onToggle === 'function') onToggle(settings.enabled);
         notifySync();
     });
 
-    $wideDisable.on('change', function () {
+    $('#mlm-disable-wide').on('change', function () {
         settings.disableOnWideScreens = this.checked;
         saveSettings();
         notifySync();
     });
 
-    $wrap.on('change', function () {
+    $('#mlm-wrap').on('change', function () {
         settings.enableTextWrap = this.checked;
         saveSettings();
         notifySync();
     });
 
-    $rippleEnabled.on('change', function () {
+    $('#mlm-force-left').on('change', function () {
+        settings.forceUserAvatarLeft = this.checked;
+        saveSettings();
+        notifySync();
+    });
+
+    $('#mlm-relocate-meta').on('change', function () {
+        settings.relocateMesMeta = this.checked;
+        saveSettings();
+        notifySync();
+    });
+
+    $('#mlm-text-padding-x').on('input', function () {
+        settings.textPaddingX = clampNumber(this.value, 0, 32, DEFAULTS.textPaddingX);
+        $('#mlm-text-padding-x-val').text(`${settings.textPaddingX}px`);
+        notifySync();
+    }).on('change', saveSettings);
+
+    $('#mlm-ripple-enabled').on('change', function () {
         settings.rippleAvatarEnabled = this.checked;
         saveSettings();
         notifySync();
     });
 
-    $rippleOriginal.on('change', function () {
+    $('#mlm-ripple-original').on('change', function () {
         settings.rippleUseOriginalAvatar = this.checked;
         saveSettings();
         notifySync();
     });
 
-    $rippleFeather.on('change', function () {
+    $('#mlm-ripple-feather').on('change', function () {
         settings.rippleFeatherEnabled = this.checked;
         saveSettings();
         notifySync();
     });
 
-    $rippleHideUser.on('change', function () {
+    $('#mlm-ripple-hide-user').on('change', function () {
         settings.rippleHideUserAvatar = this.checked;
         saveSettings();
         notifySync();
     });
 
-    $rippleWidth.on('input', function () {
+    $('#mlm-ripple-width').on('input', function () {
         settings.rippleAvatarWidth = clampNumber(this.value, 80, 300, DEFAULTS.rippleAvatarWidth);
-        $rippleWidthVal.text(`${settings.rippleAvatarWidth}px`);
+        $('#mlm-ripple-width-val').text(`${settings.rippleAvatarWidth}px`);
         notifySync();
     }).on('change', saveSettings);
 
-    $rippleMobWidth.on('input', function () {
+    $('#mlm-ripple-mobile-width').on('input', function () {
         settings.rippleAvatarMobileWidth = clampNumber(this.value, 60, 200, DEFAULTS.rippleAvatarMobileWidth);
-        $rippleMobVal.text(`${settings.rippleAvatarMobileWidth}px`);
+        $('#mlm-ripple-mobile-width-val').text(`${settings.rippleAvatarMobileWidth}px`);
         notifySync();
     }).on('change', saveSettings);
 
-    $rippleRatio.on('input', function () {
+    $('#mlm-ripple-ratio').on('input', function () {
         settings.rippleAvatarRatio = clampNumber(this.value, 1.0, 2.0, DEFAULTS.rippleAvatarRatio);
-        $rippleRatioVal.text(Number(settings.rippleAvatarRatio).toFixed(2));
+        $('#mlm-ripple-ratio-val').text(Number(settings.rippleAvatarRatio).toFixed(2));
         notifySync();
     }).on('change', saveSettings);
 
-    $rippleReset.on('click', () => {
+    $('#mlm-ripple-corner').on('input', function () {
+        settings.rippleAvatarCorner = clampNumber(this.value, 0, 20, DEFAULTS.rippleAvatarCorner);
+        $('#mlm-ripple-corner-val').text(`${settings.rippleAvatarCorner}px`);
+        notifySync();
+    }).on('change', saveSettings);
+
+    $('#mlm-ripple-reset').on('click', () => {
+        settings.textPaddingX = DEFAULTS.textPaddingX;
+        settings.rippleAvatarCorner = DEFAULTS.rippleAvatarCorner;
         settings.rippleAvatarWidth = DEFAULTS.rippleAvatarWidth;
         settings.rippleAvatarMobileWidth = DEFAULTS.rippleAvatarMobileWidth;
         settings.rippleAvatarRatio = DEFAULTS.rippleAvatarRatio;
-        syncUiFromSettings();
+        syncSettingsDrawerUI();
         saveSettings();
         notifySync();
     });
 
-    $zoomDesktop.on('change', function () {
+    $('#mlm-avatarzoom-desktop').on('change', function () {
         settings.avatarZoomDesktop = this.checked;
         saveSettings();
         notifySync();
     });
 
-    $zoomMobile.on('change', function () {
+    $('#mlm-avatarzoom-mobile').on('change', function () {
         settings.avatarZoomMobile = this.checked;
         saveSettings();
         notifySync();
     });
 
-    $debug.on('change', function () {
+    $('#mlm-debug').on('change', function () {
         settings.debugLogging = this.checked;
         saveSettings();
         if (typeof onDebugToggle === 'function') onDebugToggle(settings.debugLogging);

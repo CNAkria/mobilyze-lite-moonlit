@@ -1,18 +1,21 @@
 /**
  * @file mobilyze-lite-moonlit/index.js
- * @description Orchestrator for isolated Mobilyze Lite + Moonlit Ripple Avatar extension.
+ * @description Orchestrator for isolated Mobilyze Lite + native Avatar Fade (Moonlit Ripple) extension.
  */
 
 'use strict';
 
-import { initSettings, getSettings, clampNumber, DEFAULTS, removeSettingsPanel } from './settings.js';
-import { log, setVerbose }                                                         from './logger.js';
-import { activateAvatarZoom, deactivateAvatarZoom }                                from './avatar-zoom.js';
-import { activateAvatarEnhancer, deactivateAvatarEnhancer }                        from './avatar-enhancer.js';
+import { initSettings, getSettings, saveSettings, clampNumber, DEFAULTS, removeSettingsPanel, syncSettingsDrawerUI } from './settings.js';
+import { log, setVerbose }                                                                                            from './logger.js';
+import { activateAvatarZoom, deactivateAvatarZoom }                                                                   from './avatar-zoom.js';
+import { activateAvatarEnhancer, deactivateAvatarEnhancer }                                                           from './avatar-enhancer.js';
+import { activateMesMeta, deactivateMesMeta }                                                                         from './mes-meta.js';
+import { initNativeAvatarStyle, syncNativeAvatarStyleSelect, cleanupNativeAvatarStyle }                               from './native-avatar-style.js';
 
 const MODULE               = 'core';
 const CLASS_ACTIVE         = 'mlm-active';
 const CLASS_WRAP           = 'mlm-wrap-active';
+const CLASS_FORCE_LEFT     = 'mlm-force-left';
 const CLASS_RIPPLE         = 'mlm-ripple-avatar';
 const CLASS_RIPPLE_FEATHER = 'mlm-ripple-feather';
 const CLASS_RIPPLE_NO_USER = 'mlm-ripple-hide-user';
@@ -31,10 +34,14 @@ function syncCssVariables(settings) {
     const width = clampNumber(settings.rippleAvatarWidth, 80, 300, DEFAULTS.rippleAvatarWidth);
     const mobileWidth = clampNumber(settings.rippleAvatarMobileWidth, 60, 200, DEFAULTS.rippleAvatarMobileWidth);
     const ratio = clampNumber(settings.rippleAvatarRatio, 1.0, 2.0, DEFAULTS.rippleAvatarRatio);
+    const corner = clampNumber(settings.rippleAvatarCorner, 0, 20, DEFAULTS.rippleAvatarCorner);
+    const padX = clampNumber(settings.textPaddingX, 0, 32, DEFAULTS.textPaddingX);
 
     rootStyle.setProperty('--mlm-ripple-width', `${width}px`);
     rootStyle.setProperty('--mlm-ripple-mobile-width', `${mobileWidth}px`);
     rootStyle.setProperty('--mlm-ripple-ratio', String(ratio));
+    rootStyle.setProperty('--mlm-ripple-corner', `${corner}px`);
+    rootStyle.setProperty('--mlm-text-padding-x', `${padX}px`);
 }
 
 function syncLayoutState(settings) {
@@ -47,13 +54,13 @@ function syncLayoutState(settings) {
         log(MODULE, 'Layout activated');
     } else if (!shouldBeActive && _isLayoutActive) {
         _isLayoutActive = false;
-        document.body.classList.remove(CLASS_ACTIVE);
-        document.body.classList.remove(CLASS_WRAP);
+        document.body.classList.remove(CLASS_ACTIVE, CLASS_WRAP, CLASS_FORCE_LEFT);
         log(MODULE, 'Layout deactivated');
     }
 
     const shouldWrap = _isLayoutActive && !!settings.enableTextWrap;
     document.body.classList.toggle(CLASS_WRAP, shouldWrap);
+    document.body.classList.toggle(CLASS_FORCE_LEFT, _isLayoutActive && !!settings.forceUserAvatarLeft);
 }
 
 function syncRippleAvatarState(settings) {
@@ -73,6 +80,14 @@ function syncRippleAvatarState(settings) {
     } else {
         deactivateAvatarEnhancer();
     }
+
+    if (settings.enabled && (rippleOn || settings.relocateMesMeta)) {
+        activateMesMeta(!!settings.relocateMesMeta);
+    } else {
+        deactivateMesMeta();
+    }
+
+    syncNativeAvatarStyleSelect();
 }
 
 function syncAvatarZoomState(settings) {
@@ -113,6 +128,37 @@ async function bootstrap() {
     const settings = getSettings();
     setVerbose(settings.debugLogging);
 
+    initNativeAvatarStyle({
+        getState: () => {
+            const cur = getSettings();
+            return {
+                enabled: !!cur.enabled,
+                rippleAvatarEnabled: !!cur.rippleAvatarEnabled,
+                prevNativeAvatarStyle: cur.prevNativeAvatarStyle ?? '1',
+                savePrevNative: (val) => {
+                    cur.prevNativeAvatarStyle = val;
+                    saveSettings();
+                },
+            };
+        },
+        onModeChange: (isFadeSelected, nativeVal) => {
+            const cur = getSettings();
+            if (isFadeSelected) {
+                cur.enabled = true;
+                cur.rippleAvatarEnabled = true;
+                cur.rippleFeatherEnabled = true;
+            } else {
+                if (nativeVal !== null) {
+                    cur.prevNativeAvatarStyle = nativeVal;
+                }
+                cur.rippleAvatarEnabled = false;
+            }
+            saveSettings();
+            syncSettingsDrawerUI();
+            syncAll();
+        },
+    });
+
     if (!_resizeBound) {
         _resizeBound = true;
         window.addEventListener('resize', onResize);
@@ -135,12 +181,15 @@ export function onDisable() {
     document.body.classList.remove(
         CLASS_ACTIVE,
         CLASS_WRAP,
+        CLASS_FORCE_LEFT,
         CLASS_RIPPLE,
         CLASS_RIPPLE_FEATHER,
         CLASS_RIPPLE_NO_USER
     );
     deactivateAvatarEnhancer();
+    deactivateMesMeta();
     deactivateAvatarZoom();
+    cleanupNativeAvatarStyle();
 }
 
 export function onClean() {
