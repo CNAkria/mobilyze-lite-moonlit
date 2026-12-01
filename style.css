@@ -1,8 +1,12 @@
 /**
  * @file mobilyze-lite-moonlit/style.css
- * @description CSS entry point importing container wrap layout, Moonlit Ripple avatar styling, and floating zoom overlay.
+ * @description CSS entry point importing layout, portrait feathering, header card + Scheme B live meta bar,
+ *              boxless diamond typing indicator, bundled/custom font rules, and floating avatar zoom.
  */
 
+@import './fonts.css';
 @import './layout.css';
 @import './ripple-avatar.css';
+@import './header-card.css';
+@import './typing-diamond.css';
 @import './avatar-zoom.css';

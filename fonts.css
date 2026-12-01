@@ -1,0 +1,136 @@
+/**
+ * @file mobilyze-lite-moonlit/fonts.css
+ * @description Offline @font-face declarations for bundled display/HUD/pixel/Mincho fonts
+ *              and opt-in per-field font overrides with safe CJK fallback stacks.
+ */
+
+@font-face {
+    font-family: 'MLM DS-Digital';
+    src: url('./fonts/DS-Digital-Bold.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'MLM Gobold';
+    src: url('./fonts/Gobold.otf') format('opentype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'MLM Silkscreen';
+    src: url('./fonts/Silkscreen-Regular.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'MLM Press Start 2P';
+    src: url('./fonts/PressStart2P-Regular.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'MLM Gothik Steel';
+    src: url('./fonts/GothikSteel.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'MLM Cloister Black';
+    src: url('./fonts/CloisterBlack.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'MLM UnifrakturMaguntia';
+    src: url('./fonts/UnifrakturMaguntia-Regular.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'MLM Batman Forever';
+    src: url('./fonts/BatmanForever.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'MLM Chemical Machines';
+    src: url('./fonts/ChemicalMachines.otf') format('opentype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'MLM Dusk Demon';
+    src: url('./fonts/DuskDemon.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'MLM Enka Dot Mincho';
+    src: url('./fonts/EnkaDotMincho24.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'MLM Daedra';
+    src: url('./fonts/Daedra.otf') format('opentype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'MLM Dovahkiin';
+    src: url('./fonts/Dovahkiin.otf') format('opentype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
+/* ─── Opt-In Per-Field Font Overrides (active only when selected != "") ──────── */
+
+body.mlm-active.mlm-font-name-on #chat .mes .ch_name .name_text {
+    font-family: var(--mlm-font-name) !important;
+}
+
+body.mlm-active.mlm-font-timestamp-on #chat .mes .ch_name small.timestamp {
+    font-family: var(--mlm-font-timestamp) !important;
+}
+
+body.mlm-active.mlm-font-meta-on #chat .mes :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer) {
+    font-family: var(--mlm-font-meta) !important;
+}
+
+body.mlm-active.mlm-font-model-on #chat .mes .mlm-mes-meta .mlm-model-name {
+    font-family: var(--mlm-font-model) !important;
+}
+
+body.mlm-active.mlm-font-typing-on #chat #typing_indicator,
+body.mlm-active.mlm-font-typing-on #typing_indicator.typing_indicator {
+    font-family: var(--mlm-font-typing) !important;
+}
+
+body.mlm-active.mlm-font-body-on #chat .mes .mes_block .mes_text {
+    font-family: var(--mlm-font-body) !important;
+}

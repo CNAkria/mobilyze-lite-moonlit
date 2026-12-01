@@ -1,0 +1,52 @@
+/**
+ * @file mobilyze-lite-moonlit/typing-diamond.css
+ * @description Strips box & 3-dot SVG from SillyTavern's Typing Indicator (#typing_indicator)
+ *              and replaces them with customizable morphing square-circle-diamond + sweeping shimmer.
+ */
+
+@keyframes mlm-mask-shimmer {
+    0%   { mask-position: 100% 0; -webkit-mask-position: 100% 0; }
+    100% { mask-position: -100% 0; -webkit-mask-position: -100% 0; }
+}
+
+body.mlm-active.mlm-typing-diamond #chat #typing_indicator,
+body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator {
+    display: flex !important;
+    align-items: center !important;
+    gap: 9px !important;
+    padding: 4px 10px !important;
+    margin: 6px 6px 8px 6px !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    opacity: 0.95 !important;
+    color: var(--mlm-diamond-color, #F1F5F9) !important;
+    font-family: var(--mlm-font-typing, "Noto Serif SC", "Source Han Serif SC", system-ui, sans-serif) !important;
+    font-size: var(--mlm-typing-font-size, 15px) !important;
+    letter-spacing: 0.6px;
+    mask-image: linear-gradient(90deg, rgba(255, 255, 255, 0.42) 25%, #FFFFFF 50%, rgba(255, 255, 255, 0.42) 75%);
+    -webkit-mask-image: linear-gradient(90deg, rgba(255, 255, 255, 0.42) 25%, #FFFFFF 50%, rgba(255, 255, 255, 0.42) 75%);
+    mask-size: 200% 100%;
+    -webkit-mask-size: 200% 100%;
+    animation: mlm-mask-shimmer 2s infinite linear !important;
+}
+
+body.mlm-active.mlm-typing-diamond #chat #typing_indicator .svg_dots,
+body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator .svg_dots {
+    display: none !important;
+}
+
+body.mlm-active.mlm-typing-diamond #chat #typing_indicator::before,
+body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator::before {
+    content: "" !important;
+    display: inline-block !important;
+    width: var(--mlm-diamond-size, 12px) !important;
+    height: var(--mlm-diamond-size, 12px) !important;
+    flex-shrink: 0 !important;
+    box-sizing: border-box !important;
+    border: 2px solid var(--mlm-diamond-color, #E2E8F0) !important;
+    border-radius: 2px !important;
+    animation: mlm-pure-shape-shift 2.4s infinite cubic-bezier(0.65, 0, 0.35, 1) !important;
+}

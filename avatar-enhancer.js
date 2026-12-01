@@ -1,7 +1,7 @@
 /**
  * @file mobilyze-lite-moonlit/avatar-enhancer.js
  * @description Upgrades SillyTavern square chat avatar thumbnails to full-resolution original
- *              character/persona images via srcset, resilient to delayed or replaced #chat DOM.
+ *              character/persona images via srcset, using incremental DOM mutation filtering.
  */
 
 'use strict';
@@ -10,12 +10,11 @@ import { log } from './logger.js';
 
 const MODULE = 'avatar-enhancer';
 
-let _active = false;
-let _observer = null;
-let _observedChat = null;
+let _active           = false;
+let _observer         = null;
+let _observedChat     = null;
 let _domWatchObserver = null;
-let _debounceTimer = null;
-let _boundEvents = [];
+let _boundEvents      = [];
 
 function stripOrigin(url) {
     if (!url) return '';
@@ -59,17 +58,15 @@ function parseAvatarSource(rawSrc) {
             }
         }
     } catch (err) {
-        // Fall through to path prefix checks
+        // Fall through
     }
 
     if (trimmed.startsWith('characters/')) {
         return { type: 'avatar', file: decodeURIComponentSafe(trimmed.replace(/^characters\//, '')) };
     }
-
     if (trimmed.startsWith('User Avatars/')) {
         return { type: 'persona', file: decodeURIComponentSafe(trimmed.replace(/^User Avatars\//, '')) };
     }
-
     if (trimmed.startsWith('User%20Avatars/')) {
         return { type: 'persona', file: decodeURIComponentSafe(trimmed.replace(/^User%20Avatars\//, '')) };
     }
@@ -156,17 +153,11 @@ export function refreshChatAvatars() {
     chat.querySelectorAll('.mes:not(.smallSysMes) .avatar img').forEach(enhanceSingleAvatar);
 }
 
-function scheduleRefresh() {
-    if (!_active) return;
-    clearTimeout(_debounceTimer);
-    _debounceTimer = setTimeout(refreshChatAvatars, 50);
-}
-
 function bindHostEvents() {
     if (_boundEvents.length > 0) return;
     const ctx = globalThis.SillyTavern?.getContext?.();
     const eventSource = ctx?.eventSource;
-    const eventTypes = ctx?.event_types;
+    const eventTypes = ctx?.event_types || ctx?.eventTypes;
     if (!eventSource || !eventTypes) return;
 
     const candidateEvents = [
@@ -174,12 +165,11 @@ function bindHostEvents() {
         eventTypes.CHARACTER_MESSAGE_RENDERED,
         eventTypes.USER_MESSAGE_RENDERED,
         eventTypes.MESSAGE_SWIPED,
-        eventTypes.MESSAGE_UPDATED,
         eventTypes.CHAT_CHANGED,
     ].filter(Boolean);
 
     for (const eventName of candidateEvents) {
-        const handler = () => scheduleRefresh();
+        const handler = () => refreshChatAvatars();
         eventSource.on(eventName, handler);
         _boundEvents.push({ eventSource, eventName, handler });
     }
@@ -191,7 +181,7 @@ function unbindHostEvents() {
             eventSource.removeListener?.(eventName, handler);
             eventSource.off?.(eventName, handler);
         } catch (err) {
-            // ignore teardown error
+            // ignore
         }
     }
     _boundEvents = [];
@@ -199,9 +189,7 @@ function unbindHostEvents() {
 
 function ensureChatObserver() {
     const chat = document.getElementById('chat');
-    if (chat && chat === _observedChat && _observer) {
-        return;
-    }
+    if (chat && chat === _observedChat && _observer) return;
 
     if (_observer) {
         _observer.disconnect();
@@ -230,13 +218,20 @@ function ensureChatObserver() {
 
     _observer = new MutationObserver((mutations) => {
         for (const m of mutations) {
-            if (m.type === 'childList' && m.addedNodes.length > 0) {
-                scheduleRefresh();
-                return;
-            }
             if (m.type === 'attributes' && m.target?.matches?.('.avatar img')) {
-                scheduleRefresh();
-                return;
+                enhanceSingleAvatar(m.target);
+                continue;
+            }
+            if (m.type === 'childList' && m.addedNodes.length > 0) {
+                if (m.target?.closest?.('.mes_text, .mes_reasoning_details')) continue;
+                for (const node of m.addedNodes) {
+                    if (node.nodeType !== 1) continue;
+                    if (node.matches?.('.avatar img')) {
+                        enhanceSingleAvatar(node);
+                    } else if (node.querySelectorAll) {
+                        node.querySelectorAll('.mes:not(.smallSysMes) .avatar img, .avatar img').forEach(enhanceSingleAvatar);
+                    }
+                }
             }
         }
     });
@@ -265,8 +260,6 @@ export function activateAvatarEnhancer() {
 export function deactivateAvatarEnhancer() {
     if (!_active) return;
     _active = false;
-    clearTimeout(_debounceTimer);
-    _debounceTimer = null;
 
     if (_observer) {
         _observer.disconnect();

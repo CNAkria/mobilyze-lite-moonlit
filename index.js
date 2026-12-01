@@ -1,8 +1,9 @@
 /**
  * @file mobilyze-lite-moonlit/index.js
- * @description Self-healing orchestrator for isolated Mobilyze Lite + Avatar Fade extension.
- *              Ensures body classes, CSS variables, and #chat observers survive cold-start
- *              hydration, host theme class resets, and delayed chat rendering in Luker.
+ * @description Self-healing orchestrator for Mobilyze Lite · Avatar Fade (v1.0.0).
+ *              Syncs CSS custom properties for every visual module (color, size, glow, font),
+ *              flush-bottom header card alignment, 4-cell custom model badge (3-col fallback),
+ *              Scheme B generation motion, and diamond typing indicator.
  */
 
 'use strict';
@@ -12,6 +13,8 @@ import { log, setVerbose }                                                      
 import { activateAvatarZoom, deactivateAvatarZoom }                                                                        from './avatar-zoom.js';
 import { activateAvatarEnhancer, deactivateAvatarEnhancer }                                                                from './avatar-enhancer.js';
 import { activateMesMeta, deactivateMesMeta }                                                                              from './mes-meta.js';
+import { initFontManager, resolveFontValueToCss }                                                                          from './font-manager.js';
+import { initModelBadges }                                                                                                 from './model-badge.js';
 
 const MODULE               = 'core';
 const CLASS_ACTIVE         = 'mlm-active';
@@ -20,20 +23,69 @@ const CLASS_FORCE_LEFT     = 'mlm-force-left';
 const CLASS_RIPPLE         = 'mlm-ripple-avatar';
 const CLASS_RIPPLE_FEATHER = 'mlm-ripple-feather';
 const CLASS_RIPPLE_NO_USER = 'mlm-ripple-hide-user';
-const WIDTH_BREAKPOINT     = 1000;
-const SOLID_MASK           = 'linear-gradient(#000, #000)';
+const CLASS_HEADER_CARD    = 'mlm-header-card';
+const CLASS_HEADER_HOVER   = 'mlm-header-hover';
+const CLASS_HAZARD_BAR     = 'mlm-hazard-bar';
+const CLASS_HIDE_NATIVE_Q  = 'mlm-hide-native-model-q';
+const CLASS_TYPING_DIAMOND = 'mlm-typing-diamond';
+const CLASS_NAME_SIZE      = 'mlm-name-size-on';
+const CLASS_ACTIONS_STYLE  = 'mlm-actions-style-on';
+const CLASS_BODY_STYLE     = 'mlm-body-style-on';
+const CLASS_FONT_NAME      = 'mlm-font-name-on';
+const CLASS_FONT_TIMESTAMP = 'mlm-font-timestamp-on';
+const CLASS_FONT_META      = 'mlm-font-meta-on';
+const CLASS_FONT_MODEL     = 'mlm-font-model-on';
+const CLASS_FONT_TYPING    = 'mlm-font-typing-on';
+const CLASS_FONT_BODY      = 'mlm-font-body-on';
 
-let _initialized = false;
-let _disabledByHook = false;
-let _isSyncingBody = false;
-let _resizeBound = false;
-let _loadBound = false;
-let _bodyClassObserver = null;
+const ALL_MANAGED_CLASSES = [
+    CLASS_ACTIVE,
+    CLASS_WRAP,
+    CLASS_FORCE_LEFT,
+    CLASS_RIPPLE,
+    CLASS_RIPPLE_FEATHER,
+    CLASS_RIPPLE_NO_USER,
+    CLASS_HEADER_CARD,
+    CLASS_HEADER_HOVER,
+    CLASS_HAZARD_BAR,
+    CLASS_HIDE_NATIVE_Q,
+    CLASS_TYPING_DIAMOND,
+    CLASS_NAME_SIZE,
+    CLASS_ACTIONS_STYLE,
+    CLASS_BODY_STYLE,
+    CLASS_FONT_NAME,
+    CLASS_FONT_TIMESTAMP,
+    CLASS_FONT_META,
+    CLASS_FONT_MODEL,
+    CLASS_FONT_TYPING,
+    CLASS_FONT_BODY,
+];
+
+const WIDTH_BREAKPOINT = 1000;
+const SOLID_MASK       = 'linear-gradient(#000, #000)';
+
+let _initialized         = false;
+let _disabledByHook      = false;
+let _isSyncingBody       = false;
+let _resizeBound         = false;
+let _loadBound           = false;
+let _bodyClassObserver   = null;
 let _hostLifecycleEvents = [];
-let _startupTimers = [];
+let _startupTimers       = [];
 
 function isWideViewport() {
     return window.innerWidth >= WIDTH_BREAKPOINT;
+}
+
+function hexToRgba(hex, alpha = 1) {
+    const raw = String(hex || '#080b14').replace('#', '').trim();
+    const full = raw.length === 3 ? raw.split('').map(c => c + c).join('') : raw.padEnd(6, '0').slice(0, 6);
+    const num = parseInt(full, 16);
+    if (!Number.isFinite(num)) return `rgba(8, 11, 20, ${alpha})`;
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 function buildEdgeMask(enabled, direction, edgeAlpha, rangePct) {
@@ -50,6 +102,8 @@ function applyMaskSet(rootStyle, prefix, flags, edgeAlpha, rangePct) {
 
 function syncCssVariables(settings) {
     const rootStyle = document.documentElement.style;
+
+    // Portrait & Layout
     const width = clampNumber(settings.rippleAvatarWidth, 80, 300, DEFAULTS.rippleAvatarWidth);
     const mobileWidth = clampNumber(settings.rippleAvatarMobileWidth, 60, 200, DEFAULTS.rippleAvatarMobileWidth);
     const ratio = clampNumber(settings.rippleAvatarRatio, 1.0, 2.0, DEFAULTS.rippleAvatarRatio);
@@ -78,32 +132,137 @@ function syncCssVariables(settings) {
         left:   !!settings.featherUserLeft,
         right:  !!settings.featherUserRight,
     }, edgeAlpha, rangePct);
+
+    // Module 1: Header Card & Hazard Bar
+    const bgAlpha = +(clampNumber(settings.cardBgAlpha, 0, 95, DEFAULTS.cardBgAlpha) / 100).toFixed(2);
+    rootStyle.setProperty('--mlm-card-bg', hexToRgba(settings.cardBgColor || DEFAULTS.cardBgColor, bgAlpha));
+    rootStyle.setProperty('--mlm-card-left-color', settings.cardLeftColor || DEFAULTS.cardLeftColor);
+    rootStyle.setProperty('--mlm-card-right-color', settings.cardRightColor || DEFAULTS.cardRightColor);
+    rootStyle.setProperty('--mlm-card-blur', `${clampNumber(settings.cardBlur, 0, 20, DEFAULTS.cardBlur)}px`);
+    rootStyle.setProperty('--mlm-card-border-w', `${clampNumber(settings.cardBorderWidth, 1, 6, DEFAULTS.cardBorderWidth)}px`);
+    rootStyle.setProperty('--mlm-card-radius', `${clampNumber(settings.cardRadius, 0, 16, DEFAULTS.cardRadius)}px`);
+    rootStyle.setProperty('--mlm-card-glow-size', `${clampNumber(settings.cardGlowSize, 0, 28, DEFAULTS.cardGlowSize)}px`);
+    rootStyle.setProperty('--mlm-hazard-color-1', settings.hazardColor1 || DEFAULTS.hazardColor1);
+    rootStyle.setProperty('--mlm-hazard-color-2', settings.hazardColor2 || DEFAULTS.hazardColor2);
+    rootStyle.setProperty('--mlm-hazard-height', `${clampNumber(settings.hazardHeight, 2, 14, DEFAULTS.hazardHeight)}px`);
+    rootStyle.setProperty('--mlm-hazard-glow-size', `${clampNumber(settings.hazardGlowSize, 0, 24, DEFAULTS.hazardGlowSize)}px`);
+
+    // Module 2: Name & Timestamp
+    const nameSz = clampNumber(settings.nameFontSize, 0, 30, 0);
+    if (nameSz > 0) rootStyle.setProperty('--mlm-name-size', `${nameSz}px`);
+    else rootStyle.removeProperty('--mlm-name-size');
+    rootStyle.setProperty('--mlm-name-color', settings.nameColor || DEFAULTS.nameColor);
+    rootStyle.setProperty('--mlm-name-glow-color', settings.nameGlowColor || DEFAULTS.nameGlowColor);
+    rootStyle.setProperty('--mlm-name-glow-size', `${clampNumber(settings.nameGlowSize, 0, 24, DEFAULTS.nameGlowSize)}px`);
+
+    rootStyle.setProperty('--mlm-ts-size', `${clampNumber(settings.tsFontSize, 10, 28, DEFAULTS.tsFontSize)}px`);
+    rootStyle.setProperty('--mlm-ts-color', settings.tsColor || DEFAULTS.tsColor);
+    rootStyle.setProperty('--mlm-ts-glow-left', hexToRgba(settings.tsGlowLeftColor || DEFAULTS.tsGlowLeftColor, 0.78));
+    rootStyle.setProperty('--mlm-ts-glow-right', hexToRgba(settings.tsGlowRightColor || DEFAULTS.tsGlowRightColor, 0.78));
+    rootStyle.setProperty('--mlm-ts-offset', `${clampNumber(settings.tsGlitchOffset, 0, 6, DEFAULTS.tsGlitchOffset)}px`);
+    rootStyle.setProperty('--mlm-ts-glow-size', `${clampNumber(settings.tsGlowSize, 0, 12, DEFAULTS.tsGlowSize)}px`);
+
+    // Module 3: Action Icons & Stats
+    rootStyle.setProperty('--mlm-actions-size', `${clampNumber(settings.actionsSize, 10, 22, DEFAULTS.actionsSize)}px`);
+    rootStyle.setProperty('--mlm-actions-color', settings.actionsColor || DEFAULTS.actionsColor);
+    rootStyle.setProperty('--mlm-actions-hover-color', settings.actionsHoverColor || DEFAULTS.actionsHoverColor);
+    rootStyle.setProperty('--mlm-actions-glow-color', settings.actionsGlowColor || DEFAULTS.actionsGlowColor);
+    rootStyle.setProperty('--mlm-actions-glow-size', `${clampNumber(settings.actionsGlowSize, 0, 18, DEFAULTS.actionsGlowSize)}px`);
+
+    rootStyle.setProperty('--mlm-meta-size-3col', `${clampNumber(settings.metaSize3Col, 10, 26, DEFAULTS.metaSize3Col)}px`);
+    rootStyle.setProperty('--mlm-meta-size-4col', `${clampNumber(settings.metaSize4Col, 9, 22, DEFAULTS.metaSize4Col)}px`);
+    rootStyle.setProperty('--mlm-meta-glow-size', `${clampNumber(settings.metaGlowSize, 0, 20, DEFAULTS.metaGlowSize)}px`);
+    rootStyle.setProperty('--mlm-meta-id-color', settings.metaIdColor || DEFAULTS.metaIdColor);
+    rootStyle.setProperty('--mlm-meta-id-glow', settings.metaIdGlowColor || DEFAULTS.metaIdGlowColor);
+    rootStyle.setProperty('--mlm-meta-timer-color', settings.metaTimerColor || DEFAULTS.metaTimerColor);
+    rootStyle.setProperty('--mlm-meta-timer-glow', settings.metaTimerGlowColor || DEFAULTS.metaTimerGlowColor);
+    rootStyle.setProperty('--mlm-meta-token-color', settings.metaTokenColor || DEFAULTS.metaTokenColor);
+    rootStyle.setProperty('--mlm-meta-token-glow', settings.metaTokenGlowColor || DEFAULTS.metaTokenGlowColor);
+
+    // Module 4: 4th-Cell Model Badge
+    rootStyle.setProperty('--mlm-model-icon-size', `${clampNumber(settings.modelIconSize, 10, 28, DEFAULTS.modelIconSize)}px`);
+    rootStyle.setProperty('--mlm-model-font-size', `${clampNumber(settings.modelFontSize, 8, 20, DEFAULTS.modelFontSize)}px`);
+    rootStyle.setProperty('--mlm-model-text-color', settings.modelTextColor || DEFAULTS.modelTextColor);
+    rootStyle.setProperty('--mlm-model-glow-color', settings.modelGlowColor || DEFAULTS.modelGlowColor);
+    rootStyle.setProperty('--mlm-model-glow-size', `${clampNumber(settings.modelGlowSize, 0, 18, DEFAULTS.modelGlowSize)}px`);
+
+    // Module 5: Morphing Diamond & Typing Indicator
+    rootStyle.setProperty('--mlm-diamond-size', `${clampNumber(settings.diamondSize, 7, 22, DEFAULTS.diamondSize)}px`);
+    rootStyle.setProperty('--mlm-typing-font-size', `${clampNumber(settings.typingFontSize, 11, 24, DEFAULTS.typingFontSize)}px`);
+    rootStyle.setProperty('--mlm-diamond-color', settings.diamondColor || DEFAULTS.diamondColor);
+    rootStyle.setProperty('--mlm-diamond-glow-color', settings.diamondGlowColor || DEFAULTS.diamondGlowColor);
+    rootStyle.setProperty('--mlm-diamond-glow-size', `${clampNumber(settings.diamondGlowSize, 0, 22, DEFAULTS.diamondGlowSize)}px`);
+    rootStyle.setProperty('--mlm-scan-color-1', settings.scanColor1 || DEFAULTS.scanColor1);
+    rootStyle.setProperty('--mlm-scan-color-2', settings.scanColor2 || DEFAULTS.scanColor2);
+
+    // Module 6: Optional Message Body Override
+    rootStyle.setProperty('--mlm-body-size', `${clampNumber(settings.bodyFontSize, 12, 24, DEFAULTS.bodyFontSize)}px`);
+    rootStyle.setProperty('--mlm-body-color', settings.bodyColor || DEFAULTS.bodyColor);
+    rootStyle.setProperty('--mlm-body-glow-color', settings.bodyGlowColor || DEFAULTS.bodyGlowColor);
+    rootStyle.setProperty('--mlm-body-glow-size', `${clampNumber(settings.bodyGlowSize, 0, 14, DEFAULTS.bodyGlowSize)}px`);
+
+    // Per-Module Typography
+    const fontPairs = [
+        ['--mlm-font-name',      settings.fontName],
+        ['--mlm-font-timestamp', settings.fontTimestamp],
+        ['--mlm-font-meta',      settings.fontMeta],
+        ['--mlm-font-model',     settings.fontModel],
+        ['--mlm-font-typing',    settings.fontTyping],
+        ['--mlm-font-body',      settings.fontBody],
+    ];
+    for (const [cssVar, rawVal] of fontPairs) {
+        const resolved = resolveFontValueToCss(rawVal);
+        if (resolved) rootStyle.setProperty(cssVar, resolved);
+        else rootStyle.removeProperty(cssVar);
+    }
+}
+
+function computeExpectedBodyClasses(settings) {
+    const layoutOn   = !_disabledByHook && !!settings.enabled && !(settings.disableOnWideScreens && isWideViewport());
+    const rippleOn   = !_disabledByHook && !!settings.enabled && !!settings.rippleAvatarEnabled;
+    const featherOn  = rippleOn && !!settings.rippleFeatherEnabled;
+    const hideUserOn = rippleOn && !!settings.rippleHideUserAvatar;
+
+    return {
+        [CLASS_ACTIVE]:         layoutOn,
+        [CLASS_WRAP]:           layoutOn && !!settings.enableTextWrap,
+        [CLASS_FORCE_LEFT]:     layoutOn && !!settings.forceUserAvatarLeft,
+        [CLASS_RIPPLE]:         rippleOn,
+        [CLASS_RIPPLE_FEATHER]: featherOn,
+        [CLASS_RIPPLE_NO_USER]: hideUserOn,
+        [CLASS_HEADER_CARD]:    layoutOn && !!settings.headerCardEnabled,
+        [CLASS_HEADER_HOVER]:   layoutOn && !!settings.headerCardEnabled && !!settings.headerHoverEnabled,
+        [CLASS_HAZARD_BAR]:     layoutOn && !!settings.hazardBarEnabled,
+        [CLASS_HIDE_NATIVE_Q]:  layoutOn && !!settings.hideNativeQuestionIcon,
+        [CLASS_TYPING_DIAMOND]: layoutOn && !!settings.enhanceTypingIndicator,
+        [CLASS_NAME_SIZE]:      layoutOn && clampNumber(settings.nameFontSize, 0, 30, 0) > 0,
+        [CLASS_ACTIONS_STYLE]:  layoutOn && !!settings.actionsStyleEnabled,
+        [CLASS_BODY_STYLE]:     layoutOn && !!settings.bodyStyleEnabled,
+        [CLASS_FONT_NAME]:      layoutOn && !!resolveFontValueToCss(settings.fontName),
+        [CLASS_FONT_TIMESTAMP]: layoutOn && !!resolveFontValueToCss(settings.fontTimestamp),
+        [CLASS_FONT_META]:      layoutOn && !!resolveFontValueToCss(settings.fontMeta),
+        [CLASS_FONT_MODEL]:     layoutOn && !!resolveFontValueToCss(settings.fontModel),
+        [CLASS_FONT_TYPING]:    layoutOn && !!resolveFontValueToCss(settings.fontTyping),
+        [CLASS_FONT_BODY]:      layoutOn && !!resolveFontValueToCss(settings.fontBody),
+    };
 }
 
 function syncBodyClasses(settings) {
     if (!document.body) return;
     _isSyncingBody = true;
     try {
-        const layoutOn = !_disabledByHook && !!settings.enabled
-            && !(settings.disableOnWideScreens && isWideViewport());
-        const rippleOn = !_disabledByHook && !!settings.enabled && !!settings.rippleAvatarEnabled;
-        const featherOn = rippleOn && !!settings.rippleFeatherEnabled;
-        const hideUserOn = rippleOn && !!settings.rippleHideUserAvatar;
-
-        document.body.classList.toggle(CLASS_ACTIVE, layoutOn);
-        document.body.classList.toggle(CLASS_WRAP, layoutOn && !!settings.enableTextWrap);
-        document.body.classList.toggle(CLASS_FORCE_LEFT, layoutOn && !!settings.forceUserAvatarLeft);
-        document.body.classList.toggle(CLASS_RIPPLE, rippleOn);
-        document.body.classList.toggle(CLASS_RIPPLE_FEATHER, featherOn);
-        document.body.classList.toggle(CLASS_RIPPLE_NO_USER, hideUserOn);
+        const expected = computeExpectedBodyClasses(settings);
+        for (const [cls, on] of Object.entries(expected)) {
+            document.body.classList.toggle(cls, on);
+        }
     } finally {
         _isSyncingBody = false;
     }
 }
 
 function syncModules(settings) {
-    const active = !_disabledByHook && !!settings.enabled;
-    const rippleOn = active && !!settings.rippleAvatarEnabled;
+    const active     = !_disabledByHook && !!settings.enabled;
+    const rippleOn   = active && !!settings.rippleAvatarEnabled;
     const originalOn = rippleOn && !!settings.rippleUseOriginalAvatar;
 
     if (originalOn) {
@@ -112,8 +271,19 @@ function syncModules(settings) {
         deactivateAvatarEnhancer();
     }
 
-    if (active && (rippleOn || settings.relocateMesMeta)) {
-        activateMesMeta(!!settings.relocateMesMeta);
+    if (active && (rippleOn || settings.relocateMesMeta || settings.headerCardEnabled)) {
+        activateMesMeta({
+            relocateEnabled:        !!settings.relocateMesMeta,
+            headerCardEnabled:      !!settings.headerCardEnabled,
+            liveMetaMotionEnabled:  !!settings.liveMetaMotionEnabled,
+            forceUserAvatarLeft:    !!settings.forceUserAvatarLeft,
+            modelBadgeEnabled:      !!settings.modelBadgeEnabled,
+            modelCustomName:        settings.modelCustomName,
+            modelIconId:            settings.modelIconId,
+            modelBadgeDisplay:      settings.modelBadgeDisplay,
+            modelGridMode:          settings.modelGridMode,
+            modelPreferNativeExtra: !!settings.modelPreferNativeExtra,
+        });
     } else {
         deactivateMesMeta();
     }
@@ -138,6 +308,8 @@ function syncAll() {
 
 function fullResyncFromHost() {
     if (_disabledByHook) return;
+    bindHostLifecycleEvents();
+    ensureBodyClassGuard();
     ensureSettingsPanel();
     syncSettingsDrawerUI();
     syncAll();
@@ -150,13 +322,12 @@ function ensureBodyClassGuard() {
         const settings = getSettings();
         if (!settings.enabled) return;
 
-        const expectLayout = !(settings.disableOnWideScreens && isWideViewport());
-        const expectRipple = !!settings.rippleAvatarEnabled;
-        const hasLayout = document.body.classList.contains(CLASS_ACTIVE);
-        const hasRipple = document.body.classList.contains(CLASS_RIPPLE);
-
-        if ((expectLayout && !hasLayout) || (expectRipple && !hasRipple)) {
-            syncBodyClasses(settings);
+        const expected = computeExpectedBodyClasses(settings);
+        for (const [cls, shouldHave] of Object.entries(expected)) {
+            if (document.body.classList.contains(cls) !== shouldHave) {
+                syncBodyClasses(settings);
+                return;
+            }
         }
     });
     _bodyClassObserver.observe(document.body, {
@@ -169,7 +340,7 @@ function bindHostLifecycleEvents() {
     if (_hostLifecycleEvents.length > 0) return;
     const ctx = globalThis.SillyTavern?.getContext?.();
     const eventSource = ctx?.eventSource;
-    const eventTypes = ctx?.event_types;
+    const eventTypes = ctx?.event_types || ctx?.eventTypes;
     if (!eventSource || !eventTypes) return;
 
     const events = [
@@ -191,7 +362,7 @@ function unbindHostLifecycleEvents() {
             eventSource.removeListener?.(eventName, handler);
             eventSource.off?.(eventName, handler);
         } catch (err) {
-            // ignore teardown error
+            // ignore
         }
     }
     _hostLifecycleEvents = [];
@@ -233,7 +404,7 @@ async function bootstrap() {
     }
     _initialized = true;
 
-    await initSettings(
+    initSettings(
         () => syncAll(),
         (debugEnabled) => setVerbose(debugEnabled),
         () => syncAll()
@@ -252,7 +423,17 @@ async function bootstrap() {
     bindHostLifecycleEvents();
     syncAll();
     scheduleStartupSettleSyncs();
-    log(MODULE, 'Extension initialized');
+
+    await Promise.allSettled([
+        initFontManager(),
+        initModelBadges(),
+    ]);
+
+    if (!_disabledByHook) {
+        syncSettingsDrawerUI();
+        syncAll();
+    }
+    log(MODULE, 'Extension v1.0.0 modular visual engine initialized');
 }
 
 export function onEnable() {
@@ -261,8 +442,6 @@ export function onEnable() {
         jQuery(() => bootstrap());
         return;
     }
-    ensureBodyClassGuard();
-    bindHostLifecycleEvents();
     fullResyncFromHost();
 }
 
@@ -278,14 +457,7 @@ export function onDisable() {
     if (document.body) {
         _isSyncingBody = true;
         try {
-            document.body.classList.remove(
-                CLASS_ACTIVE,
-                CLASS_WRAP,
-                CLASS_FORCE_LEFT,
-                CLASS_RIPPLE,
-                CLASS_RIPPLE_FEATHER,
-                CLASS_RIPPLE_NO_USER
-            );
+            document.body.classList.remove(...ALL_MANAGED_CLASSES);
         } finally {
             _isSyncingBody = false;
         }
