@@ -1,9 +1,8 @@
 /**
  * @file mobilyze-lite-moonlit/index.js
- * @description Self-healing orchestrator for Mobilyze Lite · Avatar Fade (v1.0.0).
- *              Syncs CSS custom properties for every visual module (color, size, glow, font),
- *              flush-bottom header card alignment, 4-cell custom model badge (3-col fallback),
- *              Scheme B generation motion, and diamond typing indicator.
+ * @description Self-healing orchestrator for Mobilyze Lite · Avatar Fade (v1.1.0).
+ *              Syncs CSS custom properties for every visual module (including divider opacity,
+ *              2nd-row action icon colors/glow/opacity, and fused built-in Typing Indicator).
  */
 
 'use strict';
@@ -13,13 +12,15 @@ import { log, setVerbose }                                                      
 import { activateAvatarZoom, deactivateAvatarZoom }                                                                        from './avatar-zoom.js';
 import { activateAvatarEnhancer, deactivateAvatarEnhancer }                                                                from './avatar-enhancer.js';
 import { activateMesMeta, deactivateMesMeta }                                                                              from './mes-meta.js';
-import { initFontManager, resolveFontValueToCss }                                                                          from './font-manager.js';
-import { initModelBadges }                                                                                                 from './model-badge.js';
+import { activateTypingIndicator, deactivateTypingIndicator }                                                              from './typing-indicator.js';
+import { initFontManager, resolveFontValueToCss, isFontStoreHydrated }                                                     from './font-manager.js';
+import { initModelBadges, isModelIconStoreHydrated }                                                                       from './model-badge.js';
 
 const MODULE               = 'core';
 const CLASS_ACTIVE         = 'mlm-active';
 const CLASS_WRAP           = 'mlm-wrap-active';
 const CLASS_FORCE_LEFT     = 'mlm-force-left';
+const CLASS_TEXT_JUSTIFY   = 'mlm-text-justify';
 const CLASS_RIPPLE         = 'mlm-ripple-avatar';
 const CLASS_RIPPLE_FEATHER = 'mlm-ripple-feather';
 const CLASS_RIPPLE_NO_USER = 'mlm-ripple-hide-user';
@@ -27,6 +28,7 @@ const CLASS_HEADER_CARD    = 'mlm-header-card';
 const CLASS_HEADER_HOVER   = 'mlm-header-hover';
 const CLASS_HAZARD_BAR     = 'mlm-hazard-bar';
 const CLASS_HIDE_NATIVE_Q  = 'mlm-hide-native-model-q';
+const CLASS_BUILTIN_TYPING = 'mlm-builtin-typing';
 const CLASS_TYPING_DIAMOND = 'mlm-typing-diamond';
 const CLASS_NAME_SIZE      = 'mlm-name-size-on';
 const CLASS_ACTIONS_STYLE  = 'mlm-actions-style-on';
@@ -42,6 +44,7 @@ const ALL_MANAGED_CLASSES = [
     CLASS_ACTIVE,
     CLASS_WRAP,
     CLASS_FORCE_LEFT,
+    CLASS_TEXT_JUSTIFY,
     CLASS_RIPPLE,
     CLASS_RIPPLE_FEATHER,
     CLASS_RIPPLE_NO_USER,
@@ -49,6 +52,7 @@ const ALL_MANAGED_CLASSES = [
     CLASS_HEADER_HOVER,
     CLASS_HAZARD_BAR,
     CLASS_HIDE_NATIVE_Q,
+    CLASS_BUILTIN_TYPING,
     CLASS_TYPING_DIAMOND,
     CLASS_NAME_SIZE,
     CLASS_ACTIONS_STYLE,
@@ -133,9 +137,19 @@ function syncCssVariables(settings) {
         right:  !!settings.featherUserRight,
     }, edgeAlpha, rangePct);
 
-    // Module 1: Header Card & Hazard Bar
+    // Module 1: Header Card, Divider Opacity & Hazard Bar
     const bgAlpha = +(clampNumber(settings.cardBgAlpha, 0, 95, DEFAULTS.cardBgAlpha) / 100).toFixed(2);
+    const divAlpha = +(clampNumber(settings.cardDividerAlpha, 0, 100, DEFAULTS.cardDividerAlpha) / 100).toFixed(2);
+    const divHoverAlpha = +Math.min(1, divAlpha * 1.65).toFixed(2);
+    const outAlpha = +(clampNumber(settings.cardOuterLineAlpha, 0, 100, DEFAULTS.cardOuterLineAlpha) / 100).toFixed(2);
+    const outHoverAlpha = +Math.min(1, outAlpha * 1.8).toFixed(2);
+    const divHex = settings.cardDividerColor || DEFAULTS.cardDividerColor;
+
     rootStyle.setProperty('--mlm-card-bg', hexToRgba(settings.cardBgColor || DEFAULTS.cardBgColor, bgAlpha));
+    rootStyle.setProperty('--mlm-card-divider-line', hexToRgba(divHex, divAlpha));
+    rootStyle.setProperty('--mlm-card-divider-hover-line', hexToRgba(divHex, divHoverAlpha));
+    rootStyle.setProperty('--mlm-card-outer-line', hexToRgba(divHex, outAlpha));
+    rootStyle.setProperty('--mlm-card-outer-hover-line', hexToRgba(divHex, outHoverAlpha));
     rootStyle.setProperty('--mlm-card-left-color', settings.cardLeftColor || DEFAULTS.cardLeftColor);
     rootStyle.setProperty('--mlm-card-right-color', settings.cardRightColor || DEFAULTS.cardRightColor);
     rootStyle.setProperty('--mlm-card-blur', `${clampNumber(settings.cardBlur, 0, 20, DEFAULTS.cardBlur)}px`);
@@ -162,12 +176,16 @@ function syncCssVariables(settings) {
     rootStyle.setProperty('--mlm-ts-offset', `${clampNumber(settings.tsGlitchOffset, 0, 6, DEFAULTS.tsGlitchOffset)}px`);
     rootStyle.setProperty('--mlm-ts-glow-size', `${clampNumber(settings.tsGlowSize, 0, 12, DEFAULTS.tsGlowSize)}px`);
 
-    // Module 3: Action Icons & Stats
-    rootStyle.setProperty('--mlm-actions-size', `${clampNumber(settings.actionsSize, 10, 22, DEFAULTS.actionsSize)}px`);
+    // Module 3: 2nd-Row Action Icons & Stats
+    const actOp = +(clampNumber(settings.actionsOpacity, 20, 100, DEFAULTS.actionsOpacity) / 100).toFixed(2);
+    rootStyle.setProperty('--mlm-actions-opacity', String(actOp));
+    rootStyle.setProperty('--mlm-actions-size', `${clampNumber(settings.actionsSize, 10, 24, DEFAULTS.actionsSize)}px`);
     rootStyle.setProperty('--mlm-actions-color', settings.actionsColor || DEFAULTS.actionsColor);
+    rootStyle.setProperty('--mlm-actions-idle-glow-color', settings.actionsIdleGlowColor || DEFAULTS.actionsIdleGlowColor);
+    rootStyle.setProperty('--mlm-actions-idle-glow-size', `${clampNumber(settings.actionsIdleGlowSize, 0, 14, DEFAULTS.actionsIdleGlowSize)}px`);
     rootStyle.setProperty('--mlm-actions-hover-color', settings.actionsHoverColor || DEFAULTS.actionsHoverColor);
     rootStyle.setProperty('--mlm-actions-glow-color', settings.actionsGlowColor || DEFAULTS.actionsGlowColor);
-    rootStyle.setProperty('--mlm-actions-glow-size', `${clampNumber(settings.actionsGlowSize, 0, 18, DEFAULTS.actionsGlowSize)}px`);
+    rootStyle.setProperty('--mlm-actions-glow-size', `${clampNumber(settings.actionsGlowSize, 0, 20, DEFAULTS.actionsGlowSize)}px`);
 
     rootStyle.setProperty('--mlm-meta-size-3col', `${clampNumber(settings.metaSize3Col, 10, 26, DEFAULTS.metaSize3Col)}px`);
     rootStyle.setProperty('--mlm-meta-size-4col', `${clampNumber(settings.metaSize4Col, 9, 22, DEFAULTS.metaSize4Col)}px`);
@@ -186,7 +204,7 @@ function syncCssVariables(settings) {
     rootStyle.setProperty('--mlm-model-glow-color', settings.modelGlowColor || DEFAULTS.modelGlowColor);
     rootStyle.setProperty('--mlm-model-glow-size', `${clampNumber(settings.modelGlowSize, 0, 18, DEFAULTS.modelGlowSize)}px`);
 
-    // Module 5: Morphing Diamond & Typing Indicator
+    // Module 5: Morphing Diamond & Built-in Typing Indicator
     rootStyle.setProperty('--mlm-diamond-size', `${clampNumber(settings.diamondSize, 7, 22, DEFAULTS.diamondSize)}px`);
     rootStyle.setProperty('--mlm-typing-font-size', `${clampNumber(settings.typingFontSize, 11, 24, DEFAULTS.typingFontSize)}px`);
     rootStyle.setProperty('--mlm-diamond-color', settings.diamondColor || DEFAULTS.diamondColor);
@@ -227,6 +245,7 @@ function computeExpectedBodyClasses(settings) {
         [CLASS_ACTIVE]:         layoutOn,
         [CLASS_WRAP]:           layoutOn && !!settings.enableTextWrap,
         [CLASS_FORCE_LEFT]:     layoutOn && !!settings.forceUserAvatarLeft,
+        [CLASS_TEXT_JUSTIFY]:   layoutOn && !!settings.textJustifyEnabled,
         [CLASS_RIPPLE]:         rippleOn,
         [CLASS_RIPPLE_FEATHER]: featherOn,
         [CLASS_RIPPLE_NO_USER]: hideUserOn,
@@ -234,6 +253,7 @@ function computeExpectedBodyClasses(settings) {
         [CLASS_HEADER_HOVER]:   layoutOn && !!settings.headerCardEnabled && !!settings.headerHoverEnabled,
         [CLASS_HAZARD_BAR]:     layoutOn && !!settings.hazardBarEnabled,
         [CLASS_HIDE_NATIVE_Q]:  layoutOn && !!settings.hideNativeQuestionIcon,
+        [CLASS_BUILTIN_TYPING]: layoutOn && !!settings.builtinTypingEnabled,
         [CLASS_TYPING_DIAMOND]: layoutOn && !!settings.enhanceTypingIndicator,
         [CLASS_NAME_SIZE]:      layoutOn && clampNumber(settings.nameFontSize, 0, 30, 0) > 0,
         [CLASS_ACTIONS_STYLE]:  layoutOn && !!settings.actionsStyleEnabled,
@@ -288,6 +308,18 @@ function syncModules(settings) {
         deactivateMesMeta();
     }
 
+    if (active && settings.builtinTypingEnabled) {
+        activateTypingIndicator({
+            builtinEnabled:  !!settings.builtinTypingEnabled,
+            customText:      settings.typingCustomText,
+            hideOnStream:    !!settings.typingHideOnStream,
+            showElapsed:     !!settings.typingShowElapsed,
+            modelCustomName: settings.modelCustomName,
+        });
+    } else {
+        deactivateTypingIndicator();
+    }
+
     const desktop = isWideViewport();
     const zoomOn = active && (desktop ? !!settings.avatarZoomDesktop : !!settings.avatarZoomMobile);
     if (zoomOn) {
@@ -313,6 +345,18 @@ function fullResyncFromHost() {
     ensureSettingsPanel();
     syncSettingsDrawerUI();
     syncAll();
+
+    if (!isModelIconStoreHydrated() || !isFontStoreHydrated()) {
+        Promise.allSettled([
+            !isFontStoreHydrated() ? initFontManager() : Promise.resolve(),
+            !isModelIconStoreHydrated() ? initModelBadges() : Promise.resolve(),
+        ]).then(() => {
+            if (!_disabledByHook) {
+                syncSettingsDrawerUI();
+                syncAll();
+            }
+        });
+    }
 }
 
 function ensureBodyClassGuard() {
@@ -433,7 +477,7 @@ async function bootstrap() {
         syncSettingsDrawerUI();
         syncAll();
     }
-    log(MODULE, 'Extension v1.0.0 modular visual engine initialized');
+    log(MODULE, 'Extension v1.1.0 modular visual engine initialized');
 }
 
 export function onEnable() {
@@ -464,6 +508,7 @@ export function onDisable() {
     }
     deactivateAvatarEnhancer();
     deactivateMesMeta();
+    deactivateTypingIndicator();
     deactivateAvatarZoom();
 }
 

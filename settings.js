@@ -1,9 +1,9 @@
 /**
  * @file mobilyze-lite-moonlit/settings.js
- * @description Isolated configuration state (schema v7) and modular settings drawer under
- *              extensionSettings.mobilyze_moonlit. Every visual module (Header Card, Hazard Bar,
- *              Character/User Name, Timestamp, Action Icons, 3/4-Cell Stats, Custom Model Badge,
- *              Morphing Diamond & Typing Indicator, Message Body) supports Color, Size, Glow, & Font.
+ * @description Isolated configuration state (schema v8) and modular settings drawer under
+ *              extensionSettings.mobilyze_moonlit. Includes Card Divider Opacity sliders,
+ *              full 2nd-row Action Icons color/opacity/size/glow controls, and fused built-in
+ *              Typing Indicator with custom whole-line/macro templates & quick presets.
  */
 
 'use strict';
@@ -17,17 +17,30 @@ import {
     importCustomModelIconFiles,
     removeCustomModelIcon,
     resolveModelIconSpec,
+    getBundledLobeIcons,
+    searchLobeIcons,
+    ensureLobeIconCached,
+    getExtensionBaseUrl,
 } from './model-badge.js';
+import { setTypingPreviewForced, isTypingPreviewForced } from './typing-indicator.js';
 
 const MODULE   = 'settings';
 const EXT_NAME = 'mobilyze_moonlit';
 
+export const DEFAULT_TYPING_PRESETS = Object.freeze([
+    { id: 'tp-default', text: '{{char}} 正在输入...' },
+    { id: 'tp-thunder', text: '{{char}} 正在雷霆思考...' },
+    { id: 'tp-pure',    text: '正在雷霆思考...' },
+    { id: 'tp-model',   text: '{{model}} · 正在推演世界线...' },
+]);
+
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             7,
+    schemaVersion:             9,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
     disableOnWideScreens:      false,
+    textJustifyEnabled:        true,
     avatarZoomDesktop:         true,
     avatarZoomMobile:          true,
 
@@ -53,13 +66,16 @@ export const DEFAULTS = Object.freeze({
     rippleAvatarMobileWidth:   100,
     rippleAvatarRatio:         1.5,
 
-    // Module 1: Header Card & Hazard Bar
+    // Module 1: Header Card, Divider Opacity & Hazard Bar
     relocateMesMeta:           true,
     headerCardEnabled:         true,
     headerHoverEnabled:        true,
     cardLeftColor:             '#00ff7d',
     cardRightColor:            '#be5aff',
     cardBgColor:               '#080b14',
+    cardDividerColor:          '#b9cdff',
+    cardDividerAlpha:          20,
+    cardOuterLineAlpha:        22,
     cardBgAlpha:               46,
     cardBorderWidth:           2,
     cardRadius:                3,
@@ -71,14 +87,13 @@ export const DEFAULTS = Object.freeze({
     hazardHeight:              6,
     hazardGlowSize:            10,
 
-    // Module 2: Character / User Name
+    // Module 2: Character / User Name & Timestamp
     fontName:                  '',
-    nameFontSize:              0,       // 0 = auto theme default
+    nameFontSize:              0,
     nameColor:                 '#ffffff',
     nameGlowColor:             '#c3e1ff',
     nameGlowSize:              7,
 
-    // Module 3: Timestamp (Aurora Glitch)
     fontTimestamp:             '',
     tsFontSize:                20,
     tsColor:                   '#ffffff',
@@ -87,15 +102,17 @@ export const DEFAULTS = Object.freeze({
     tsGlowSize:                1.5,
     tsGlitchOffset:            2,
 
-    // Module 4: Action Icons Row
+    // Module 3: 2nd-Row Action Icons & Bottom Stats
     actionsStyleEnabled:       false,
-    actionsSize:               13,
-    actionsColor:              '#94a3b8',
+    actionsColor:              '#cbd5e1',
+    actionsOpacity:            82,
+    actionsSize:               13.5,
+    actionsIdleGlowColor:      '#ffffff',
+    actionsIdleGlowSize:       0,
     actionsHoverColor:         '#ffffff',
     actionsGlowColor:          '#a5f3fc',
-    actionsGlowSize:           5,
+    actionsGlowSize:           6,
 
-    // Module 5: Bottom Stats (#ID / Timer / Token)
     fontMeta:                  '',
     metaSize3Col:              20,
     metaSize4Col:              13.5,
@@ -107,7 +124,7 @@ export const DEFAULTS = Object.freeze({
     metaTokenColor:            '#62ff00',
     metaTokenGlowColor:        '#9d00ff',
 
-    // Module 6: 4th-Cell Custom Model Badge
+    // Module 4: 4th-Cell Custom Model Badge
     modelBadgeEnabled:         true,
     hideNativeQuestionIcon:    true,
     modelCustomName:           'Gemini 4 Carbon',
@@ -123,9 +140,14 @@ export const DEFAULTS = Object.freeze({
     modelGlowColor:            '#b978ff',
     modelGlowSize:             4,
 
-    // Module 7: Scheme B Morphing Diamond & Typing Indicator
+    // Module 5: Fused Built-in Typing Indicator & Scheme B Diamond
+    builtinTypingEnabled:      true,
     liveMetaMotionEnabled:     true,
     enhanceTypingIndicator:    true,
+    typingHideOnStream:        false,
+    typingShowElapsed:         false,
+    typingCustomText:          '{{char}} 正在输入...',
+    typingPresets:             DEFAULT_TYPING_PRESETS,
     fontTyping:                '',
     diamondSize:               12,
     typingFontSize:            15,
@@ -135,7 +157,7 @@ export const DEFAULTS = Object.freeze({
     scanColor1:                '#00ff87',
     scanColor2:                '#be5aff',
 
-    // Module 8: Message Body Optional Global Override
+    // Module 6: Message Body Optional Global Override
     fontBody:                  '',
     bodyStyleEnabled:          false,
     bodyFontSize:              16,
@@ -157,6 +179,7 @@ export function getSettings() {
         return {
             ...DEFAULTS,
             modelPresets: DEFAULT_MODEL_PRESETS.map(p => ({ ...p })),
+            typingPresets: DEFAULT_TYPING_PRESETS.map(p => ({ ...p })),
         };
     }
 
@@ -165,6 +188,7 @@ export function getSettings() {
         ctx.extensionSettings[EXT_NAME] = {
             ...DEFAULTS,
             modelPresets: DEFAULT_MODEL_PRESETS.map(p => ({ ...p })),
+            typingPresets: DEFAULT_TYPING_PRESETS.map(p => ({ ...p })),
         };
     }
 
@@ -191,11 +215,11 @@ export function getSettings() {
         settings.schemaVersion = 4;
         dirty = true;
     }
-    if ((settings.schemaVersion ?? 1) < 7) {
+    if ((settings.schemaVersion ?? 1) < 9) {
         if ('prevNativeAvatarStyle' in settings) {
             delete settings.prevNativeAvatarStyle;
         }
-        settings.schemaVersion = 7;
+        settings.schemaVersion = 9;
         dirty = true;
     }
 
@@ -208,6 +232,9 @@ export function getSettings() {
     }
     if (!Array.isArray(settings.modelPresets)) {
         settings.modelPresets = DEFAULT_MODEL_PRESETS.map(p => ({ ...p }));
+    }
+    if (!Array.isArray(settings.typingPresets)) {
+        settings.typingPresets = DEFAULT_TYPING_PRESETS.map(p => ({ ...p }));
     }
 
     if (dirty) saveSettings();
@@ -224,7 +251,15 @@ export function clampNumber(value, min, max, fallback) {
     return Math.min(max, Math.max(min, num));
 }
 
-function buildFontOptionsHtml() {
+function escapeHtml(raw) {
+    return String(raw ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function buildFontOptionsHtml(currentVal = '') {
     const custom = getCustomFonts();
     const groups = [
         { key: 'default', title: '默认' },
@@ -238,32 +273,59 @@ function buildFontOptionsHtml() {
     for (const g of groups) {
         if (g.key === 'default') {
             const def = BUILTIN_FONTS.find(x => x.group === 'default');
-            if (def) parts.push(`<option value="">${def.label}</option>`);
+            if (def) parts.push(`<option value="">${escapeHtml(def.label)}</option>`);
             continue;
         }
         if (g.key === 'custom') {
-            if (!custom.length) continue;
-            const opts = custom.map(c => `<option value="${c.id}">[自导入] ${c.name}</option>`).join('');
+            const items = [...custom];
+            if (String(currentVal).startsWith('USR:') && !items.some(c => c.id === currentVal)) {
+                items.unshift({ id: currentVal, name: currentVal.slice(4) });
+            }
+            if (!items.length) continue;
+            const opts = items.map(c => `<option value="${escapeHtml(c.id)}">[自导入] ${escapeHtml(c.name)}</option>`).join('');
             parts.push(`<optgroup label="${g.title}">${opts}</optgroup>`);
             continue;
         }
         const list = BUILTIN_FONTS.filter(x => x.group === g.key);
         if (!list.length) continue;
-        const opts = list.map(f => `<option value="${f.value}">${f.label}</option>`).join('');
+        const opts = list.map(f => `<option value="${escapeHtml(f.value)}">${escapeHtml(f.label)}</option>`).join('');
         parts.push(`<optgroup label="${g.title}">${opts}</optgroup>`);
     }
     return parts.join('');
 }
 
-function buildModelIconOptionsHtml() {
-    const custom = getCustomModelIcons();
+function buildModelIconOptionsHtml(desiredIconId = '') {
+    const allCustom = getCustomModelIcons();
+    const custom = allCustom.filter(c => String(c.id).startsWith('ICO:'));
+    const cachedLobe = allCustom.filter(c => String(c.id).startsWith('lobe:'));
+    const lobeBundled = getBundledLobeIcons();
+
+    if (String(desiredIconId).startsWith('ICO:') && !custom.some(c => c.id === desiredIconId)) {
+        custom.unshift({ id: desiredIconId, name: desiredIconId.slice(4) });
+    } else if (
+        String(desiredIconId).startsWith('lobe:')
+        && !cachedLobe.some(c => c.id === desiredIconId)
+        && !lobeBundled.some(c => c.id === desiredIconId)
+    ) {
+        cachedLobe.unshift({ id: desiredIconId, name: desiredIconId.slice(5) });
+    }
+
     const parts = [];
     if (custom.length) {
-        const cOpts = custom.map(c => `<option value="${c.id}">[自上传] ${c.name}</option>`).join('');
+        const cOpts = custom.map(c => `<option value="${escapeHtml(c.id)}">[自上传] ${escapeHtml(c.name)}</option>`).join('');
         parts.push(`<optgroup label="本地上传图标 (SVG / PNG / GIF / WebP)">${cOpts}</optgroup>`);
     }
-    const bOpts = BUILTIN_MODEL_ICONS.map(b => `<option value="${b.id}">${b.label}</option>`).join('');
-    parts.push(`<optgroup label="内置模型图标">${bOpts}</optgroup>`);
+    if (cachedLobe.length) {
+        const lOpts = cachedLobe.map(c => `<option value="${escapeHtml(c.id)}">[已缓存] ${escapeHtml(c.name)}</option>`).join('');
+        parts.push(`<optgroup label="LobeHub 已离线缓存图标">${lOpts}</optgroup>`);
+    }
+    const bOpts = BUILTIN_MODEL_ICONS.map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.label)}</option>`).join('');
+    parts.push(`<optgroup label="精选预设模型图标">${bOpts}</optgroup>`);
+
+    if (lobeBundled.length) {
+        const lbOpts = lobeBundled.map(x => `<option value="${escapeHtml(x.id)}">[LobeHub] ${escapeHtml(x.label)}</option>`).join('');
+        parts.push(`<optgroup label="内置 LobeHub AI 官方图标库 (${lobeBundled.length}枚离线)">${lbOpts}</optgroup>`);
+    }
     return parts.join('');
 }
 
@@ -272,10 +334,10 @@ function renderDirectionGrid(prefix, titleKey, titleFallback) {
             <div class="mlm-feather-group">
                 <div class="mlm-feather-label" data-i18n="${titleKey}">${titleFallback}</div>
                 <div class="mlm-dir-grid">
-                    <label class="mlm-dir-cell"><input type="checkbox" id="${prefix}-top"><span data-i18n="mlm.settings.dir_top">上</span></label>
-                    <label class="mlm-dir-cell"><input type="checkbox" id="${prefix}-bottom"><span data-i18n="mlm.settings.dir_bottom">下</span></label>
-                    <label class="mlm-dir-cell"><input type="checkbox" id="${prefix}-left"><span data-i18n="mlm.settings.dir_left">左</span></label>
-                    <label class="mlm-dir-cell"><input type="checkbox" id="${prefix}-right"><span data-i18n="mlm.settings.dir_right">右</span></label>
+                    <label class="mlm-dir-cell"><input type="checkbox" id="${prefix}-top"><span>上</span></label>
+                    <label class="mlm-dir-cell"><input type="checkbox" id="${prefix}-bottom"><span>下</span></label>
+                    <label class="mlm-dir-cell"><input type="checkbox" id="${prefix}-left"><span>左</span></label>
+                    <label class="mlm-dir-cell"><input type="checkbox" id="${prefix}-right"><span>右</span></label>
                 </div>
             </div>`;
 }
@@ -310,38 +372,71 @@ function injectSettingsPanelHtml() {
 <div id="mlm-settings" class="extension_settings">
     <div class="inline-drawer">
         <div class="inline-drawer-toggle inline-drawer-header">
-            <b data-i18n="mlm.settings.drawer_title">Mobilyze Lite · 头像渐隐与模块化视觉中心</b>
+            <b>Mobilyze Lite · 模块化视觉中心</b>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
-            <label class="checkbox_label flexGap5">
-                <input type="checkbox" id="mlm-enabled">
-                <span>启用 Mobilyze Lite · 头像渐隐</span>
-            </label>
-            <label class="checkbox_label flexGap5">
-                <input type="checkbox" id="mlm-disable-wide">
-                <span>桌面端自动禁用文字环绕</span>
-            </label>
-            <label class="checkbox_label flexGap5">
-                <input type="checkbox" id="mlm-wrap">
-                <span>启用头像旁文字环绕</span>
-            </label>
-            <label class="checkbox_label flexGap5">
-                <input type="checkbox" id="mlm-force-left">
-                <span>统一用户与角色格式（头像均居左）</span>
-            </label>
-            <label class="checkbox_label flexGap5">
-                <input type="checkbox" id="mlm-relocate-meta">
-                <span>将楼层/耗时/Token 移至操作栏下方排布</span>
-            </label>
+            <div class="mlm-master-bar" style="padding:4px 8px;margin:2px 0 6px;border-radius:7px;border:1px solid rgba(0,255,135,0.28);background:rgba(8,14,22,0.56);">
+                <label class="checkbox_label flexGap5" style="margin:0;font-weight:700;">
+                    <input type="checkbox" id="mlm-enabled">
+                    <span>启用 Mobilyze Lite · 全模块视觉引擎</span>
+                </label>
+            </div>
 
-            ${renderSlider('mlm-text-padding-x', '正文左右对称边距', 0, 32, 1, 'px')}
-
-            <div class="mlm-section-title">全模块精调中心（调色 · 大小 · 发光 · 字体）</div>
-
-            <!-- 模块 1：头部卡片框与警戒条 -->
+            <!-- 模块 1：全局布局 · 正文左右对称与环绕 -->
             <details class="mlm-mod-card">
-                <summary>① 头部毛玻璃卡片框 &amp; 底部警戒条</summary>
+                <summary>① 全局布局 · 正文左右对称与环绕</summary>
+                <div class="mlm-mod-body">
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-text-justify">
+                        <span>正文两端对齐（消除右侧字宽余数与标点避头留白，左右严格等宽）</span>
+                    </label>
+                    ${renderSlider('mlm-text-padding-x', '正文左右对称边距（同步控制时间卡片与正文字距）', 0, 32, 1, 'px')}
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-wrap">
+                        <span>启用头像旁文字环绕</span>
+                    </label>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-disable-wide">
+                        <span>桌面端宽屏自动禁用环绕 (≥1000px)</span>
+                    </label>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-force-left">
+                        <span>统一用户与角色格式（头像均居左）</span>
+                    </label>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-relocate-meta">
+                        <span>将楼层/耗时/Token 移至操作栏下方排布</span>
+                    </label>
+                </div>
+            </details>
+
+            <!-- 模块 2：贴边立绘 (2:3) · 八向边缘羽化 -->
+            <details class="mlm-mod-card">
+                <summary>② 贴边立绘 (2:3) · 八向边缘羽化</summary>
+                <div class="mlm-mod-body">
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-enabled"><span>启用头像渐隐样式（2:3 贴边立绘）</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-original"><span>使用原图高清头像</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-feather"><span>启用边缘羽化渐隐</span></label>
+
+                    ${renderSlider('mlm-feather-strength', '羽化强度', 0, 100, 1, '%')}
+                    ${renderSlider('mlm-feather-range', '羽化范围', 5, 80, 1, '%')}
+
+                    ${renderDirectionGrid('mlm-feather-bot', 'mlm.settings.label_feather_bot_dirs', '角色头像羽化方向（你）')}
+                    ${renderDirectionGrid('mlm-feather-user', 'mlm.settings.label_feather_user_dirs', '用户头像羽化方向（我）')}
+
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-hide-user"><span>隐藏用户消息头像</span></label>
+
+                    ${renderSlider('mlm-ripple-width', '桌面端头像宽度', 80, 300, 5, 'px')}
+                    ${renderSlider('mlm-ripple-mobile-width', '移动端头像宽度', 60, 200, 5, 'px')}
+                    ${renderSlider('mlm-ripple-ratio', '头像高宽比例', 1.0, 2.0, 0.05, '')}
+                    ${renderSlider('mlm-ripple-corner', '头像圆角', 0, 20, 1, 'px')}
+                </div>
+            </details>
+
+            <!-- 模块 3：头部卡片框、分割线透明度与警戒条 -->
+            <details class="mlm-mod-card">
+                <summary>③ 头部毛玻璃卡片框 · 分割线透明度 · 警戒条</summary>
                 <div class="mlm-mod-body">
                     <label class="checkbox_label"><input type="checkbox" id="mlm-header-card-enabled"><span>启用头部毛玻璃卡片与横竖细分割线（与左立绘平齐）</span></label>
                     <label class="checkbox_label"><input type="checkbox" id="mlm-header-hover-enabled"><span>启用卡片与单元格悬停/点按流光交互</span></label>
@@ -349,8 +444,10 @@ function injectSettingsPanelHtml() {
                         ${renderColorCell('mlm-card-left-color', '左边缘发光色')}
                         ${renderColorCell('mlm-card-right-color', '右边缘发光色')}
                         ${renderColorCell('mlm-card-bg-color', '卡片毛玻璃底色')}
-                        ${renderColorCell('mlm-hazard-color-1', '警戒条主色')}
+                        ${renderColorCell('mlm-card-divider-color', '横竖分割线颜色')}
                     </div>
+                    ${renderSlider('mlm-card-divider-alpha', '卡片内横竖分割线不透明度 (0%=全透明)', 0, 100, 1, '%')}
+                    ${renderSlider('mlm-card-outer-alpha', '卡片上下外细边不透明度', 0, 100, 1, '%')}
                     ${renderSlider('mlm-card-bg-alpha', '卡片背景不透明度', 0, 95, 1, '%')}
                     ${renderSlider('mlm-card-blur', '卡片毛玻璃模糊度', 0, 20, 1, 'px')}
                     ${renderSlider('mlm-card-border-w', '左右发光边线粗细', 1, 6, 0.5, 'px')}
@@ -358,6 +455,7 @@ function injectSettingsPanelHtml() {
                     ${renderSlider('mlm-card-glow-size', '卡片边缘发光半径', 0, 28, 1, 'px')}
                     <label class="checkbox_label"><input type="checkbox" id="mlm-hazard-bar-enabled"><span>启用全宽滚动警戒条</span></label>
                     <div class="mlm-color-grid">
+                        ${renderColorCell('mlm-hazard-color-1', '警戒条主色')}
                         ${renderColorCell('mlm-hazard-color-2', '警戒条间隔色')}
                     </div>
                     ${renderSlider('mlm-hazard-height', '警戒条粗细高度', 2, 14, 1, 'px')}
@@ -365,9 +463,9 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <!-- 模块 2：角色/用户名字 & 发送时间戳 -->
+            <!-- 模块 4：角色/用户名字 & 发送时间戳 -->
             <details class="mlm-mod-card">
-                <summary>② 角色/用户名字 &amp; 极光故障时间戳</summary>
+                <summary>④ 角色/用户名字 &amp; 极光故障时间戳</summary>
                 <div class="mlm-mod-body">
                     ${renderFontRow('mlm-font-name', '名字字体')}
                     <div class="mlm-color-grid">
@@ -390,10 +488,24 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <!-- 模块 3：操作图标栏 & 底部统计三格 -->
+            <!-- 模块 5：第二排操作图标栏 & 底部统计栏 -->
             <details class="mlm-mod-card">
-                <summary>③ 操作图标栏 &amp; 底部统计三格 (#楼层/耗时/Token)</summary>
+                <summary>⑤ 第二排操作图标栏 &amp; 底部统计栏 (AI三格 / 用户二格)</summary>
                 <div class="mlm-mod-body">
+                    <div style="font-size:0.86em;font-weight:700;opacity:0.9;">第二排操作图标行 (A文 / 👁 / 📎 / ⚑ / ⑂ / ✂ / ❐ / ✎)</div>
+                    <label class="checkbox_label"><input type="checkbox" id="mlm-actions-style-enabled"><span>启用第二排图标自定义颜色、透明度与发光（调节下方控件自动开启）</span></label>
+                    <div class="mlm-color-grid">
+                        ${renderColorCell('mlm-actions-color', '图标常态颜色')}
+                        ${renderColorCell('mlm-actions-idle-glow-color', '常态发光色')}
+                        ${renderColorCell('mlm-actions-hover-color', '悬停/点按色')}
+                        ${renderColorCell('mlm-actions-glow-color', '悬停发光色')}
+                    </div>
+                    ${renderSlider('mlm-actions-opacity', '图标常态不透明度', 20, 100, 1, '%')}
+                    ${renderSlider('mlm-actions-size', '操作图标尺寸大小', 10, 24, 0.5, 'px')}
+                    ${renderSlider('mlm-actions-idle-glow-size', '图标常态发光半径', 0, 14, 0.5, 'px')}
+                    ${renderSlider('mlm-actions-glow-size', '图标悬停发光半径', 0, 20, 0.5, 'px')}
+
+                    <div class="mlm-section-title" style="margin:6px 0 2px;">底部统计数字（AI: #楼层/耗时/Token · 用户: #楼层/Token 二等分）</div>
                     ${renderFontRow('mlm-font-meta', '统计数字字体')}
                     <div class="mlm-color-grid">
                         ${renderColorCell('mlm-meta-id-color', '#楼层文字色')}
@@ -403,29 +515,19 @@ function injectSettingsPanelHtml() {
                         ${renderColorCell('mlm-meta-token-color', 'Token文字色')}
                         ${renderColorCell('mlm-meta-token-glow', 'Token发光色')}
                     </div>
-                    ${renderSlider('mlm-meta-size-3col', '三等分时数字字号', 10, 26, 0.5, 'px')}
-                    ${renderSlider('mlm-meta-size-4col', '四宫格时数字字号', 9, 22, 0.5, 'px')}
+                    ${renderSlider('mlm-meta-size-3col', '三等分 / 用户二等分数字字号', 10, 26, 0.5, 'px')}
+                    ${renderSlider('mlm-meta-size-4col', '四格同排时数字字号', 9, 22, 0.5, 'px')}
                     ${renderSlider('mlm-meta-glow-size', '统计数字发光半径', 0, 20, 0.5, 'px')}
-
-                    <div class="mlm-section-title" style="margin:4px 0 2px;">操作图标行</div>
-                    <label class="checkbox_label"><input type="checkbox" id="mlm-actions-style-enabled"><span>自定义操作栏常态字号与颜色</span></label>
-                    <div class="mlm-color-grid">
-                        ${renderColorCell('mlm-actions-color', '图标常态色')}
-                        ${renderColorCell('mlm-actions-hover-color', '悬停高亮色')}
-                        ${renderColorCell('mlm-actions-glow-color', '悬停发光色')}
-                    </div>
-                    ${renderSlider('mlm-actions-size', '操作图标大小', 10, 22, 0.5, 'px')}
-                    ${renderSlider('mlm-actions-glow-size', '图标悬停发光半径', 0, 18, 0.5, 'px')}
                 </div>
             </details>
 
-            <!-- 模块 4：第四格自定义模型徽章 -->
-            <details class="mlm-mod-card" open>
-                <summary>④ 第四格自定义模型徽章（SVG/GIF 上传 · 关闭即三等分）</summary>
+            <!-- 模块 6：AI 模型徽章（单排不折行 / 独立新行 / LobeHub 图标库） -->
+            <details class="mlm-mod-card">
+                <summary>⑥ AI 模型栏徽章（单排不折行 · 独立新行 · LobeHub 图标库）</summary>
                 <div class="mlm-mod-body">
                     <label class="checkbox_label">
                         <input type="checkbox" id="mlm-model-badge-enabled">
-                        <span>启用第四格自定义模型徽章（取消勾选立即恢复三等分）</span>
+                        <span>启用 AI 模型徽章（取消勾选后 AI 统计栏恢复三等分）</span>
                     </label>
                     <div id="mlm-model-editor-box" style="display:flex;flex-direction:column;gap:6px;">
                         <div class="mlm-font-chips" id="mlm-model-presets-row" style="margin:0;"></div>
@@ -459,20 +561,40 @@ function injectSettingsPanelHtml() {
                         </div>
                         <div class="mlm-font-chips" id="mlm-custom-icon-chips" style="margin:0;"></div>
 
+                        <details id="mlm-lobe-picker-box" style="border:1px solid rgba(148,163,184,0.22);border-radius:7px;padding:6px 8px;background:rgba(8,11,20,0.48);">
+                            <summary style="cursor:pointer;font-size:0.84em;font-weight:600;color:#c4b5fd;user-select:none;">
+                                ✦ 展开内置 LobeHub AI 模型图标集（127 枚离线秒开 · 全库 597 枚可搜缓存）
+                            </summary>
+                            <div style="display:flex;flex-direction:column;gap:6px;margin-top:7px;">
+                                <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+                                    <input type="text" class="mlm-text-input" id="mlm-lobe-search" style="flex:1 1 140px;" placeholder="搜品牌名：Gemini / 双子座 / Claude / 反重力 / 豆包...">
+                                    <select class="mlm-font-select" id="mlm-lobe-filter" style="width:94px;max-width:94px;">
+                                        <option value="all">全部样式</option>
+                                        <option value="color">彩色优先</option>
+                                        <option value="mono">单色极简</option>
+                                        <option value="offline">仅离线包</option>
+                                    </select>
+                                </div>
+                                <div id="mlm-lobe-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:5px;max-height:195px;overflow-y:auto;padding:2px;"></div>
+                            </div>
+                        </details>
+
                         <div class="mlm-font-row" style="margin:2px 0;">
-                            <span class="mlm-font-label">展示样式</span>
-                            <select class="mlm-font-select" id="mlm-model-badge-display">
-                                <option value="icon_and_name">图标 + 模型名称</option>
-                                <option value="icon_only">仅显示图标（极简四等分）</option>
-                                <option value="name_only">仅显示模型名称</option>
+                            <span class="mlm-font-label">AI栏排布</span>
+                            <select class="mlm-font-select" id="mlm-model-grid-mode">
+                                <option value="smart">四格同排 · 智能比例（长名自动双行）</option>
+                                <option value="nowrap">四格同排 · 完整单排显示（绝不换行）</option>
+                                <option value="separate_row">单独新增一行完整显示（统计维持三等分）</option>
+                                <option value="equal">四格同排 · 严格四等分 (1:1:1:1)</option>
                             </select>
                         </div>
 
                         <div class="mlm-font-row" style="margin:2px 0;">
-                            <span class="mlm-font-label">四格列宽</span>
-                            <select class="mlm-font-select" id="mlm-model-grid-mode">
-                                <option value="smart">智能自适应比例（防长名挤爆）</option>
-                                <option value="equal">严格四等分 (1:1:1:1)</option>
+                            <span class="mlm-font-label">展示样式</span>
+                            <select class="mlm-font-select" id="mlm-model-badge-display">
+                                <option value="icon_and_name">图标 + 模型名称</option>
+                                <option value="icon_only">仅显示图标</option>
+                                <option value="name_only">仅显示模型名称</option>
                             </select>
                         </div>
 
@@ -488,12 +610,50 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <!-- 模块 5：生成期菱形动效与输入提示器 -->
+            <!-- 模块 7：内置输入提示器（可替代原插件）& 旋转菱形 -->
             <details class="mlm-mod-card">
-                <summary>⑤ 思考旋转菱形 (方案 B) &amp; 输入提示器</summary>
+                <summary>⑦ 内置输入提示器（自定义整条文字）&amp; 思考菱形</summary>
                 <div class="mlm-mod-body">
-                    <label class="checkbox_label"><input type="checkbox" id="mlm-live-meta-motion"><span>启用思考/输出期旋转变形菱形与扫描游标</span></label>
-                    <label class="checkbox_label"><input type="checkbox" id="mlm-typing-diamond-enabled"><span>美化输入提示器（去框去三点，替换为旋转菱形）</span></label>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-builtin-typing-enabled">
+                        <span>启用内置输入提示器（可直接卸载/关闭原「输入提示器」插件）</span>
+                    </label>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-typing-diamond-enabled">
+                        <span>去框去三点，替换为旋转变形菱形与流光呼吸字</span>
+                    </label>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-live-meta-motion">
+                        <span>思考与输出时启用底部网格旋转菱形与扫描游标（方案 B）</span>
+                    </label>
+
+                    <div class="mlm-font-chips" id="mlm-typing-presets-row" style="margin:2px 0;"></div>
+
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">提示文字</span>
+                        <div style="display:flex;gap:6px;flex:1 1 auto;min-width:0;">
+                            <input type="text" class="mlm-text-input" id="mlm-typing-custom-text" placeholder="例如：正在雷霆思考... 或 {{char}} 正在雷霆思考">
+                            <button type="button" class="menu_button" id="mlm-typing-save-preset-btn" style="white-space:nowrap;padding:4px 8px;">+ 存预设</button>
+                        </div>
+                    </div>
+                    <div style="font-size:0.8em;opacity:0.75;line-height:1.4;">
+                        支持变量：<code>{{char}}</code> 角色名、<code>{{user}}</code> 用户名、<code>{{model}}</code> 模型名、<code>{{time}}</code> 秒数；不写变量即可连同角色名整条完全改写。
+                    </div>
+
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <label class="checkbox_label" style="margin:0;font-size:0.86em;">
+                            <input type="checkbox" id="mlm-typing-show-elapsed">
+                            <span>末尾附加实时跳秒</span>
+                        </label>
+                        <label class="checkbox_label" style="margin:0;font-size:0.86em;">
+                            <input type="checkbox" id="mlm-typing-hide-on-stream">
+                            <span>出字后自动隐藏提示条</span>
+                        </label>
+                        <button type="button" class="menu_button" id="mlm-typing-preview-btn" style="padding:3px 9px;font-size:0.84em;">
+                            常驻预览提示条：关
+                        </button>
+                    </div>
+
                     ${renderFontRow('mlm-font-typing', '输入提示器字体')}
                     <div class="mlm-color-grid">
                         ${renderColorCell('mlm-diamond-color', '菱形与提示字色')}
@@ -507,9 +667,9 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <!-- 模块 6：消息正文与本地字库导入 -->
+            <!-- 模块 8：消息正文与本地字库导入 -->
             <details class="mlm-mod-card">
-                <summary>⑥ 消息正文样式 &amp; 本地字体文件导入</summary>
+                <summary>⑧ 消息正文样式 &amp; 本地字体文件导入</summary>
                 <div class="mlm-mod-body">
                     ${renderFontRow('mlm-font-body', '消息正文字体')}
                     <label class="checkbox_label"><input type="checkbox" id="mlm-body-style-enabled"><span>强制覆写正文全局字号、颜色与发光</span></label>
@@ -531,41 +691,26 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <div class="mlm-section-title">头像渐隐样式（2:3 贴边立绘）</div>
-
-            <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-enabled"><span>启用头像渐隐样式（2:3 贴边立绘）</span></label>
-            <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-original"><span>使用原图高清头像</span></label>
-            <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-feather"><span>启用边缘羽化渐隐</span></label>
-
-            ${renderSlider('mlm-feather-strength', '羽化强度', 0, 100, 1, '%')}
-            ${renderSlider('mlm-feather-range', '羽化范围', 5, 80, 1, '%')}
-
-            ${renderDirectionGrid('mlm-feather-bot', 'mlm.settings.label_feather_bot_dirs', '角色头像羽化方向（你）')}
-            ${renderDirectionGrid('mlm-feather-user', 'mlm.settings.label_feather_user_dirs', '用户头像羽化方向（我）')}
-
-            <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-hide-user"><span>隐藏用户消息头像</span></label>
-
-            ${renderSlider('mlm-ripple-width', '桌面端头像宽度', 80, 300, 5, 'px')}
-            ${renderSlider('mlm-ripple-mobile-width', '移动端头像宽度', 60, 200, 5, 'px')}
-            ${renderSlider('mlm-ripple-ratio', '头像高宽比例', 1.0, 2.0, 0.05, '')}
-            ${renderSlider('mlm-ripple-corner', '头像圆角', 0, 20, 1, 'px')}
-
-            <div class="mlm-reset-row">
-                <button type="button" class="menu_button menu_button_icon" id="mlm-ripple-reset">
-                    <i class="fa-solid fa-rotate-left"></i>
-                    <span>恢复全部视觉与布局默认参数</span>
-                </button>
-            </div>
-
-            <div class="mlm-section-title">头像点击放大与调试</div>
-            <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-desktop"><span>头像点击放大（电脑版）</span></label>
-            <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-mobile"><span>头像点击放大（手机版）</span></label>
-            <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-debug"><span>启用调试日志</span></label>
+            <!-- 模块 9：头像点击放大 · 调试与重置 -->
+            <details class="mlm-mod-card">
+                <summary>⑨ 头像点击放大 · 调试与默认重置</summary>
+                <div class="mlm-mod-body">
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-desktop"><span>头像点击放大（电脑版）</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-mobile"><span>头像点击放大（手机版）</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-debug"><span>启用控制台调试日志</span></label>
+                    <div class="mlm-reset-row" style="justify-content:flex-start;margin-top:4px;">
+                        <button type="button" class="menu_button menu_button_icon" id="mlm-ripple-reset">
+                            <i class="fa-solid fa-rotate-left"></i>
+                            <span>恢复视觉与布局默认参数（保留自传图标/字库/预设）</span>
+                        </button>
+                    </div>
+                </div>
+            </details>
         </div>
     </div>
 </div>`;
     $('#extensions_settings').append(html);
-    log(MODULE, 'Modular settings panel v7 injected');
+    log(MODULE, 'Modular settings panel v9 (9 unified cards) injected');
 }
 
 export function removeSettingsPanel() {
@@ -577,6 +722,7 @@ export function removeSettingsPanel() {
 }
 
 const BOOL_BINDINGS = [
+    ['#mlm-text-justify',           'textJustifyEnabled'],
     ['#mlm-disable-wide',           'disableOnWideScreens'],
     ['#mlm-wrap',                   'enableTextWrap'],
     ['#mlm-relocate-meta',          'relocateMesMeta'],
@@ -584,6 +730,9 @@ const BOOL_BINDINGS = [
     ['#mlm-header-hover-enabled',   'headerHoverEnabled'],
     ['#mlm-hazard-bar-enabled',     'hazardBarEnabled'],
     ['#mlm-actions-style-enabled',  'actionsStyleEnabled'],
+    ['#mlm-builtin-typing-enabled', 'builtinTypingEnabled'],
+    ['#mlm-typing-show-elapsed',    'typingShowElapsed'],
+    ['#mlm-typing-hide-on-stream',  'typingHideOnStream'],
     ['#mlm-live-meta-motion',       'liveMetaMotionEnabled'],
     ['#mlm-typing-diamond-enabled', 'enhanceTypingIndicator'],
     ['#mlm-hide-native-q',          'hideNativeQuestionIcon'],
@@ -604,69 +753,86 @@ const BOOL_BINDINGS = [
     ['#mlm-feather-user-right',     'featherUserRight'],
 ];
 
+const ACTION_CONTROL_KEYS = new Set([
+    'actionsColor',
+    'actionsIdleGlowColor',
+    'actionsHoverColor',
+    'actionsGlowColor',
+    'actionsOpacity',
+    'actionsSize',
+    'actionsIdleGlowSize',
+    'actionsGlowSize',
+]);
+
 const RANGE_BINDINGS = [
-    ['#mlm-text-padding-x',      'textPaddingX',            0,   32,   'px', 0],
-    ['#mlm-card-bg-alpha',       'cardBgAlpha',             0,   95,   '%',  0],
-    ['#mlm-card-blur',           'cardBlur',                0,   20,   'px', 0],
-    ['#mlm-card-border-w',       'cardBorderWidth',         1,   6,    'px', 1],
-    ['#mlm-card-radius',         'cardRadius',              0,   16,   'px', 0],
-    ['#mlm-card-glow-size',      'cardGlowSize',            0,   28,   'px', 0],
-    ['#mlm-hazard-height',       'hazardHeight',            2,   14,   'px', 0],
-    ['#mlm-hazard-glow-size',    'hazardGlowSize',          0,   24,   'px', 0],
-    ['#mlm-name-font-size',      'nameFontSize',            0,   30,   'px', 0],
-    ['#mlm-name-glow-size',      'nameGlowSize',            0,   24,   'px', 0],
-    ['#mlm-ts-font-size',        'tsFontSize',              10,  28,   'px', 1],
-    ['#mlm-ts-offset',           'tsGlitchOffset',          0,   6,    'px', 1],
-    ['#mlm-ts-glow-size',        'tsGlowSize',              0,   12,   'px', 1],
-    ['#mlm-meta-size-3col',      'metaSize3Col',            10,  26,   'px', 1],
-    ['#mlm-meta-size-4col',      'metaSize4Col',            9,   22,   'px', 1],
-    ['#mlm-meta-glow-size',      'metaGlowSize',            0,   20,   'px', 1],
-    ['#mlm-actions-size',        'actionsSize',             10,  22,   'px', 1],
-    ['#mlm-actions-glow-size',   'actionsGlowSize',         0,   18,   'px', 1],
-    ['#mlm-model-icon-size',     'modelIconSize',           10,  28,   'px', 0],
-    ['#mlm-model-font-size',     'modelFontSize',           8,   20,   'px', 1],
-    ['#mlm-model-glow-size',     'modelGlowSize',           0,   18,   'px', 1],
-    ['#mlm-diamond-size',        'diamondSize',             7,   22,   'px', 0],
-    ['#mlm-typing-font-size',    'typingFontSize',          11,  24,   'px', 1],
-    ['#mlm-diamond-glow-size',   'diamondGlowSize',         0,   22,   'px', 0],
-    ['#mlm-body-font-size',      'bodyFontSize',            12,  24,   'px', 1],
-    ['#mlm-body-glow-size',      'bodyGlowSize',            0,   14,   'px', 1],
-    ['#mlm-feather-strength',    'rippleFeatherStrength',   0,   100,  '%',  0],
-    ['#mlm-feather-range',       'rippleFeatherRange',      5,   80,   '%',  0],
-    ['#mlm-ripple-width',        'rippleAvatarWidth',       80,  300,  'px', 0],
-    ['#mlm-ripple-mobile-width', 'rippleAvatarMobileWidth', 60,  200,  'px', 0],
-    ['#mlm-ripple-ratio',        'rippleAvatarRatio',       1.0, 2.0,  '',   2],
-    ['#mlm-ripple-corner',       'rippleAvatarCorner',      0,   20,   'px', 0],
+    ['#mlm-text-padding-x',         'textPaddingX',            0,   32,   'px', 0],
+    ['#mlm-card-divider-alpha',     'cardDividerAlpha',        0,   100,  '%',  0],
+    ['#mlm-card-outer-alpha',       'cardOuterLineAlpha',      0,   100,  '%',  0],
+    ['#mlm-card-bg-alpha',          'cardBgAlpha',             0,   95,   '%',  0],
+    ['#mlm-card-blur',              'cardBlur',                0,   20,   'px', 0],
+    ['#mlm-card-border-w',          'cardBorderWidth',         1,   6,    'px', 1],
+    ['#mlm-card-radius',            'cardRadius',              0,   16,   'px', 0],
+    ['#mlm-card-glow-size',         'cardGlowSize',            0,   28,   'px', 0],
+    ['#mlm-hazard-height',          'hazardHeight',            2,   14,   'px', 0],
+    ['#mlm-hazard-glow-size',       'hazardGlowSize',          0,   24,   'px', 0],
+    ['#mlm-name-font-size',         'nameFontSize',            0,   30,   'px', 0],
+    ['#mlm-name-glow-size',         'nameGlowSize',            0,   24,   'px', 0],
+    ['#mlm-ts-font-size',           'tsFontSize',              10,  28,   'px', 1],
+    ['#mlm-ts-offset',              'tsGlitchOffset',          0,   6,    'px', 1],
+    ['#mlm-ts-glow-size',           'tsGlowSize',              0,   12,   'px', 1],
+    ['#mlm-actions-opacity',        'actionsOpacity',          20,  100,  '%',  0],
+    ['#mlm-actions-size',           'actionsSize',             10,  24,   'px', 1],
+    ['#mlm-actions-idle-glow-size', 'actionsIdleGlowSize',     0,   14,   'px', 1],
+    ['#mlm-actions-glow-size',      'actionsGlowSize',         0,   20,   'px', 1],
+    ['#mlm-meta-size-3col',         'metaSize3Col',            10,  26,   'px', 1],
+    ['#mlm-meta-size-4col',         'metaSize4Col',            9,   22,   'px', 1],
+    ['#mlm-meta-glow-size',         'metaGlowSize',            0,   20,   'px', 1],
+    ['#mlm-model-icon-size',        'modelIconSize',           10,  28,   'px', 0],
+    ['#mlm-model-font-size',        'modelFontSize',           8,   20,   'px', 1],
+    ['#mlm-model-glow-size',        'modelGlowSize',           0,   18,   'px', 1],
+    ['#mlm-diamond-size',           'diamondSize',             7,   22,   'px', 0],
+    ['#mlm-typing-font-size',       'typingFontSize',          11,  24,   'px', 1],
+    ['#mlm-diamond-glow-size',      'diamondGlowSize',         0,   22,   'px', 0],
+    ['#mlm-body-font-size',         'bodyFontSize',            12,  24,   'px', 1],
+    ['#mlm-body-glow-size',         'bodyGlowSize',            0,   14,   'px', 1],
+    ['#mlm-feather-strength',       'rippleFeatherStrength',   0,   100,  '%',  0],
+    ['#mlm-feather-range',          'rippleFeatherRange',      5,   80,   '%',  0],
+    ['#mlm-ripple-width',           'rippleAvatarWidth',       80,  300,  'px', 0],
+    ['#mlm-ripple-mobile-width',    'rippleAvatarMobileWidth', 60,  200,  'px', 0],
+    ['#mlm-ripple-ratio',           'rippleAvatarRatio',       1.0, 2.0,  '',   2],
+    ['#mlm-ripple-corner',          'rippleAvatarCorner',      0,   20,   'px', 0],
 ];
 
 const COLOR_BINDINGS = [
-    ['#mlm-card-left-color',     'cardLeftColor'],
-    ['#mlm-card-right-color',    'cardRightColor'],
-    ['#mlm-card-bg-color',       'cardBgColor'],
-    ['#mlm-hazard-color-1',      'hazardColor1'],
-    ['#mlm-hazard-color-2',      'hazardColor2'],
-    ['#mlm-name-color',          'nameColor'],
-    ['#mlm-name-glow-color',     'nameGlowColor'],
-    ['#mlm-ts-color',            'tsColor'],
-    ['#mlm-ts-glow-left',        'tsGlowLeftColor'],
-    ['#mlm-ts-glow-right',       'tsGlowRightColor'],
-    ['#mlm-meta-id-color',       'metaIdColor'],
-    ['#mlm-meta-id-glow',        'metaIdGlowColor'],
-    ['#mlm-meta-timer-color',    'metaTimerColor'],
-    ['#mlm-meta-timer-glow',     'metaTimerGlowColor'],
-    ['#mlm-meta-token-color',    'metaTokenColor'],
-    ['#mlm-meta-token-glow',     'metaTokenGlowColor'],
-    ['#mlm-actions-color',       'actionsColor'],
-    ['#mlm-actions-hover-color', 'actionsHoverColor'],
-    ['#mlm-actions-glow-color',  'actionsGlowColor'],
-    ['#mlm-model-text-color',    'modelTextColor'],
-    ['#mlm-model-glow-color',    'modelGlowColor'],
-    ['#mlm-diamond-color',       'diamondColor'],
-    ['#mlm-diamond-glow-color',  'diamondGlowColor'],
-    ['#mlm-scan-color-1',        'scanColor1'],
-    ['#mlm-scan-color-2',        'scanColor2'],
-    ['#mlm-body-color',          'bodyColor'],
-    ['#mlm-body-glow-color',     'bodyGlowColor'],
+    ['#mlm-card-left-color',         'cardLeftColor'],
+    ['#mlm-card-right-color',        'cardRightColor'],
+    ['#mlm-card-bg-color',           'cardBgColor'],
+    ['#mlm-card-divider-color',      'cardDividerColor'],
+    ['#mlm-hazard-color-1',          'hazardColor1'],
+    ['#mlm-hazard-color-2',          'hazardColor2'],
+    ['#mlm-name-color',              'nameColor'],
+    ['#mlm-name-glow-color',         'nameGlowColor'],
+    ['#mlm-ts-color',                'tsColor'],
+    ['#mlm-ts-glow-left',            'tsGlowLeftColor'],
+    ['#mlm-ts-glow-right',           'tsGlowRightColor'],
+    ['#mlm-actions-color',           'actionsColor'],
+    ['#mlm-actions-idle-glow-color', 'actionsIdleGlowColor'],
+    ['#mlm-actions-hover-color',     'actionsHoverColor'],
+    ['#mlm-actions-glow-color',      'actionsGlowColor'],
+    ['#mlm-meta-id-color',           'metaIdColor'],
+    ['#mlm-meta-id-glow',            'metaIdGlowColor'],
+    ['#mlm-meta-timer-color',        'metaTimerColor'],
+    ['#mlm-meta-timer-glow',         'metaTimerGlowColor'],
+    ['#mlm-meta-token-color',        'metaTokenColor'],
+    ['#mlm-meta-token-glow',         'metaTokenGlowColor'],
+    ['#mlm-model-text-color',        'modelTextColor'],
+    ['#mlm-model-glow-color',        'modelGlowColor'],
+    ['#mlm-diamond-color',           'diamondColor'],
+    ['#mlm-diamond-glow-color',      'diamondGlowColor'],
+    ['#mlm-scan-color-1',            'scanColor1'],
+    ['#mlm-scan-color-2',            'scanColor2'],
+    ['#mlm-body-color',              'bodyColor'],
+    ['#mlm-body-glow-color',         'bodyGlowColor'],
 ];
 
 const FONT_BINDINGS = [
@@ -684,6 +850,52 @@ function formatRangeVal(num, unit, decimals) {
     return str + unit;
 }
 
+function refreshTypingControls(settings) {
+    const inp = document.getElementById('mlm-typing-custom-text');
+    if (inp && document.activeElement !== inp) {
+        inp.value = settings.typingCustomText ?? '{{char}} 正在输入...';
+    }
+
+    const prevBtn = document.getElementById('mlm-typing-preview-btn');
+    if (prevBtn) {
+        const on = isTypingPreviewForced();
+        prevBtn.textContent = on ? '常驻预览提示条：开' : '常驻预览提示条：关';
+        prevBtn.style.borderColor = on ? 'rgba(0, 255, 135, 0.75)' : '';
+    }
+
+    const row = document.getElementById('mlm-typing-presets-row');
+    if (!row) return;
+    row.innerHTML = '';
+    const presets = Array.isArray(settings.typingPresets) ? settings.typingPresets : [];
+    for (const p of presets) {
+        const isActive = settings.typingCustomText === p.text;
+        const chip = document.createElement('span');
+        chip.className = 'mlm-preset-chip' + (isActive ? ' active' : '');
+        const txt = document.createElement('span');
+        txt.textContent = p.text;
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.title = '删除预设';
+        delBtn.textContent = '✕';
+        delBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const s = getSettings();
+            s.typingPresets = (s.typingPresets || []).filter(x => x.id !== p.id);
+            saveSettings();
+            syncSettingsDrawerUI();
+        });
+        chip.append(txt, delBtn);
+        chip.addEventListener('click', () => {
+            const s = getSettings();
+            s.typingCustomText = p.text;
+            saveSettings();
+            syncSettingsDrawerUI();
+            if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
+        });
+        row.appendChild(chip);
+    }
+}
+
 function refreshModelBadgeControls(settings) {
     const editorBox = document.getElementById('mlm-model-editor-box');
     if (editorBox) {
@@ -698,8 +910,8 @@ function refreshModelBadgeControls(settings) {
 
     const iconSelect = document.getElementById('mlm-model-icon-select');
     if (iconSelect) {
-        iconSelect.innerHTML = buildModelIconOptionsHtml();
         const desiredIcon = settings.modelIconId || 'builtin:gemini-4color';
+        iconSelect.innerHTML = buildModelIconOptionsHtml(desiredIcon);
         iconSelect.value = desiredIcon;
         if (iconSelect.value !== desiredIcon) {
             iconSelect.value = 'builtin:gemini-4color';
@@ -775,7 +987,7 @@ function refreshModelBadgeControls(settings) {
     const iconChips = document.getElementById('mlm-custom-icon-chips');
     if (iconChips) {
         iconChips.innerHTML = '';
-        const customIcons = getCustomModelIcons();
+        const customIcons = getCustomModelIcons().filter(c => String(c.id).startsWith('ICO:'));
         for (const ico of customIcons) {
             const chip = document.createElement('span');
             chip.className = 'mlm-font-chip';
@@ -792,15 +1004,64 @@ function refreshModelBadgeControls(settings) {
             iconChips.appendChild(chip);
         }
     }
+
+    renderLobePickerGrid(settings);
+}
+
+function renderLobePickerGrid(settings) {
+    const grid = document.getElementById('mlm-lobe-grid');
+    if (!grid) return;
+    const q = document.getElementById('mlm-lobe-search')?.value || '';
+    const flt = document.getElementById('mlm-lobe-filter')?.value || 'all';
+    const items = searchLobeIcons(q, flt, 120);
+    const base = getExtensionBaseUrl();
+    grid.innerHTML = '';
+    if (!items.length) {
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.65;padding:12px 0;">未找到匹配的 LobeHub 图标</div>';
+        return;
+    }
+    for (const item of items) {
+        const id = 'lobe:' + item.slug;
+        const isAct = settings.modelIconId === id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = `${item.brandTitle} (${item.slug})`;
+        btn.style.cssText = `display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;border-radius:6px;cursor:pointer;background:${isAct ? 'rgba(139,92,246,0.26)' : 'rgba(15,23,42,0.65)'};border:1px solid ${isAct ? '#a855f7' : 'rgba(148,163,184,0.18)'};color:#e2e8f0;min-width:0;`;
+        const spec = resolveModelIconSpec(id);
+        const img = document.createElement('img');
+        img.loading = 'lazy';
+        img.src = item.bundled ? `${base}/icons/lobehub/${item.slug}.svg` : spec.src;
+        if (!item.bundled && spec.tintCss) img.style.filter = spec.tintCss;
+        img.style.cssText = (img.style.cssText || '') + ';width:20px;height:20px;object-fit:contain;';
+        img.onerror = () => {
+            if (spec.fallbackSrc && img.src !== spec.fallbackSrc) img.src = spec.fallbackSrc;
+        };
+        const lbl = document.createElement('span');
+        lbl.style.cssText = 'font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:0.88;';
+        lbl.textContent = item.brandTitle;
+        btn.append(img, lbl);
+        btn.addEventListener('click', async () => {
+            const finalId = await ensureLobeIconCached(item.slug);
+            const s = getSettings();
+            s.modelIconId = finalId;
+            if (!String(s.modelCustomName || '').trim()) {
+                s.modelCustomName = item.brandTitle;
+            }
+            saveSettings();
+            syncSettingsDrawerUI();
+            if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
+        });
+        grid.appendChild(btn);
+    }
 }
 
 function refreshFontSelectsAndChips(settings) {
-    const optionsHtml = buildFontOptionsHtml();
     for (const [selector, key] of FONT_BINDINGS) {
         const el = document.querySelector(selector);
         if (!el) continue;
-        el.innerHTML = optionsHtml;
-        el.value = settings[key] || '';
+        const curVal = settings[key] || '';
+        el.innerHTML = buildFontOptionsHtml(curVal);
+        el.value = curVal;
     }
 
     const chipsBox = document.getElementById('mlm-custom-font-chips');
@@ -852,6 +1113,7 @@ export function syncSettingsDrawerUI() {
     }
 
     refreshModelBadgeControls(settings);
+    refreshTypingControls(settings);
     refreshFontSelectsAndChips(settings);
 }
 
@@ -900,6 +1162,10 @@ function bindSettingsPanelListeners() {
             const s = getSettings();
             const val = clampNumber(this.value, min, max, DEFAULTS[key]);
             s[key] = val;
+            if (ACTION_CONTROL_KEYS.has(key) && !s.actionsStyleEnabled) {
+                s.actionsStyleEnabled = true;
+                $('#mlm-actions-style-enabled').prop('checked', true);
+            }
             const labelVal = (key === 'nameFontSize' && val === 0) ? '默认' : formatRangeVal(val, unit, dec);
             $(`${sel}-val`).text(labelVal);
             notifySync();
@@ -910,6 +1176,10 @@ function bindSettingsPanelListeners() {
         $(sel).on('input', function () {
             const s = getSettings();
             s[key] = this.value;
+            if (ACTION_CONTROL_KEYS.has(key) && !s.actionsStyleEnabled) {
+                s.actionsStyleEnabled = true;
+                $('#mlm-actions-style-enabled').prop('checked', true);
+            }
             notifySync();
         }).on('change', saveSettings);
     }
@@ -923,6 +1193,33 @@ function bindSettingsPanelListeners() {
         });
     }
 
+    // Typing Indicator Custom Text & Presets
+    $('#mlm-typing-custom-text').on('input', function () {
+        const s = getSettings();
+        s.typingCustomText = this.value;
+        refreshTypingControls(s);
+        notifySync();
+    }).on('change', saveSettings);
+
+    $('#mlm-typing-save-preset-btn').on('click', () => {
+        const s = getSettings();
+        const txt = String(s.typingCustomText ?? '').trim();
+        if (!txt) return;
+        s.typingPresets = Array.isArray(s.typingPresets) ? s.typingPresets : [];
+        if (!s.typingPresets.some(p => p.text === txt)) {
+            s.typingPresets.push({ id: 'tp-' + Date.now().toString(36), text: txt });
+        }
+        saveSettings();
+        syncSettingsDrawerUI();
+        globalThis.toastr?.success?.(`已保存输入提示预设：${txt}`, 'Mobilyze Lite');
+    });
+
+    $('#mlm-typing-preview-btn').on('click', () => {
+        setTypingPreviewForced(!isTypingPreviewForced());
+        refreshTypingControls(getSettings());
+    });
+
+    // Model Badge Custom Name & Presets
     $('#mlm-model-custom-name').on('input', function () {
         const s = getSettings();
         s.modelCustomName = this.value;
@@ -937,6 +1234,9 @@ function bindSettingsPanelListeners() {
         refreshModelBadgeControls(s);
         notifySync();
     });
+
+    $('#mlm-lobe-search').on('input', () => renderLobePickerGrid(getSettings()));
+    $('#mlm-lobe-filter').on('change', () => renderLobePickerGrid(getSettings()));
 
     $('#mlm-model-badge-display').on('change', function () {
         const s = getSettings();
@@ -1002,14 +1302,30 @@ function bindSettingsPanelListeners() {
 
     $('#mlm-ripple-reset').on('click', () => {
         const s = getSettings();
-        const keepPresets = s.modelPresets;
+        const keepModelPresets = s.modelPresets;
+        const keepTypingPresets = s.typingPresets;
+        const keepModelName = s.modelCustomName;
+        const keepModelIcon = s.modelIconId;
         for (const [k, defVal] of Object.entries(DEFAULTS)) {
-            if (k === 'enabled' || k === 'modelPresets' || k === 'schemaVersion') continue;
+            if (
+                k === 'enabled'
+                || k === 'schemaVersion'
+                || k === 'modelPresets'
+                || k === 'typingPresets'
+                || k === 'modelCustomName'
+                || k === 'modelIconId'
+            ) {
+                continue;
+            }
             s[k] = defVal;
         }
-        s.modelPresets = keepPresets;
+        s.modelPresets = keepModelPresets;
+        s.typingPresets = keepTypingPresets;
+        s.modelCustomName = keepModelName;
+        s.modelIconId = keepModelIcon;
         s.featherUserLeft = !s.forceUserAvatarLeft;
         s.featherUserRight = !!s.forceUserAvatarLeft;
+        setTypingPreviewForced(false);
         syncSettingsDrawerUI();
         saveSettings();
         notifySync();

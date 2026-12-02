@@ -77,8 +77,8 @@ body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mes_block > .ch_na
     background: var(--mlm-card-bg, rgba(8, 11, 20, 0.46)) !important;
     -webkit-backdrop-filter: blur(var(--mlm-card-blur, 5px)) !important;
     backdrop-filter: blur(var(--mlm-card-blur, 5px)) !important;
-    border-top: 1px solid rgba(195, 220, 255, 0.22) !important;
-    border-bottom: 1px solid rgba(195, 220, 255, 0.22) !important;
+    border-top: 1px solid var(--mlm-card-outer-line, rgba(195, 220, 255, 0.22)) !important;
+    border-bottom: 1px solid var(--mlm-card-outer-line, rgba(195, 220, 255, 0.22)) !important;
     border-left: var(--mlm-card-border-w, 2px) solid var(--mlm-card-left-color, #00ff7d) !important;
     border-right: var(--mlm-card-border-w, 2px) solid var(--mlm-card-right-color, #be5aff) !important;
     border-radius: var(--mlm-card-radius, 3px) !important;
@@ -166,8 +166,8 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
 }
 
 body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mes_block > .ch_name > .mlm-header-card:is(:hover, :active) {
-    border-top-color: rgba(210, 232, 255, 0.44) !important;
-    border-bottom-color: rgba(210, 232, 255, 0.44) !important;
+    border-top-color: var(--mlm-card-outer-hover-line, rgba(210, 232, 255, 0.44)) !important;
+    border-bottom-color: var(--mlm-card-outer-hover-line, rgba(210, 232, 255, 0.44)) !important;
     box-shadow:
         inset 3px 0 calc(var(--mlm-card-glow-size, 10px) * 1.2) color-mix(in srgb, var(--mlm-card-left-color, #00ff7d) 32%, transparent),
         inset -3px 0 calc(var(--mlm-card-glow-size, 10px) * 1.2) color-mix(in srgb, var(--mlm-card-right-color, #be5aff) 34%, transparent),
@@ -232,11 +232,11 @@ body.mlm-active #chat .mes:not(.smallSysMes) .mes_block small.timestamp {
         drop-shadow(0 0 calc(var(--mlm-ts-glow-size, 1.5px) * 3) color-mix(in srgb, var(--mlm-ts-glow-right, #ff00ff) 38%, transparent)) !important;
 }
 
-/* ─── Hairline 1: Action Icons Row Under Timestamp ──────────────────────────── */
+/* ─── Hairline 1: Action Icons Row (2nd Row) Under Timestamp ────────────────── */
 
 body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > :is(.mes_buttons, .lacommon--quickActions) {
     flex: 0 0 auto !important;
-    border-top: 1px solid rgba(185, 205, 255, 0.20) !important;
+    border-top: 1px solid var(--mlm-card-divider-line, rgba(185, 205, 255, 0.20)) !important;
     margin: 0 !important;
     padding: 3px 10px !important;
     display: flex !important;
@@ -248,24 +248,37 @@ body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > 
 }
 
 body.mlm-active.mlm-actions-style-on #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions) {
-    font-size: var(--mlm-actions-size, 13px) !important;
-    color: var(--mlm-actions-color, rgba(255, 255, 255, 0.55)) !important;
+    font-size: var(--mlm-actions-size, 13.5px) !important;
+    color: var(--mlm-actions-color, #cbd5e1) !important;
+}
+
+body.mlm-active.mlm-actions-style-on #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions) :is(.mes_button, .extraMesButtonsHint, i, span, button, a, svg) {
+    color: var(--mlm-actions-color, #cbd5e1) !important;
+    opacity: var(--mlm-actions-opacity, 0.85) !important;
+    text-shadow: none !important;
+    border-color: color-mix(in srgb, var(--mlm-actions-color, #cbd5e1) 48%, transparent) !important;
+    filter: drop-shadow(0 0 var(--mlm-actions-idle-glow-size, 0px) var(--mlm-actions-idle-glow-color, transparent)) !important;
+    transition: color 0.16s ease, opacity 0.16s ease, filter 0.16s ease, transform 0.16s ease !important;
 }
 
 body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card:is(:hover, :active) > :is(.mes_buttons, .lacommon--quickActions) {
-    border-top-color: rgba(205, 225, 255, 0.34) !important;
+    border-top-color: var(--mlm-card-divider-hover-line, rgba(205, 225, 255, 0.34)) !important;
 }
 
-body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card > :is(.mes_buttons, .lacommon--quickActions) > *:is(:hover, :active) {
+body.mlm-active #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions) > *:is(:hover, :active),
+body.mlm-active #chat .mes:not(.smallSysMes) .ch_name .extraMesButtons > *:is(:hover, :active),
+body.mlm-active.mlm-actions-style-on #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions) > *:is(:hover, :active) :is(i, span, svg) {
     color: var(--mlm-actions-hover-color, #ffffff) !important;
-    filter: drop-shadow(0 0 var(--mlm-actions-glow-size, 5px) var(--mlm-actions-glow-color, rgba(165, 243, 252, 0.78))) !important;
+    opacity: 1 !important;
+    transform: translateY(-1px);
+    filter: drop-shadow(0 0 var(--mlm-actions-glow-size, 6px) var(--mlm-actions-glow-color, rgba(165, 243, 252, 0.78))) !important;
 }
 
 /* ─── Hairline 2 + Vertical Dividers: 3-Equal-Column Base / 4-Column Model Grid ─── */
 
 body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta {
     flex: 0 0 auto !important;
-    border-top: 1px solid rgba(185, 205, 255, 0.20) !important;
+    border-top: 1px solid var(--mlm-card-divider-line, rgba(185, 205, 255, 0.20)) !important;
     margin: 0 !important;
     padding: 0 !important;
     gap: 0 !important;
@@ -274,7 +287,7 @@ body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > 
 }
 
 body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card:is(:hover, :active) > .mlm-mes-meta {
-    border-top-color: rgba(205, 225, 255, 0.34) !important;
+    border-top-color: var(--mlm-card-divider-hover-line, rgba(205, 225, 255, 0.34)) !important;
 }
 
 /* Native 3-cell / 4-cell Stats Color, Size & Glow (Replaces legacy custom_css 【16】) */
@@ -307,6 +320,12 @@ body.mlm-active #chat .mes .tokenCounterDisplay {
     grid-template-columns: 0.62fr 0.86fr 0.90fr 1.62fr !important;
 }
 
+/* Single-line complete no-wrap 4-cell mode: compact first 3 stat cells, full single-line model badge */
+#chat .mes .mes_block > .ch_name .mlm-mes-meta.mlm-has-model-cell[data-grid-mode="nowrap"] {
+    grid-auto-flow: row !important;
+    grid-template-columns: auto auto auto minmax(0, 1fr) !important;
+}
+
 /* Strict 4-equal-column mode OR icon-only mode */
 #chat .mes .mes_block > .ch_name .mlm-mes-meta.mlm-has-model-cell[data-grid-mode="equal"],
 #chat .mes .mes_block > .ch_name .mlm-mes-meta.mlm-has-model-cell[data-model-display="icon_only"] {
@@ -321,12 +340,16 @@ body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > 
     transition: background 0.18s ease, transform 0.18s ease;
 }
 
-body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta > :not(.mlm-hidden-during-gen) ~ :not(.mlm-hidden-during-gen) {
-    border-left: 1px solid rgba(185, 205, 255, 0.20) !important;
+body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta.mlm-has-model-cell[data-grid-mode="nowrap"] > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer, .mlm-live-diamond-cell) {
+    padding: 3px 5px !important;
 }
 
-body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card:is(:hover, :active) > .mlm-mes-meta > :not(.mlm-hidden-during-gen) ~ :not(.mlm-hidden-during-gen) {
-    border-left-color: rgba(205, 225, 255, 0.34) !important;
+body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta > :not(.mlm-hidden-during-gen):not(.mlm-hidden-user-timer) ~ :not(.mlm-hidden-during-gen):not(.mlm-hidden-user-timer) {
+    border-left: 1px solid var(--mlm-card-divider-line, rgba(185, 205, 255, 0.20)) !important;
+}
+
+body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card:is(:hover, :active) > .mlm-mes-meta > :not(.mlm-hidden-during-gen):not(.mlm-hidden-user-timer) ~ :not(.mlm-hidden-during-gen):not(.mlm-hidden-user-timer) {
+    border-left-color: var(--mlm-card-divider-hover-line, rgba(205, 225, 255, 0.34)) !important;
 }
 
 /* Per-cell color-matched hover / touch-active pads */
@@ -342,21 +365,74 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
     background: radial-gradient(circle at center, color-mix(in srgb, var(--mlm-meta-token-color, #62ff00) 16%, transparent) 0%, transparent 88%) !important;
 }
 
-body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta > .mlm-model-cell:is(:hover, :active) {
+body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta > .mlm-model-cell:is(:hover, :active),
+body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-model-row:is(:hover, :active) {
     background: linear-gradient(135deg, rgba(59, 130, 246, 0.16), color-mix(in srgb, var(--mlm-model-glow-color, #be5aff) 20%, transparent)) !important;
 }
 
-body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta > .mlm-model-cell:is(:hover, :active) .mlm-model-icon-img {
+body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta > .mlm-model-cell:is(:hover, :active) .mlm-model-icon-img,
+body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-model-row:is(:hover, :active) .mlm-model-icon-img {
     transform: scale(1.16) rotate(-5deg);
 }
 
-/* ─── Cell 4: Custom Editable Model Badge (.mlm-model-cell) ─────────────────── */
+/* ─── Dedicated Separate AI Model Row (.mlm-model-row) ──────────────────────── */
 
-#chat .mes .mes_block > .ch_name .mlm-mes-meta > .mlm-model-cell {
+#chat .mes .mes_block > .ch_name .mlm-model-row {
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    gap: 4px !important;
+    width: 100% !important;
+    margin-top: 4px !important;
+    padding: 2px 8px 2px 0 !important;
+    box-sizing: border-box !important;
+}
+
+body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-model-row {
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    padding: 2px 10px !important;
+    min-height: 22px;
+    border-top: 1px solid var(--mlm-card-divider-line, rgba(185, 205, 255, 0.20)) !important;
+    transition: border-color 0.22s ease, background 0.18s ease;
+}
+
+/* Compact 4-band vertical rhythm so .mlm-header-card stays 100% flush with 150px 2:3 portrait even on 2-line names */
+@media screen and (max-width: 640px) {
+    body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card.mlm-card-4rows > .flex-container {
+        padding: 2px 10px !important;
+        gap: 1px !important;
+    }
+    body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card.mlm-card-4rows .name_text {
+        line-height: 1.16 !important;
+    }
+    body.mlm-active.mlm-header-card:not(.mlm-name-size-on) #chat .mes:not(.smallSysMes) .mlm-header-card.mlm-card-4rows .name_text {
+        font-size: 0.92em !important;
+    }
+    body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card.mlm-card-4rows small.timestamp {
+        line-height: 1.12 !important;
+    }
+    body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card.mlm-card-4rows > :is(.mes_buttons, .lacommon--quickActions) {
+        padding: 2px 10px !important;
+    }
+    body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card.mlm-card-4rows > .mlm-mes-meta > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer, .mlm-live-diamond-cell) {
+        padding: 1px 4px !important;
+        min-height: 22px !important;
+        font-size: calc(var(--mlm-meta-size-3col, 20px) - 3px) !important;
+        line-height: 1.15 !important;
+    }
+}
+
+body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card:is(:hover, :active) > .mlm-model-row {
+    border-top-color: var(--mlm-card-divider-hover-line, rgba(205, 225, 255, 0.34)) !important;
+}
+
+/* ─── Custom Editable Model Badge (.mlm-model-cell in 4th col OR separate row) ─── */
+
+#chat .mes .mes_block > .ch_name :is(.mlm-mes-meta, .mlm-model-row) > .mlm-model-cell {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
     width: 100% !important;
     min-width: 0 !important;
     margin: 0 !important;
@@ -364,7 +440,18 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
     cursor: default;
 }
 
-#chat .mes .mlm-mes-meta .mlm-model-icon {
+#chat .mes .mlm-mes-meta[data-grid-mode="nowrap"] > .mlm-model-cell {
+    gap: 4px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none;
+}
+
+#chat .mes .mlm-mes-meta[data-grid-mode="nowrap"] > .mlm-model-cell::-webkit-scrollbar {
+    display: none;
+}
+
+#chat .mes .ch_name :is(.mlm-mes-meta, .mlm-model-row) .mlm-model-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -373,12 +460,12 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
     flex-shrink: 0;
 }
 
-#chat .mes .mlm-mes-meta[data-model-display="icon_only"] .mlm-model-icon {
+#chat .mes .ch_name :is(.mlm-mes-meta[data-model-display="icon_only"], .mlm-model-row[data-model-display="icon_only"]) .mlm-model-icon {
     width: calc(var(--mlm-model-icon-size, 15px) + 3px);
     height: calc(var(--mlm-model-icon-size, 15px) + 3px);
 }
 
-#chat .mes .mlm-mes-meta .mlm-model-icon-img {
+#chat .mes .ch_name :is(.mlm-mes-meta, .mlm-model-row) .mlm-model-icon-img {
     width: 100%;
     height: 100%;
     object-fit: contain;
@@ -387,12 +474,12 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
     transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-#chat .mes .mlm-mes-meta .mlm-model-name {
+#chat .mes .ch_name :is(.mlm-mes-meta, .mlm-model-row) .mlm-model-name {
     font-family: var(--mlm-font-model, var(--mlm-font-meta, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif));
     font-size: var(--mlm-model-font-size, 11px);
     font-weight: 750;
     letter-spacing: 0.2px;
-    line-height: 1.12;
+    line-height: 1.15;
     color: var(--mlm-model-text-color, #F1F5F9);
     text-align: left;
     filter: drop-shadow(0 0 var(--mlm-model-glow-size, 4px) var(--mlm-model-glow-color, rgba(185, 120, 255, 0.52)));
@@ -403,11 +490,35 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
     word-break: break-word;
 }
 
+/* Force single-line model name in nowrap 4-cell mode AND dedicated separate_row mode */
+#chat .mes .mlm-mes-meta[data-grid-mode="nowrap"] .mlm-model-name {
+    display: block !important;
+    -webkit-line-clamp: unset !important;
+    white-space: nowrap !important;
+    word-break: normal !important;
+    overflow: visible !important;
+}
+
+#chat .mes .mlm-model-row .mlm-model-name {
+    display: block !important;
+    -webkit-line-clamp: unset !important;
+    white-space: nowrap !important;
+    word-break: normal !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    font-size: calc(var(--mlm-model-font-size, 11px) + 1px);
+    letter-spacing: 0.35px;
+}
+
 /* Mobile 4-cell auto-fit: use configurable 4-col font size when 4-cell badge is ON */
 @media screen and (max-width: 640px) {
     body.mlm-active #chat .mes .mlm-mes-meta.mlm-has-model-cell > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer) {
         font-size: var(--mlm-meta-size-4col, 13.5px) !important;
         letter-spacing: 0.02em !important;
+    }
+    body.mlm-active #chat .mes .mlm-mes-meta.mlm-has-model-cell[data-grid-mode="nowrap"] > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer) {
+        font-size: calc(var(--mlm-meta-size-4col, 13.5px) - 0.5px) !important;
+        letter-spacing: 0 !important;
     }
     body.mlm-active #chat .mes .mlm-mes-meta.mlm-has-model-cell[data-model-display="icon_only"] > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer) {
         font-size: calc(var(--mlm-meta-size-4col, 13.5px) + 1.5px) !important;

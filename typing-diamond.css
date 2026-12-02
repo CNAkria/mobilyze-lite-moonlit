@@ -1,7 +1,7 @@
 /**
  * @file mobilyze-lite-moonlit/typing-diamond.css
- * @description Strips box & 3-dot SVG from SillyTavern's Typing Indicator (#typing_indicator)
- *              and replaces them with customizable morphing square-circle-diamond + sweeping shimmer.
+ * @description Styles both MLM's fused built-in typing indicator (#mlm_typing_indicator)
+ *              and legacy #typing_indicator (hiding legacy duplicate when built-in mode is on).
  */
 
 @keyframes mlm-mask-shimmer {
@@ -9,6 +9,27 @@
     100% { mask-position: -100% 0; -webkit-mask-position: -100% 0; }
 }
 
+/* Prevent duplicate bars if user hasn't uninstalled legacy Extension-TypingIndicator yet */
+body.mlm-active.mlm-builtin-typing #chat #typing_indicator,
+body.mlm-active.mlm-builtin-typing #typing_indicator.typing_indicator:not(#mlm_typing_indicator) {
+    display: none !important;
+}
+
+/* Base layout for MLM built-in typing indicator even if diamond restyle is unchecked */
+#chat #mlm_typing_indicator {
+    position: sticky;
+    bottom: 8px;
+    order: 9999;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 6px 8px 8px 8px;
+    padding: 4px 10px;
+    z-index: 6;
+    pointer-events: none;
+}
+
+body.mlm-active.mlm-typing-diamond #chat #mlm_typing_indicator,
 body.mlm-active.mlm-typing-diamond #chat #typing_indicator,
 body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator {
     display: flex !important;
@@ -33,11 +54,18 @@ body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator {
     animation: mlm-mask-shimmer 2s infinite linear !important;
 }
 
+/* Re-assert hiding legacy #typing_indicator when both mlm-builtin-typing and mlm-typing-diamond are active */
+body.mlm-active.mlm-builtin-typing.mlm-typing-diamond #chat #typing_indicator,
+body.mlm-active.mlm-builtin-typing.mlm-typing-diamond #typing_indicator.typing_indicator:not(#mlm_typing_indicator) {
+    display: none !important;
+}
+
 body.mlm-active.mlm-typing-diamond #chat #typing_indicator .svg_dots,
 body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator .svg_dots {
     display: none !important;
 }
 
+body.mlm-active.mlm-typing-diamond #chat #mlm_typing_indicator::before,
 body.mlm-active.mlm-typing-diamond #chat #typing_indicator::before,
 body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator::before {
     content: "" !important;

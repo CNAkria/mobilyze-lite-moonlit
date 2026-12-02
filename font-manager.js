@@ -42,9 +42,14 @@ export const BUILTIN_FONTS = Object.freeze([
 
 let _dbPromise = null;
 let _customFonts = [];
+let _fontsHydrated = false;
 const _loadedWebUrls = new Set();
 
-function openFontDb(timeoutMs = 450) {
+export function isFontStoreHydrated() {
+    return _fontsHydrated;
+}
+
+function openFontDb(timeoutMs = 3500) {
     if (_dbPromise) return _dbPromise;
     _dbPromise = new Promise((resolve, reject) => {
         let settled = false;
@@ -124,11 +129,11 @@ export async function initFontManager() {
             req.onsuccess = () => resolve(req.result || []);
             req.onerror = () => reject(req.error);
         });
-        _customFonts = [];
+        const mergedMap = new Map();
         for (const rec of records) {
             if (rec?.family && rec?.buffer) {
                 await registerFontFaceBuffer(rec.family, rec.buffer);
-                _customFonts.push({
+                mergedMap.set(rec.id, {
                     id: rec.id,
                     name: rec.name || rec.family,
                     family: rec.family,
@@ -136,9 +141,16 @@ export async function initFontManager() {
                 });
             }
         }
+        for (const existing of _customFonts) {
+            if (!mergedMap.has(existing.id)) mergedMap.set(existing.id, existing);
+        }
+        _customFonts = Array.from(mergedMap.values());
+        _fontsHydrated = true;
         log(MODULE, 'Loaded custom fonts from IndexedDB', { count: _customFonts.length });
     } catch (err) {
-        // Safe fallback in restricted/opaque iframe contexts
+        if (!/timeout/i.test(String(err?.message || ''))) {
+            _fontsHydrated = true;
+        }
     }
     return _customFonts;
 }

@@ -11,17 +11,20 @@
 import { log }                  from './logger.js';
 import { resolveModelIconSpec } from './model-badge.js';
 
-const MODULE             = 'mes-meta';
-const HEADER_CARD_CLASS  = 'mlm-header-card';
-const META_ROW_CLASS     = 'mlm-mes-meta';
-const HAS_MODEL_CLASS    = 'mlm-has-model-cell';
-const MODEL_CELL_CLASS   = 'mlm-model-cell';
-const RIGHT_CLASS        = 'mlm-avatar-right';
-const GEN_META_CLASS     = 'mlm-meta-generating';
-const DIAMOND_CELL_CLASS = 'mlm-live-diamond-cell';
-const FALLBACK_TMR_CLASS = 'mlm-fallback-timer';
-const HIDDEN_GEN_CLASS   = 'mlm-hidden-during-gen';
-const STAT_SELECTOR      = '.mesIDDisplay, .mes_timer, .tokenCounterDisplay';
+const MODULE                = 'mes-meta';
+const HEADER_CARD_CLASS     = 'mlm-header-card';
+const META_ROW_CLASS        = 'mlm-mes-meta';
+const MODEL_ROW_CLASS       = 'mlm-model-row';
+const HAS_MODEL_CLASS       = 'mlm-has-model-cell';
+const USER_TWO_COL_CLASS    = 'mlm-user-two-col';
+const HIDDEN_USER_TMR_CLASS = 'mlm-hidden-user-timer';
+const MODEL_CELL_CLASS      = 'mlm-model-cell';
+const RIGHT_CLASS           = 'mlm-avatar-right';
+const GEN_META_CLASS        = 'mlm-meta-generating';
+const DIAMOND_CELL_CLASS    = 'mlm-live-diamond-cell';
+const FALLBACK_TMR_CLASS    = 'mlm-fallback-timer';
+const HIDDEN_GEN_CLASS      = 'mlm-hidden-during-gen';
+const STAT_SELECTOR         = '.mesIDDisplay, .mes_timer, .tokenCounterDisplay';
 
 let _active          = false;
 let _relocateEnabled = true;
@@ -113,39 +116,7 @@ function resolveDisplayModelNameForMes(mes) {
     return String(_modelCustomName ?? '').trim();
 }
 
-function syncModelBadgeCell(mes, metaRow) {
-    if (!metaRow) return;
-    const isUser = mes.getAttribute('is_user') === 'true';
-    let modelCell = metaRow.querySelector(`:scope > .${MODEL_CELL_CLASS}`);
-
-    // When disabled or on user messages: cleanly remove 4th cell -> automatic 3-equal-column (三等分) restoration
-    if (!_modelBadgeOn || isUser) {
-        if (modelCell) modelCell.remove();
-        metaRow.classList.remove(HAS_MODEL_CLASS);
-        delete metaRow.dataset.modelDisplay;
-        delete metaRow.dataset.gridMode;
-        return;
-    }
-
-    const spec = resolveModelIconSpec(_modelIconId);
-    const labelText = resolveDisplayModelNameForMes(mes);
-    const displayMode = _modelBadgeDisplay || 'icon_and_name';
-    const gridMode = _modelGridMode || 'smart';
-    const showIcon = displayMode !== 'name_only';
-    const showName = displayMode !== 'icon_only' && labelText.length > 0;
-
-    metaRow.classList.add(HAS_MODEL_CLASS);
-    metaRow.dataset.modelDisplay = (!showName && showIcon) ? 'icon_only' : displayMode;
-    metaRow.dataset.gridMode = gridMode;
-
-    if (!modelCell) {
-        modelCell = document.createElement('div');
-        modelCell.className = MODEL_CELL_CLASS;
-        metaRow.appendChild(modelCell);
-    } else if (metaRow.lastElementChild !== modelCell) {
-        metaRow.appendChild(modelCell);
-    }
-
+function populateModelCellContent(modelCell, spec, labelText, showIcon, showName) {
     const sig = `${showIcon ? 1 : 0}|${showName ? 1 : 0}|${spec.src}|${spec.tintCss || ''}|${labelText}`;
     if (modelCell.dataset.mlmBadgeSig === sig) {
         return;
@@ -181,6 +152,76 @@ function syncModelBadgeCell(mes, metaRow) {
         nameSpan.textContent = labelText;
         modelCell.appendChild(nameSpan);
     }
+}
+
+function syncModelBadgeCell(mes, hostContainer, metaRow) {
+    if (!metaRow) return;
+    const isUser = mes.getAttribute('is_user') === 'true';
+    let inlineCell = metaRow.querySelector(`:scope > .${MODEL_CELL_CLASS}`);
+    let separateRow = hostContainer?.querySelector(`:scope > .${MODEL_ROW_CLASS}`);
+
+    // When disabled or on user messages: cleanly remove both 4th cell & separate row -> AI 3-equal-col / User 2-equal-col
+    if (!_modelBadgeOn || isUser) {
+        if (inlineCell) inlineCell.remove();
+        if (separateRow) separateRow.remove();
+        hostContainer?.classList?.remove('mlm-card-4rows');
+        metaRow.classList.remove(HAS_MODEL_CLASS);
+        delete metaRow.dataset.modelDisplay;
+        delete metaRow.dataset.gridMode;
+        return;
+    }
+
+    const spec = resolveModelIconSpec(_modelIconId);
+    const labelText = resolveDisplayModelNameForMes(mes);
+    const displayMode = _modelBadgeDisplay || 'icon_and_name';
+    const gridMode = _modelGridMode || 'smart';
+    const showIcon = displayMode !== 'name_only';
+    const showName = displayMode !== 'icon_only' && labelText.length > 0;
+    const effectiveDisplay = (!showName && showIcon) ? 'icon_only' : displayMode;
+
+    // Dedicated Separate Row Mode: keep .mlm-mes-meta as 3 equal columns, mount .mlm-model-row directly underneath
+    if (gridMode === 'separate_row' && hostContainer) {
+        if (inlineCell) inlineCell.remove();
+        metaRow.classList.remove(HAS_MODEL_CLASS);
+        delete metaRow.dataset.modelDisplay;
+        delete metaRow.dataset.gridMode;
+        hostContainer.classList.add('mlm-card-4rows');
+
+        if (!separateRow) {
+            separateRow = document.createElement('div');
+            separateRow.className = MODEL_ROW_CLASS;
+        }
+        if (metaRow.nextElementSibling !== separateRow) {
+            hostContainer.insertBefore(separateRow, metaRow.nextSibling);
+        }
+        separateRow.dataset.modelDisplay = effectiveDisplay;
+
+        let rowCell = separateRow.querySelector(`:scope > .${MODEL_CELL_CLASS}`);
+        if (!rowCell) {
+            rowCell = document.createElement('div');
+            rowCell.className = MODEL_CELL_CLASS;
+            separateRow.appendChild(rowCell);
+        }
+        populateModelCellContent(rowCell, spec, labelText, showIcon, showName);
+        return;
+    }
+
+    // Inline 4-Column Modes ('smart' | 'nowrap' | 'equal')
+    if (separateRow) separateRow.remove();
+    hostContainer?.classList?.remove('mlm-card-4rows');
+    metaRow.classList.add(HAS_MODEL_CLASS);
+    metaRow.dataset.modelDisplay = effectiveDisplay;
+    metaRow.dataset.gridMode = gridMode;
+
+    if (!inlineCell) {
+        inlineCell = document.createElement('div');
+        inlineCell.className = MODEL_CELL_CLASS;
+        metaRow.appendChild(inlineCell);
+    } else if (metaRow.lastElementChild !== inlineCell) {
+        metaRow.appendChild(inlineCell);
+    }
+
+    populateModelCellContent(inlineCell, spec, labelText, showIcon, showName);
 }
 
 function clearLiveMotionOnRow(metaRow) {
@@ -320,13 +361,22 @@ function processSingleMessage(mes) {
         }
     });
 
-    syncModelBadgeCell(mes, metaRow);
+    // Enforce strict 2-column layout on user messages (SillyTavern keeps an empty .mes_timer in user DOM)
+    const isUser = mes.getAttribute('is_user') === 'true';
+    metaRow.classList.toggle(USER_TWO_COL_CLASS, isUser);
+    metaRow.querySelectorAll(':scope > .mes_timer').forEach((timerEl) => {
+        timerEl.classList.toggle(HIDDEN_USER_TMR_CLASS, isUser);
+    });
+
+    syncModelBadgeCell(mes, hostContainer, metaRow);
 }
 
 function restoreStatsForMessage(mes) {
     const wrapper = mes.querySelector(':scope > .mesAvatarWrapper');
     const chName = mes.querySelector('.mes_block > .ch_name');
     if (!chName) return;
+
+    chName.querySelectorAll(`.${MODEL_ROW_CLASS}`).forEach(n => n.remove());
 
     const metaRow = chName.querySelector(`.${META_ROW_CLASS}`);
     if (metaRow) {
@@ -335,6 +385,7 @@ function restoreStatsForMessage(mes) {
         if (wrapper) {
             Array.from(metaRow.querySelectorAll(STAT_SELECTOR)).forEach((node) => {
                 delete node.dataset.mlmRelocated;
+                node.classList.remove(HIDDEN_USER_TMR_CLASS);
                 wrapper.appendChild(node);
             });
         }
@@ -462,10 +513,11 @@ function ensureChatObserver() {
             const target = m.target;
             if (
                 target?.classList?.contains(META_ROW_CLASS)
+                || target?.classList?.contains(MODEL_ROW_CLASS)
                 || target?.classList?.contains(HEADER_CARD_CLASS)
                 || target?.classList?.contains(DIAMOND_CELL_CLASS)
                 || target?.classList?.contains(MODEL_CELL_CLASS)
-                || target?.closest?.(`.${MODEL_CELL_CLASS}, .mes_text, .mes_reasoning_details`)
+                || target?.closest?.(`.${MODEL_CELL_CLASS}, .${MODEL_ROW_CLASS}, .mes_text, .mes_reasoning_details`)
             ) {
                 continue;
             }

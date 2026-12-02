@@ -122,10 +122,11 @@ body.mlm-active.mlm-font-meta-on #chat .mes :is(.mesIDDisplay, .mes_timer, .toke
     font-family: var(--mlm-font-meta) !important;
 }
 
-body.mlm-active.mlm-font-model-on #chat .mes .mlm-mes-meta .mlm-model-name {
+body.mlm-active.mlm-font-model-on #chat .mes .ch_name .mlm-model-name {
     font-family: var(--mlm-font-model) !important;
 }
 
+body.mlm-active.mlm-font-typing-on #chat #mlm_typing_indicator,
 body.mlm-active.mlm-font-typing-on #chat #typing_indicator,
 body.mlm-active.mlm-font-typing-on #typing_indicator.typing_indicator {
     font-family: var(--mlm-font-typing) !important;

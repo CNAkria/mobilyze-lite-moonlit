@@ -10,9 +10,19 @@
 
 /* ─── Global Message Layout Overrides ─────────────────────────────────────── */
 
-body.mlm-active #chat .mes {
+body.mlm-active #chat {
     padding-left:  0 !important;
     padding-right: 0 !important;
+    border-left:   none !important;
+    border-right:  none !important;
+}
+
+body.mlm-active #chat .mes {
+    padding-left:        0 !important;
+    padding-right:       0 !important;
+    margin-left:         0 !important;
+    margin-right:        0 !important;
+    --mes-right-spacing: var(--mlm-text-padding-x, 12px) !important;
 }
 
 body.mlm-active #chat .mes .mes_block {
@@ -85,7 +95,7 @@ body.mlm-active.mlm-force-left #chat .mes[is_user="true"] .ch_name .lacommon--qu
     padding-right: 8px !important;
 }
 
-/* ─── Symmetric Left & Right Text Padding ───────────────────────────────────── */
+/* ─── Symmetric Left & Right Text Padding & CJK Justified Alignment ─────────── */
 
 body.mlm-active #chat .mes .mes_block .mes_text {
     padding-left:         var(--mlm-text-padding-x, 12px) !important;
@@ -99,4 +109,28 @@ body.mlm-active #chat .mes .mes_block .mes_text {
     max-width:            none !important;
     width:                auto !important;
     box-sizing:           border-box !important;
+}
+
+body.mlm-active #chat .mes .mes_block .mes_text > :is(p, blockquote) {
+    margin-left:  0 !important;
+    margin-right: 0 !important;
+}
+
+/* Eliminate right-side CJK fractional-glyph remainder & punctuation kinsoku overhang */
+body.mlm-active.mlm-text-justify #chat .mes:not(.smallSysMes) .mes_block .mes_text {
+    text-align:        justify !important;
+    text-align-last:   left;
+    text-spacing-trim: space-first;
+}
+
+body.mlm-active.mlm-text-justify #chat .mes:not(.smallSysMes) .mes_block .mes_text > :is(p, ul, ol, blockquote) {
+    text-align:        justify !important;
+    text-align-last:   left;
+    text-spacing-trim: space-first;
+}
+
+/* Keep custom regex HTML cards (.s1201-header-box, panels), tables, and code blocks unstretched */
+body.mlm-active.mlm-text-justify #chat .mes:not(.smallSysMes) .mes_block .mes_text :is(div, table, pre, details):not([style*="text-align"]) {
+    text-align:      start;
+    text-align-last: auto;
 }

@@ -8,6 +8,7 @@
 'use strict';
 
 import { log, warn } from './logger.js';
+import { LOBEHUB_NPM_VERSION, LOBEHUB_SQUARE_ICONS } from './lobehub-catalog.js';
 
 const MODULE    = 'model-badge';
 const IDB_NAME  = 'mlm_model_icons_v1';
@@ -123,6 +124,11 @@ export const DEFAULT_MODEL_PRESETS = Object.freeze([
 
 let _dbPromise = null;
 let _customIcons = [];
+let _iconsHydrated = false;
+
+export function isModelIconStoreHydrated() {
+    return _iconsHydrated;
+}
 
 export function getExtensionBaseUrl() {
     if (typeof globalThis.__MLM_EXT_BASE_URL__ === 'string' && globalThis.__MLM_EXT_BASE_URL__) {
@@ -137,7 +143,7 @@ export function getExtensionBaseUrl() {
     return '/scripts/extensions/third-party/mobilyze-lite-moonlit';
 }
 
-function openIconDb(timeoutMs = 450) {
+function openIconDb(timeoutMs = 3500) {
     if (_dbPromise) return _dbPromise;
     _dbPromise = new Promise((resolve, reject) => {
         let settled = false;
@@ -204,7 +210,7 @@ export async function initModelBadges() {
             req.onsuccess = () => resolve(req.result || []);
             req.onerror = () => reject(req.error);
         });
-        _customIcons = (records || [])
+        const loaded = (records || [])
             .filter(r => r?.id && r?.dataUrl)
             .map(r => ({
                 id: r.id,
@@ -213,9 +219,19 @@ export async function initModelBadges() {
                 mime: r.mime || '',
                 dataUrl: r.dataUrl,
             }));
+        // Merge with any in-session icons without dropping existing records
+        const mergedMap = new Map();
+        for (const item of loaded) mergedMap.set(item.id, item);
+        for (const item of _customIcons) {
+            if (!mergedMap.has(item.id)) mergedMap.set(item.id, item);
+        }
+        _customIcons = Array.from(mergedMap.values());
+        _iconsHydrated = true;
         log(MODULE, 'Loaded custom model icons from IndexedDB', { count: _customIcons.length });
-    } catch {
-        // Safe fallback in restricted/opaque iframe contexts
+    } catch (err) {
+        if (!/timeout/i.test(String(err?.message || ''))) {
+            _iconsHydrated = true;
+        }
     }
     return getCustomModelIcons();
 }
@@ -306,18 +322,151 @@ export async function removeCustomModelIcon(id) {
     return getCustomModelIcons();
 }
 
+const _lobeMap = new Map();
+for (const row of LOBEHUB_SQUARE_ICONS) {
+    _lobeMap.set(row[0], {
+        slug: row[0],
+        brandTitle: row[1],
+        isColor: row[2] === 1,
+        bundled: row[3] === 1,
+        zhAliases: row[4] || '',
+    });
+}
+
+export function getBundledLobeIcons() {
+    const out = [];
+    for (const item of _lobeMap.values()) {
+        if (item.bundled) {
+            out.push({
+                id: 'lobe:' + item.slug,
+                slug: item.slug,
+                label: `${item.brandTitle} (${item.isColor ? '彩色' : '单色'})`,
+                isColor: item.isColor,
+            });
+        }
+    }
+    return out;
+}
+
+export function searchLobeIcons(query = '', filterMode = 'all', limit = 120) {
+    const q = String(query || '').trim().toLowerCase();
+    const out = [];
+    for (const item of _lobeMap.values()) {
+        if (filterMode === 'color' && !item.isColor) continue;
+        if (filterMode === 'mono' && item.isColor) continue;
+        if (filterMode === 'offline' && !item.bundled) continue;
+        if (q) {
+            const hay = `${item.brandTitle} ${item.slug} ${item.zhAliases}`.toLowerCase();
+            if (!hay.includes(q)) continue;
+        } else if (!item.bundled && filterMode === 'all') {
+            // When search box is empty, show the 127 bundled mainstream icons first for instant offline rendering
+            continue;
+        }
+        out.push(item);
+        if (out.length >= limit) break;
+    }
+    return out;
+}
+
+function normalizeFetchedLobeSvg(rawSvg, isColor) {
+    let s = String(rawSvg || '').trim()
+        .replace(/\s+height="1em"/g, '')
+        .replace(/\s+width="1em"/g, '');
+    if (!isColor) {
+        s = s
+            .replace(/currentColor/g, '#F8FAFC')
+            .replace(/fill="#000(?:000)?"/gi, 'fill="#F8FAFC"')
+            .replace(/stroke="#000(?:000)?"/gi, 'stroke="#F8FAFC"');
+        if (!/\bfill=/i.test(s)) {
+            s = s.replace(/^<svg\b/i, '<svg fill="#F8FAFC"');
+        } else if (!/^<svg[^>]*\bfill=/i.test(s) && /<path(?![^>]*\bfill=)/i.test(s)) {
+            s = s.replace(/^<svg\b/i, '<svg fill="#F8FAFC"');
+        }
+    }
+    return s;
+}
+
+export async function ensureLobeIconCached(slug) {
+    const meta = _lobeMap.get(slug);
+    if (!meta || meta.bundled) return 'lobe:' + slug;
+    const id = 'lobe:' + slug;
+    if (_customIcons.some(x => x.id === id)) return id;
+
+    const cdnUrls = [
+        `https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@${LOBEHUB_NPM_VERSION}/icons/${slug}.svg`,
+        `https://unpkg.com/@lobehub/icons-static-svg@${LOBEHUB_NPM_VERSION}/icons/${slug}.svg`,
+    ];
+    for (const url of cdnUrls) {
+        try {
+            const resp = await fetch(url);
+            if (!resp.ok) continue;
+            const raw = await resp.text();
+            if (!raw.includes('<svg')) continue;
+            const clean = normalizeFetchedLobeSvg(raw, meta.isColor);
+            const dataUrl = svgToDataUri(clean);
+            const record = {
+                id,
+                name: `${meta.brandTitle} (${meta.isColor ? '彩色' : '单色'})`,
+                fileName: `${slug}.svg`,
+                mime: 'image/svg+xml',
+                dataUrl,
+                createdAt: Date.now(),
+            };
+            try {
+                const db = await openIconDb(1200);
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction(IDB_STORE, 'readwrite');
+                    const req = tx.objectStore(IDB_STORE).put(record);
+                    req.onsuccess = () => resolve();
+                    req.onerror = () => reject(req.error);
+                });
+            } catch {}
+            _customIcons.push({
+                id: record.id,
+                name: record.name,
+                fileName: record.fileName,
+                mime: record.mime,
+                dataUrl: record.dataUrl,
+            });
+            return id;
+        } catch {}
+    }
+    return id;
+}
+
 export function resolveModelIconSpec(iconId) {
     const target = String(iconId || 'builtin:gemini-4color').trim();
-    if (target.startsWith('ICO:')) {
-        const custom = _customIcons.find(x => x.id === target);
-        if (custom) {
+    if (target.startsWith('ICO:') || target.startsWith('lobe:')) {
+        const cached = _customIcons.find(x => x.id === target);
+        if (cached) {
             return {
-                src: custom.dataUrl,
+                src: cached.dataUrl,
                 fallbackSrc: GEMINI_4COLOR_SVG_URI,
                 tintCss: '',
-                label: custom.name,
+                label: cached.name,
             };
         }
+    }
+
+    if (target.startsWith('lobe:')) {
+        const slug = target.slice(5);
+        const meta = _lobeMap.get(slug);
+        const base = getExtensionBaseUrl();
+        if (meta && meta.bundled) {
+            return {
+                src: `${base}/icons/lobehub/${slug}.svg`,
+                fallbackSrc: GEMINI_4COLOR_SVG_URI,
+                tintCss: '',
+                label: `${meta.brandTitle} (${meta.isColor ? '彩色' : '单色'})`,
+            };
+        }
+        const cdnSrc = `https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@${LOBEHUB_NPM_VERSION}/icons/${slug}.svg`;
+        return {
+            src: cdnSrc,
+            fallbackSrc: `https://unpkg.com/@lobehub/icons-static-svg@${LOBEHUB_NPM_VERSION}/icons/${slug}.svg`,
+            tintCss: meta && !meta.isColor ? 'brightness(0) invert(1)' : '',
+            label: meta ? meta.brandTitle : slug,
+        };
     }
 
     const builtin = BUILTIN_MODEL_ICONS.find(x => x.id === target) || BUILTIN_MODEL_ICONS[0];
