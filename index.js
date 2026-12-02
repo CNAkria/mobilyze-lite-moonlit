@@ -13,6 +13,7 @@ import { activateAvatarZoom, deactivateAvatarZoom }                             
 import { activateAvatarEnhancer, deactivateAvatarEnhancer }                                                                from './avatar-enhancer.js';
 import { activateMesMeta, deactivateMesMeta }                                                                              from './mes-meta.js';
 import { activateTypingIndicator, deactivateTypingIndicator }                                                              from './typing-indicator.js';
+import { activateInputBar, deactivateInputBar }                                                                            from './input-bar.js';
 import { initFontManager, resolveFontValueToCss, isFontStoreHydrated }                                                     from './font-manager.js';
 import { initModelBadges, isModelIconStoreHydrated }                                                                       from './model-badge.js';
 
@@ -21,6 +22,9 @@ const CLASS_ACTIVE         = 'mlm-active';
 const CLASS_WRAP           = 'mlm-wrap-active';
 const CLASS_FORCE_LEFT     = 'mlm-force-left';
 const CLASS_TEXT_JUSTIFY   = 'mlm-text-justify';
+const CLASS_HIDE_SCROLLBAR = 'mlm-hide-scrollbar';
+const CLASS_MES_TINT       = 'mlm-mes-tint';
+const CLASS_LAST_MES_BEAM  = 'mlm-last-mes-beam';
 const CLASS_RIPPLE         = 'mlm-ripple-avatar';
 const CLASS_RIPPLE_FEATHER = 'mlm-ripple-feather';
 const CLASS_RIPPLE_NO_USER = 'mlm-ripple-hide-user';
@@ -32,19 +36,29 @@ const CLASS_BUILTIN_TYPING = 'mlm-builtin-typing';
 const CLASS_TYPING_DIAMOND = 'mlm-typing-diamond';
 const CLASS_NAME_SIZE      = 'mlm-name-size-on';
 const CLASS_ACTIONS_STYLE  = 'mlm-actions-style-on';
+const CLASS_BODY_SPACING   = 'mlm-body-spacing';
 const CLASS_BODY_STYLE     = 'mlm-body-style-on';
+const CLASS_GLOBAL_BLUR    = 'mlm-global-blur-on';
+const CLASS_INPUT_BLUR     = 'mlm-input-blur-on';
+const CLASS_INPUT_FOCUS    = 'mlm-input-focus-only';
+const CLASS_PH_STYLE       = 'mlm-placeholder-style';
+const CLASS_FUSE_WAND      = 'mlm-fuse-wand';
 const CLASS_FONT_NAME      = 'mlm-font-name-on';
 const CLASS_FONT_TIMESTAMP = 'mlm-font-timestamp-on';
 const CLASS_FONT_META      = 'mlm-font-meta-on';
 const CLASS_FONT_MODEL     = 'mlm-font-model-on';
 const CLASS_FONT_TYPING    = 'mlm-font-typing-on';
 const CLASS_FONT_BODY      = 'mlm-font-body-on';
+const CLASS_FONT_PH        = 'mlm-font-placeholder-on';
 
 const ALL_MANAGED_CLASSES = [
     CLASS_ACTIVE,
     CLASS_WRAP,
     CLASS_FORCE_LEFT,
     CLASS_TEXT_JUSTIFY,
+    CLASS_HIDE_SCROLLBAR,
+    CLASS_MES_TINT,
+    CLASS_LAST_MES_BEAM,
     CLASS_RIPPLE,
     CLASS_RIPPLE_FEATHER,
     CLASS_RIPPLE_NO_USER,
@@ -56,13 +70,20 @@ const ALL_MANAGED_CLASSES = [
     CLASS_TYPING_DIAMOND,
     CLASS_NAME_SIZE,
     CLASS_ACTIONS_STYLE,
+    CLASS_BODY_SPACING,
     CLASS_BODY_STYLE,
+    CLASS_GLOBAL_BLUR,
+    CLASS_INPUT_BLUR,
+    CLASS_INPUT_FOCUS,
+    CLASS_PH_STYLE,
+    CLASS_FUSE_WAND,
     CLASS_FONT_NAME,
     CLASS_FONT_TIMESTAMP,
     CLASS_FONT_META,
     CLASS_FONT_MODEL,
     CLASS_FONT_TYPING,
     CLASS_FONT_BODY,
+    CLASS_FONT_PH,
 ];
 
 const WIDTH_BREAKPOINT = 1000;
@@ -213,20 +234,50 @@ function syncCssVariables(settings) {
     rootStyle.setProperty('--mlm-scan-color-1', settings.scanColor1 || DEFAULTS.scanColor1);
     rootStyle.setProperty('--mlm-scan-color-2', settings.scanColor2 || DEFAULTS.scanColor2);
 
-    // Module 6: Optional Message Body Override
+    // Module 8: Message Body Spacing, Line-Height, Global Blur & Optional Global Override
+    const mesTintAlpha = +(clampNumber(settings.mesBgAlpha, 0, 50, DEFAULTS.mesBgAlpha) / 100).toFixed(2);
+    const globalBlur = clampNumber(settings.globalBlurStrength, 0, 40, DEFAULTS.globalBlurStrength);
+    const inputBlur = clampNumber(settings.inputBackdropBlur, 0, 40, DEFAULTS.inputBackdropBlur);
+    rootStyle.setProperty('--mlm-mes-tint-bg', `rgba(0, 0, 0, ${mesTintAlpha})`);
+    rootStyle.setProperty('--mlm-global-blur', `${globalBlur}px`);
+    rootStyle.setProperty('--mlm-global-blur-num', String(globalBlur));
+    rootStyle.setProperty('--mlm-input-backdrop-blur', `${inputBlur}px`);
+    rootStyle.setProperty('--mlm-last-beam-color', settings.lastMesBeamColor || DEFAULTS.lastMesBeamColor);
+    rootStyle.setProperty('--mlm-last-beam-speed', `${clampNumber(settings.lastMesBeamSpeed, 0.8, 10, DEFAULTS.lastMesBeamSpeed)}s`);
+    rootStyle.setProperty('--mlm-last-beam-radius', `${clampNumber(settings.lastMesBeamRadius, 0, 20, DEFAULTS.lastMesBeamRadius)}px`);
+    rootStyle.setProperty('--mlm-last-beam-glow', `${clampNumber(settings.lastMesBeamGlow, 0, 30, DEFAULTS.lastMesBeamGlow)}px`);
+
+    rootStyle.setProperty('--mlm-body-line-height', String(clampNumber(settings.bodyLineHeight, 1.2, 2.2, DEFAULTS.bodyLineHeight)));
+    rootStyle.setProperty('--mlm-body-para-gap', `${clampNumber(settings.bodyParaGap, 0.2, 2.5, DEFAULTS.bodyParaGap)}em`);
     rootStyle.setProperty('--mlm-body-size', `${clampNumber(settings.bodyFontSize, 12, 24, DEFAULTS.bodyFontSize)}px`);
     rootStyle.setProperty('--mlm-body-color', settings.bodyColor || DEFAULTS.bodyColor);
     rootStyle.setProperty('--mlm-body-glow-color', settings.bodyGlowColor || DEFAULTS.bodyGlowColor);
     rootStyle.setProperty('--mlm-body-glow-size', `${clampNumber(settings.bodyGlowSize, 0, 14, DEFAULTS.bodyGlowSize)}px`);
 
+    // Module 9: Bottom Input Bar Outer FX & Placeholder
+    const inputBgAlpha = +(clampNumber(settings.inputBgAlpha, 0, 96, DEFAULTS.inputBgAlpha) / 100).toFixed(2);
+    const inputGlowAlpha = +(clampNumber(settings.inputGlowAlpha, 0, 100, DEFAULTS.inputGlowAlpha) / 100).toFixed(2);
+    const phAlpha = +(clampNumber(settings.inputPlaceholderAlpha, 15, 100, DEFAULTS.inputPlaceholderAlpha) / 100).toFixed(2);
+    rootStyle.setProperty('--mlm-input-bg', inputBgAlpha <= 0 ? 'transparent' : hexToRgba(settings.inputBgColor || DEFAULTS.inputBgColor, inputBgAlpha));
+    rootStyle.setProperty('--mlm-input-color-1', settings.inputColor1 || DEFAULTS.inputColor1);
+    rootStyle.setProperty('--mlm-input-color-2', settings.inputColor2 || DEFAULTS.inputColor2);
+    rootStyle.setProperty('--mlm-input-speed', `${clampNumber(settings.inputAnimSpeed, 0.8, 12, DEFAULTS.inputAnimSpeed)}s`);
+    rootStyle.setProperty('--mlm-input-border-w', `${clampNumber(settings.inputBorderWidth, 1, 5, DEFAULTS.inputBorderWidth)}px`);
+    rootStyle.setProperty('--mlm-input-radius', `${clampNumber(settings.inputBorderRadius, 0, 24, DEFAULTS.inputBorderRadius)}px`);
+    rootStyle.setProperty('--mlm-input-glow-blur', `${clampNumber(settings.inputGlowBlur, 0, 24, DEFAULTS.inputGlowBlur)}px`);
+    rootStyle.setProperty('--mlm-input-glow-alpha', String(inputGlowAlpha));
+    rootStyle.setProperty('--mlm-placeholder-color', settings.inputPlaceholderColor || DEFAULTS.inputPlaceholderColor);
+    rootStyle.setProperty('--mlm-placeholder-alpha', String(phAlpha));
+
     // Per-Module Typography
     const fontPairs = [
-        ['--mlm-font-name',      settings.fontName],
-        ['--mlm-font-timestamp', settings.fontTimestamp],
-        ['--mlm-font-meta',      settings.fontMeta],
-        ['--mlm-font-model',     settings.fontModel],
-        ['--mlm-font-typing',    settings.fontTyping],
-        ['--mlm-font-body',      settings.fontBody],
+        ['--mlm-font-name',        settings.fontName],
+        ['--mlm-font-timestamp',   settings.fontTimestamp],
+        ['--mlm-font-meta',        settings.fontMeta],
+        ['--mlm-font-model',       settings.fontModel],
+        ['--mlm-font-typing',      settings.fontTyping],
+        ['--mlm-font-body',        settings.fontBody],
+        ['--mlm-font-placeholder', settings.fontPlaceholder],
     ];
     for (const [cssVar, rawVal] of fontPairs) {
         const resolved = resolveFontValueToCss(rawVal);
@@ -246,6 +297,9 @@ function computeExpectedBodyClasses(settings) {
         [CLASS_WRAP]:           layoutOn && !!settings.enableTextWrap,
         [CLASS_FORCE_LEFT]:     layoutOn && !!settings.forceUserAvatarLeft,
         [CLASS_TEXT_JUSTIFY]:   layoutOn && !!settings.textJustifyEnabled,
+        [CLASS_HIDE_SCROLLBAR]: layoutOn && !!settings.hideScrollbarEnabled,
+        [CLASS_MES_TINT]:       layoutOn && !!settings.mesBgTintEnabled,
+        [CLASS_LAST_MES_BEAM]:  layoutOn && !!settings.lastMesBeamEnabled,
         [CLASS_RIPPLE]:         rippleOn,
         [CLASS_RIPPLE_FEATHER]: featherOn,
         [CLASS_RIPPLE_NO_USER]: hideUserOn,
@@ -257,13 +311,20 @@ function computeExpectedBodyClasses(settings) {
         [CLASS_TYPING_DIAMOND]: layoutOn && !!settings.enhanceTypingIndicator,
         [CLASS_NAME_SIZE]:      layoutOn && clampNumber(settings.nameFontSize, 0, 30, 0) > 0,
         [CLASS_ACTIONS_STYLE]:  layoutOn && !!settings.actionsStyleEnabled,
+        [CLASS_BODY_SPACING]:   layoutOn && !!settings.bodySpacingEnabled,
         [CLASS_BODY_STYLE]:     layoutOn && !!settings.bodyStyleEnabled,
+        [CLASS_GLOBAL_BLUR]:    layoutOn && !!settings.globalBlurEnabled,
+        [CLASS_INPUT_BLUR]:     layoutOn && !!settings.inputBlurEnabled,
+        [CLASS_INPUT_FOCUS]:    layoutOn && !!settings.inputFocusOnly,
+        [CLASS_PH_STYLE]:       layoutOn && !!settings.inputPlaceholderStyleEnabled,
+        [CLASS_FUSE_WAND]:      layoutOn && !!settings.leftFuseWandEnabled,
         [CLASS_FONT_NAME]:      layoutOn && !!resolveFontValueToCss(settings.fontName),
         [CLASS_FONT_TIMESTAMP]: layoutOn && !!resolveFontValueToCss(settings.fontTimestamp),
         [CLASS_FONT_META]:      layoutOn && !!resolveFontValueToCss(settings.fontMeta),
         [CLASS_FONT_MODEL]:     layoutOn && !!resolveFontValueToCss(settings.fontModel),
         [CLASS_FONT_TYPING]:    layoutOn && !!resolveFontValueToCss(settings.fontTyping),
         [CLASS_FONT_BODY]:      layoutOn && !!resolveFontValueToCss(settings.fontBody),
+        [CLASS_FONT_PH]:        layoutOn && !!resolveFontValueToCss(settings.fontPlaceholder),
     };
 }
 
@@ -274,6 +335,12 @@ function syncBodyClasses(settings) {
         const expected = computeExpectedBodyClasses(settings);
         for (const [cls, on] of Object.entries(expected)) {
             document.body.classList.toggle(cls, on);
+        }
+        const active = !_disabledByHook && !!settings.enabled;
+        if (active) {
+            document.body.dataset.mlmInputFx = settings.inputBorderMode || 'classic_dual_rgb';
+        } else {
+            delete document.body.dataset.mlmInputFx;
         }
     } finally {
         _isSyncingBody = false;
@@ -311,6 +378,7 @@ function syncModules(settings) {
     if (active && settings.builtinTypingEnabled) {
         activateTypingIndicator({
             builtinEnabled:  !!settings.builtinTypingEnabled,
+            placement:       settings.typingPlacement || 'chat_bottom',
             customText:      settings.typingCustomText,
             hideOnStream:    !!settings.typingHideOnStream,
             showElapsed:     !!settings.typingShowElapsed,
@@ -318,6 +386,20 @@ function syncModules(settings) {
         });
     } else {
         deactivateTypingIndicator();
+    }
+
+    if (active) {
+        activateInputBar({
+            placeholderEnabled: !!settings.inputPlaceholderEnabled,
+            placeholderText:    settings.inputPlaceholderText,
+            noConnText:         settings.inputNoConnText,
+            modelCustomName:    settings.modelCustomName,
+            fuseWandEnabled:    !!settings.leftFuseWandEnabled,
+            hideLowFreqOptions: !!settings.hideLowFreqOptions,
+            rightToolbarMode:   settings.rightToolbarMode || 'smart',
+        });
+    } else {
+        deactivateInputBar();
     }
 
     const desktop = isWideViewport();
@@ -502,6 +584,7 @@ export function onDisable() {
         _isSyncingBody = true;
         try {
             document.body.classList.remove(...ALL_MANAGED_CLASSES);
+            delete document.body.dataset.mlmInputFx;
         } finally {
             _isSyncingBody = false;
         }
@@ -509,6 +592,7 @@ export function onDisable() {
     deactivateAvatarEnhancer();
     deactivateMesMeta();
     deactivateTypingIndicator();
+    deactivateInputBar();
     deactivateAvatarZoom();
 }
 

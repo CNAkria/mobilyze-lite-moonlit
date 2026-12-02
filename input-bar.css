@@ -1,0 +1,798 @@
+/**
+ * @file mobilyze-lite-moonlit/input-bar.css
+ * @description Bottom #send_form outer border FX (1:1 JanitorAI OKLCH rainbow conic border +
+ *              classic 【11】 dual-layer hue-rotate + custom 2-color breathe + conic chase),
+ *              custom placeholder styling, Direction A unified dark-glass dual-zone tile popup
+ *              (fusing Wand #extensionsMenu into Three-Bars #options_button), Direction D smart
+ *              right toolbar (empty -> Continue, typing -> Send, generating -> pulsing Stop),
+ *              true zero-scrollbar mode, paragraph spacing, and optional last-message beam.
+ */
+
+@property --mlm-input-angle {
+    syntax: "<angle>";
+    initial-value: 0deg;
+    inherits: false;
+}
+
+@keyframes mlm-input-angle-spin {
+    0%   { --mlm-input-angle: 0deg; }
+    100% { --mlm-input-angle: 360deg; }
+}
+
+/* Classic 【11】 dual-layer phase-offset hue-rotate breathing */
+@keyframes mlm-classic-rgb-flow-1 {
+    0%   { filter: hue-rotate(0deg);   opacity: 1;   }
+    50%  { filter: hue-rotate(180deg); opacity: 0.4; }
+    100% { filter: hue-rotate(360deg); opacity: 1;   }
+}
+
+@keyframes mlm-classic-rgb-flow-2 {
+    0%   { filter: hue-rotate(0deg);   opacity: 0.4; }
+    50%  { filter: hue-rotate(180deg); opacity: 1;   }
+    100% { filter: hue-rotate(360deg); opacity: 0.4; }
+}
+
+/* Custom 2-color smooth sine breathe (no unwanted yellow/orange hues) */
+@keyframes mlm-dual-breathe-a {
+    0%, 100% { opacity: 0.96; }
+    50%      { opacity: 0.14; }
+}
+
+@keyframes mlm-dual-breathe-b {
+    0%, 100% { opacity: 0.14; }
+    50%      { opacity: 0.96; }
+}
+
+@keyframes mlm-stop-pulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(255, 0, 60, 0.55), 0 0 10px rgba(255, 0, 60, 0.45);
+        transform: scale(1);
+    }
+    50% {
+        box-shadow: 0 0 0 5px rgba(255, 0, 60, 0), 0 0 16px rgba(255, 0, 60, 0.85);
+        transform: scale(1.05);
+    }
+}
+
+@keyframes mlm-last-mes-beam {
+    0%   { background-position: 0% 50%; }
+    100% { background-position: 250% 50%; }
+}
+
+@keyframes mlm-menu-pop-in {
+    0%   { opacity: 0; transform: translateY(8px) scale(0.98); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ─── 1. True Zero-Scrollbar Mode (Replaces 【26】 thoroughly across WebView & Desktop) ─── */
+
+body.mlm-active.mlm-hide-scrollbar,
+body.mlm-active.mlm-hide-scrollbar #sheld,
+body.mlm-active.mlm-hide-scrollbar #chat,
+body.mlm-active.mlm-hide-scrollbar #send_textarea,
+body.mlm-active.mlm-hide-scrollbar #options .options-content,
+body.mlm-active.mlm-hide-scrollbar #extensionsMenu,
+body.mlm-active.mlm-hide-scrollbar #mlm-unified-menu .mlm-um-scroll {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+}
+
+body.mlm-active.mlm-hide-scrollbar::-webkit-scrollbar,
+body.mlm-active.mlm-hide-scrollbar #sheld::-webkit-scrollbar,
+body.mlm-active.mlm-hide-scrollbar #chat::-webkit-scrollbar,
+body.mlm-active.mlm-hide-scrollbar #send_textarea::-webkit-scrollbar,
+body.mlm-active.mlm-hide-scrollbar #options .options-content::-webkit-scrollbar,
+body.mlm-active.mlm-hide-scrollbar #extensionsMenu::-webkit-scrollbar,
+body.mlm-active.mlm-hide-scrollbar #mlm-unified-menu .mlm-um-scroll::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+    background: transparent !important;
+}
+
+/* ─── 1B. Frosted Blur Strength Overrides (Pure Blur, No Artificial Dark Tint) ────────── */
+
+body.mlm-active.mlm-global-blur-on {
+    --SmartThemeBlurStrength: var(--mlm-global-blur, 10px) !important;
+    --blurStrength: var(--mlm-global-blur-num, 10) !important;
+}
+
+body.mlm-active.mlm-global-blur-on :is(#bg1, #chat, #top-settings-holder) {
+    -webkit-backdrop-filter: blur(var(--mlm-global-blur, 10px)) !important;
+    backdrop-filter: blur(var(--mlm-global-blur, 10px)) !important;
+}
+
+body.mlm-active.mlm-global-blur-on:not(.mlm-input-blur-on) #send_form {
+    -webkit-backdrop-filter: blur(var(--mlm-global-blur, 10px)) !important;
+    backdrop-filter: blur(var(--mlm-global-blur, 10px)) !important;
+}
+
+body.mlm-active.mlm-input-blur-on #send_form {
+    -webkit-backdrop-filter: blur(var(--mlm-input-backdrop-blur, 12px)) !important;
+    backdrop-filter: blur(var(--mlm-input-backdrop-blur, 12px)) !important;
+}
+
+/* ─── 2. Message Floor Tint & Paragraph Spacing / Line-Height (Replaces 【10】) ─────────── */
+
+body.mlm-active.mlm-mes-tint #chat .mes:not(.smallSysMes) {
+    background-color: var(--mlm-mes-tint-bg, rgba(0, 0, 0, 0.10)) !important;
+}
+
+body.mlm-active.mlm-mes-tint:not(.mlm-last-mes-beam) #chat .mes:not(.smallSysMes),
+body.mlm-active.mlm-mes-tint.mlm-last-mes-beam #chat .mes:not(.smallSysMes):not(.last_mes) {
+    border-radius: 0 !important;
+}
+
+body.mlm-active.mlm-body-spacing #chat .mes .mes_block .mes_text p {
+    line-height: var(--mlm-body-line-height, 1.62);
+    margin-top: 0;
+    margin-bottom: var(--mlm-body-para-gap, 1.35em);
+}
+
+body.mlm-active.mlm-body-spacing #chat .mes .mes_block .mes_text > p {
+    line-height: var(--mlm-body-line-height, 1.62) !important;
+    margin-top: 0 !important;
+    margin-bottom: var(--mlm-body-para-gap, 1.35em) !important;
+}
+
+body.mlm-active.mlm-body-spacing #chat .mes .mes_block .mes_text p:last-child,
+body.mlm-active.mlm-body-spacing #chat .mes .mes_block .mes_text > p:last-child {
+    margin-bottom: 0 !important;
+}
+
+/* ─── 3. Optional Last Message Streaming Light Beam (Replaces 【18】) ──────────────────── */
+
+body.mlm-active.mlm-last-mes-beam #chat .mes.last_mes {
+    position: relative !important;
+    overflow: visible !important;
+    border-radius: var(--mlm-last-beam-radius, 10px) !important;
+    box-shadow:
+        0 0 var(--mlm-last-beam-glow, 14px) color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 22%, transparent),
+        inset 0 0 8px color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 10%, transparent) !important;
+}
+
+body.mlm-active.mlm-last-mes-beam #chat .mes.last_mes::before {
+    content: "" !important;
+    position: absolute !important;
+    inset: 0 !important;
+    border-radius: var(--mlm-last-beam-radius, 10px) !important;
+    padding: 1px !important;
+    background: linear-gradient(
+        130deg,
+        transparent 0%,
+        var(--mlm-last-beam-color, rgba(255, 255, 255, 0.95)) 50%,
+        transparent 100%
+    ) !important;
+    background-size: 250% 250% !important;
+    animation: mlm-last-mes-beam var(--mlm-last-beam-speed, 3s) linear infinite !important;
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none !important;
+    opacity: 0.95 !important;
+    z-index: 3 !important;
+}
+
+/* ─── 4. Bottom Input Bar (#send_form) Strictly-Hollow Outer Border FX Engine ─────────── *
+ * Root-cause prevention against interior color bleed:
+ *   1. #send_form::before / ::after are hard-disabled (prevents both pseudo-fill bleed and
+ *      legacy CSS 【11】 collision).
+ *   2. .mlm-fx-ring uses dual-syntax (-webkit-mask + mask) content-box XOR exclude with zero
+ *      blur, so ONLY the exact border-width perimeter pixels are painted (0% interior alpha).
+ *   3. .mlm-fx-halo-clip wraps the blurred outer halo inside a parent content-box XOR mask
+ *      positioned at #send_form's outer edge, physically clipping 100% of inward blur so
+ *      even when #send_form background is 100% transparent, ZERO color ever enters the box.
+ * ─────────────────────────────────────────────────────────────────────────────────────── */
+
+body.mlm-active[data-mlm-input-fx]:not([data-mlm-input-fx="none"]) #form_sheld {
+    overflow: visible !important;
+}
+
+body.mlm-active[data-mlm-input-fx]:not([data-mlm-input-fx="none"]) #send_form {
+    position: relative !important;
+    background-color: var(--mlm-input-bg, transparent) !important;
+    border-radius: var(--mlm-input-radius, 8px) !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    z-index: 1 !important;
+}
+
+/* Completely disable any #send_form::before / ::after (including legacy CSS 【11】) */
+body.mlm-active[data-mlm-input-fx]:not([data-mlm-input-fx="none"]) #send_form::before,
+body.mlm-active[data-mlm-input-fx]:not([data-mlm-input-fx="none"]) #send_form::after {
+    content: none !important;
+    display: none !important;
+    border: none !important;
+    background: none !important;
+    animation: none !important;
+}
+
+body.mlm-active[data-mlm-input-fx]:not([data-mlm-input-fx="none"]) #send_textarea {
+    background: transparent !important;
+    position: relative;
+    z-index: 2 !important;
+}
+
+#send_form > .mlm-sendform-fx-layer {
+    display: none;
+    position: absolute;
+    inset: 0;
+    pointer-events: none !important;
+    z-index: 0;
+}
+
+body.mlm-active[data-mlm-input-fx]:not([data-mlm-input-fx="none"]) #send_form > .mlm-sendform-fx-layer {
+    display: block !important;
+    transition: opacity 0.25s ease;
+}
+
+/* Focus-only dim idle state */
+body.mlm-active.mlm-input-focus-only[data-mlm-input-fx]:not([data-mlm-input-fx="none"]) #send_form:not(:focus-within) > .mlm-sendform-fx-layer {
+    opacity: 0.24 !important;
+}
+body.mlm-active.mlm-input-focus-only[data-mlm-input-fx]:not([data-mlm-input-fx="none"]) #send_form:not(:focus-within) > .mlm-sendform-fx-layer * {
+    animation-play-state: paused !important;
+}
+
+/* Outer Halo Clipper: punches out 100% of #send_form's interior box AFTER blur runs */
+#send_form > .mlm-sendform-fx-layer > .mlm-fx-halo-clip {
+    position: absolute;
+    inset: -24px;
+    padding: 24px;
+    border-radius: calc(var(--mlm-input-radius, 8px) + 24px);
+    pointer-events: none;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
+    mask-composite: exclude;
+}
+
+#send_form > .mlm-sendform-fx-layer > .mlm-fx-halo-clip > .mlm-fx-halo {
+    position: absolute;
+    inset: 21px;
+    padding: 4px;
+    border-radius: calc(var(--mlm-input-radius, 8px) + 3px);
+    pointer-events: none;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
+    mask-composite: exclude;
+}
+
+#send_form > .mlm-sendform-fx-layer > .mlm-fx-ring,
+#send_form > .mlm-sendform-fx-layer > .mlm-fx-ring-b {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--mlm-input-radius, 8px);
+    pointer-events: none;
+    box-sizing: border-box;
+}
+
+/* ── Mode A: JanitorAI 1:1 OKLCH Conic Rainbow Ring (Zero Interior Bleed) ── */
+body.mlm-active[data-mlm-input-fx="janitor_oklch"] #send_form .mlm-fx-ring {
+    padding: var(--mlm-input-border-w, 2.5px);
+    background: conic-gradient(
+        from var(--mlm-input-angle),
+        #ff3b6b, #ff8f2b, #e3c82b, #2be380, #2bc7ff, #7c6bff, #df4bff, #ff3b6b
+    );
+    background: conic-gradient(
+        from var(--mlm-input-angle) in oklch longer hue,
+        oklch(0.72 0.3 0) 0%,
+        oklch(0.72 0.3 0) 100%
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
+    mask-composite: exclude;
+    animation: mlm-input-angle-spin var(--mlm-input-speed, 5s) linear infinite;
+}
+
+body.mlm-active[data-mlm-input-fx="janitor_oklch"] #send_form .mlm-fx-ring-b {
+    display: none;
+}
+
+body.mlm-active[data-mlm-input-fx="janitor_oklch"] #send_form .mlm-fx-halo {
+    background: conic-gradient(
+        from var(--mlm-input-angle),
+        #ff3b6b, #ff8f2b, #e3c82b, #2be380, #2bc7ff, #7c6bff, #df4bff, #ff3b6b
+    );
+    background: conic-gradient(
+        from var(--mlm-input-angle) in oklch longer hue,
+        oklch(0.72 0.3 0) 0%,
+        oklch(0.72 0.3 0) 100%
+    );
+    filter: blur(var(--mlm-input-glow-blur, 8px));
+    opacity: var(--mlm-input-glow-alpha, 0.35);
+    animation: mlm-input-angle-spin var(--mlm-input-speed, 5s) linear infinite;
+}
+
+/* ── Mode B: Classic 【11】 Original Dual-Layer Phase-Offset Hue-Rotate Breathing ── */
+body.mlm-active[data-mlm-input-fx="classic_dual_rgb"] #send_form .mlm-fx-halo-clip {
+    display: none;
+}
+
+body.mlm-active[data-mlm-input-fx="classic_dual_rgb"] #send_form .mlm-fx-ring {
+    border: var(--mlm-input-border-w, 3px) solid var(--mlm-input-color-1, #ff003c);
+    background: none;
+    animation: mlm-classic-rgb-flow-1 var(--mlm-input-speed, 4s) linear infinite;
+}
+
+body.mlm-active[data-mlm-input-fx="classic_dual_rgb"] #send_form .mlm-fx-ring-b {
+    border: max(1px, calc(var(--mlm-input-border-w, 3px) * 0.6667)) solid var(--mlm-input-color-2, #0099ff);
+    background: none;
+    animation: mlm-classic-rgb-flow-2 var(--mlm-input-speed, 4s) linear calc(var(--mlm-input-speed, 4s) * -0.5) infinite;
+}
+
+/* ── Mode C: Custom 2-Color Pure Breathing (Cross-Fade Between Color A & Color B, Zero Interior Bleed) ── */
+body.mlm-active[data-mlm-input-fx="dual_breathe"] #send_form .mlm-fx-halo-clip {
+    display: none;
+}
+
+body.mlm-active[data-mlm-input-fx="dual_breathe"] #send_form .mlm-fx-ring {
+    border: var(--mlm-input-border-w, 2.5px) solid var(--mlm-input-color-1, #00ff7d);
+    background: none;
+    animation: mlm-dual-breathe-a var(--mlm-input-speed, 4s) ease-in-out infinite;
+}
+
+body.mlm-active[data-mlm-input-fx="dual_breathe"] #send_form .mlm-fx-ring-b {
+    border: var(--mlm-input-border-w, 2.5px) solid var(--mlm-input-color-2, #be5aff);
+    background: none;
+    animation: mlm-dual-breathe-b var(--mlm-input-speed, 4s) ease-in-out infinite;
+}
+
+/* ── Mode D: Custom 2-Color Conic Chasing Beam (Zero Interior Bleed) ── */
+body.mlm-active[data-mlm-input-fx="dual_conic"] #send_form .mlm-fx-ring {
+    padding: var(--mlm-input-border-w, 2.5px);
+    background: conic-gradient(
+        from var(--mlm-input-angle),
+        rgba(255, 255, 255, 0.08) 0%,
+        var(--mlm-input-color-1, #00ff7d) 28%,
+        var(--mlm-input-color-2, #be5aff) 56%,
+        rgba(255, 255, 255, 0.08) 82%
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
+    mask-composite: exclude;
+    animation: mlm-input-angle-spin var(--mlm-input-speed, 4.2s) linear infinite;
+}
+
+body.mlm-active[data-mlm-input-fx="dual_conic"] #send_form .mlm-fx-ring-b {
+    display: none;
+}
+
+body.mlm-active[data-mlm-input-fx="dual_conic"] #send_form .mlm-fx-halo {
+    background: conic-gradient(
+        from var(--mlm-input-angle),
+        transparent 0%,
+        var(--mlm-input-color-1, #00ff7d) 28%,
+        var(--mlm-input-color-2, #be5aff) 56%,
+        transparent 82%
+    );
+    filter: blur(var(--mlm-input-glow-blur, 8px));
+    opacity: var(--mlm-input-glow-alpha, 0.35);
+    animation: mlm-input-angle-spin var(--mlm-input-speed, 4.2s) linear infinite;
+}
+
+/* ─── 5. Custom Input Placeholder Typography & Color ───────────────────────────────────── */
+
+body.mlm-active.mlm-placeholder-style #send_textarea::placeholder {
+    color: var(--mlm-placeholder-color, #94a3b8) !important;
+    opacity: var(--mlm-placeholder-alpha, 0.78) !important;
+}
+
+body.mlm-active.mlm-font-placeholder-on #send_textarea::placeholder {
+    font-family: var(--mlm-font-placeholder) !important;
+}
+
+/* ─── 6. Direction A: Single Three-Bars Button + Fused Dual-Zone Glass Tile Menu ────────── */
+
+body.mlm-active.mlm-fuse-wand #leftSendForm {
+    display: flex !important;
+    align-items: center !important;
+    gap: 2px !important;
+}
+
+body.mlm-active.mlm-fuse-wand #leftSendForm #extensionsMenuButton {
+    display: none !important;
+    max-width: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+/* Override legacy 【04】 hidden state so the single ☰ button is always cleanly clickable */
+body.mlm-active.mlm-fuse-wand #leftSendForm #options_button {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    max-width: 44px !important;
+    opacity: 0.92 !important;
+    overflow: visible !important;
+    pointer-events: auto !important;
+    margin: 0 2px !important;
+    cursor: pointer !important;
+    transition: color 0.18s ease, transform 0.18s ease, filter 0.18s ease !important;
+}
+
+body.mlm-active.mlm-fuse-wand #leftSendForm #options_button:is(:hover, :active, .mlm-menu-open) {
+    color: var(--mlm-card-left-color, #00ff7d) !important;
+    opacity: 1 !important;
+    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--mlm-card-left-color, #00ff7d) 65%, transparent)) !important;
+}
+
+#mlm-unified-menu {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 62px;
+    max-width: 430px;
+    max-height: min(72vh, 520px);
+    z-index: 9999;
+    display: none;
+    flex-direction: column;
+    background: rgba(10, 14, 24, 0.92);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid rgba(195, 220, 255, 0.25);
+    border-bottom: 1px solid rgba(195, 220, 255, 0.25);
+    border-left: 2px solid var(--mlm-card-left-color, #00ff7d);
+    border-right: 2px solid var(--mlm-card-right-color, #be5aff);
+    border-radius: 10px;
+    box-shadow:
+        0 14px 36px rgba(0, 0, 0, 0.72),
+        0 0 14px color-mix(in srgb, var(--mlm-card-left-color, #00ff7d) 24%, transparent),
+        0 0 16px color-mix(in srgb, var(--mlm-card-right-color, #be5aff) 24%, transparent);
+    color: #f1f5f9;
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    overflow: hidden;
+    animation: mlm-menu-pop-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#mlm-unified-menu.open {
+    display: flex;
+}
+
+#mlm-unified-menu .mlm-um-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 1px solid rgba(185, 205, 255, 0.16);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+#mlm-unified-menu .mlm-um-tabs {
+    display: inline-flex;
+    gap: 4px;
+    background: rgba(0, 0, 0, 0.35);
+    padding: 2px;
+    border-radius: 7px;
+    border: 1px solid rgba(185, 205, 255, 0.14);
+}
+
+#mlm-unified-menu .mlm-um-tab {
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 12px;
+    font-weight: 650;
+    padding: 4px 9px;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+#mlm-unified-menu .mlm-um-tab.active {
+    background: linear-gradient(135deg, rgba(0, 255, 125, 0.22), rgba(190, 90, 255, 0.28));
+    color: #ffffff;
+    box-shadow: inset 0 0 0 1px rgba(195, 220, 255, 0.28);
+}
+
+#mlm-unified-menu .mlm-um-close {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #cbd5e1;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+}
+
+#mlm-unified-menu .mlm-um-scroll {
+    padding: 8px 10px 10px 10px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#mlm-unified-menu .mlm-um-zone-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #cbd5e1;
+    padding: 0 2px 3px 2px;
+    border-bottom: 1px solid rgba(185, 205, 255, 0.12);
+}
+
+#mlm-unified-menu .mlm-um-zone-title.wand {
+    color: #d8b4fe;
+}
+
+#mlm-unified-menu .mlm-um-zone-title.opts {
+    color: #6ee7b7;
+}
+
+#mlm-unified-menu .mlm-um-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+
+#mlm-unified-menu .mlm-um-tile {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 6px 9px;
+    border-radius: 7px;
+    border: 1px solid rgba(185, 205, 255, 0.15);
+    background: rgba(20, 26, 42, 0.62);
+    color: #f1f5f9;
+    font-size: 12.5px;
+    font-weight: 550;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    min-width: 0;
+}
+
+#mlm-unified-menu .mlm-um-tile:is(:hover, :active) {
+    background: linear-gradient(135deg, rgba(0, 255, 125, 0.14), rgba(190, 90, 255, 0.18));
+    border-color: rgba(195, 225, 255, 0.42);
+    transform: translateY(-1px);
+}
+
+#mlm-unified-menu .mlm-um-tile.danger:is(:hover, :active) {
+    background: rgba(239, 68, 68, 0.22);
+    border-color: rgba(248, 113, 113, 0.55);
+}
+
+#mlm-unified-menu .mlm-um-tile-ico {
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #a5f3fc;
+    font-size: 13px;
+}
+
+#mlm-unified-menu .mlm-um-tile.wand-tile .mlm-um-tile-ico {
+    color: #d8b4fe;
+}
+
+#mlm-unified-menu .mlm-um-tile-txt {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1 1 auto;
+}
+
+#mlm-unified-menu .mlm-um-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 10px;
+    border-top: 1px solid rgba(185, 205, 255, 0.12);
+    background: rgba(0, 0, 0, 0.28);
+    font-size: 11px;
+    color: #94a3b8;
+}
+
+#mlm-unified-menu .mlm-um-more-btn {
+    border: none;
+    background: transparent;
+    color: #a5b4fc;
+    font-size: 11px;
+    cursor: pointer;
+    padding: 2px 4px;
+}
+
+/* ─── 7. Direction D: Right Toolbar (#rightSendForm) Smart State Machine & Drawer Mode ─── */
+
+body.mlm-active[data-mlm-right-mode]:not([data-mlm-right-mode="native"]) #rightSendForm {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 2px !important;
+}
+
+/* Strictly honor SillyTavern's native Hat (quick_impersonate) & Continue (quick_continue) toggles */
+body.mlm-active[data-mlm-right-mode][data-mlm-has-imp="false"] #rightSendForm :is(#mes_impersonate, .mlm-imp-peek-btn) {
+    display: none !important;
+}
+
+body.mlm-active[data-mlm-right-mode][data-mlm-has-continue="false"] #rightSendForm #mes_continue {
+    display: none !important;
+}
+
+/* Mode 1: Smart State Switching (Empty -> Continue + optional peek Impersonate | Typing -> Full-width + Send | Generating -> Pulsing Stop) */
+body.mlm-active[data-mlm-right-mode="smart"] #rightSendForm > :is(#mes_impersonate, #mes_continue, #send_but, .mlm-imp-peek-btn) {
+    transition: max-width 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, transform 0.18s ease, color 0.18s ease !important;
+    overflow: hidden !important;
+}
+
+body.mlm-active[data-mlm-right-mode="smart"][data-mlm-has-imp="true"] #rightSendForm .mlm-imp-peek-btn {
+    order: 0 !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 28px;
+    border-radius: 5px;
+    color: rgba(203, 213, 225, 0.65);
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+    padding: 0;
+    border: none;
+    background: transparent;
+}
+
+body.mlm-active[data-mlm-right-mode="smart"] #rightSendForm #mes_impersonate { order: 1 !important; }
+body.mlm-active[data-mlm-right-mode="smart"] #rightSendForm #mes_continue    { order: 2 !important; }
+body.mlm-active[data-mlm-right-mode="smart"] #rightSendForm #send_but        { order: 3 !important; }
+body.mlm-active[data-mlm-right-mode="smart"] #rightSendForm #mes_stop        { order: 4 !important; }
+
+/* State: EMPTY input box -> show Continue (→) when enabled in ST; otherwise keep Send (➤) visible */
+body.mlm-active[data-mlm-right-mode="smart"][data-mlm-input-state="empty"]:not([data-mlm-has-continue="false"]) #rightSendForm #mes_continue {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    max-width: 44px !important;
+    min-width: 32px;
+    height: 32px;
+    opacity: 0.95 !important;
+    pointer-events: auto !important;
+    margin: 0 2px !important;
+    color: var(--mlm-card-left-color, #00ff7d) !important;
+    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--mlm-card-left-color, #00ff7d) 45%, transparent));
+}
+
+body.mlm-active[data-mlm-right-mode="smart"][data-mlm-input-state="empty"][data-mlm-has-imp="true"]:not(.mlm-imp-peek-open) #rightSendForm #mes_impersonate {
+    max-width: 0 !important;
+    opacity: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    pointer-events: none !important;
+}
+
+body.mlm-active[data-mlm-right-mode="smart"][data-mlm-input-state="empty"][data-mlm-has-imp="true"].mlm-imp-peek-open #rightSendForm #mes_impersonate {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    max-width: 42px !important;
+    min-width: 30px;
+    height: 32px;
+    opacity: 0.92 !important;
+    pointer-events: auto !important;
+    margin: 0 2px !important;
+}
+
+body.mlm-active[data-mlm-right-mode="smart"][data-mlm-input-state="empty"]:not([data-mlm-has-continue="false"]) #rightSendForm #send_but {
+    max-width: 0 !important;
+    opacity: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    pointer-events: none !important;
+}
+
+body.mlm-active[data-mlm-right-mode="smart"][data-mlm-input-state="empty"][data-mlm-has-continue="false"] #rightSendForm #send_but {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    max-width: 46px !important;
+    min-width: 34px;
+    height: 32px;
+    opacity: 0.95 !important;
+    pointer-events: auto !important;
+    margin: 0 2px !important;
+}
+
+body.mlm-active[data-mlm-right-mode="smart"][data-mlm-input-state="empty"] #rightSendForm #mes_stop {
+    display: none !important;
+}
+
+/* State: TYPING (non-empty text) -> collapse Continue, Impersonate & Peek; highlight Send (➤) */
+body.mlm-active[data-mlm-right-mode="smart"][data-mlm-input-state="typing"] #rightSendForm :is(#mes_continue, #mes_impersonate, .mlm-imp-peek-btn) {
+    max-width: 0 !important;
+    width: 0 !important;
+    opacity: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    pointer-events: none !important;
+}
+
+body.mlm-active[data-mlm-right-mode="smart"][data-mlm-input-state="typing"] #rightSendForm #send_but {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    max-width: 46px !important;
+    min-width: 34px;
+    height: 32px;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    margin: 0 2px !important;
+    color: #ffffff !important;
+    filter: drop-shadow(0 0 7px color-mix(in srgb, var(--mlm-card-right-color, #be5aff) 75%, transparent));
+}
+
+body.mlm-active[data-mlm-right-mode="smart"][data-mlm-input-state="typing"] #rightSendForm #mes_stop {
+    display: none !important;
+}
+
+/* State: GENERATING -> hide Continue/Impersonate/Send; expand Stop (⏹) into anti-mistouch pulsing target */
+body.mlm-active[data-mlm-right-mode="smart"][data-mlm-input-state="generating"] #rightSendForm :is(#mes_continue, #mes_impersonate, #send_but, .mlm-imp-peek-btn) {
+    max-width: 0 !important;
+    width: 0 !important;
+    opacity: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    pointer-events: none !important;
+    display: none !important;
+}
+
+body.mlm-active[data-mlm-right-mode="smart"][data-mlm-input-state="generating"] #rightSendForm #mes_stop {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    border-radius: 50% !important;
+    background: rgba(255, 0, 60, 0.18) !important;
+    border: 1.5px solid rgba(255, 50, 90, 0.85) !important;
+    color: #ff4d6d !important;
+    cursor: pointer !important;
+    pointer-events: auto !important;
+    margin: 0 2px !important;
+    animation: mlm-stop-pulse 1.5s ease-in-out infinite !important;
+}
+
+/* Mode 2: Classic 【04】 Hover/Focus Drawer Expansion (only expands buttons enabled in ST) */
+body.mlm-active[data-mlm-right-mode="drawer"] #rightSendForm .mlm-imp-peek-btn {
+    display: none !important;
+}
+body.mlm-active[data-mlm-right-mode="drawer"] #rightSendForm #mes_impersonate { order: 1 !important; }
+body.mlm-active[data-mlm-right-mode="drawer"] #rightSendForm #mes_continue    { order: 2 !important; }
+body.mlm-active[data-mlm-right-mode="drawer"] #rightSendForm #send_but        { order: 3 !important; }
+
+body.mlm-active[data-mlm-right-mode="drawer"][data-mlm-has-imp="true"] #rightSendForm #mes_impersonate,
+body.mlm-active[data-mlm-right-mode="drawer"]:not([data-mlm-has-continue="false"]) #rightSendForm #mes_continue {
+    max-width: 0 !important;
+    opacity: 0 !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    border: none !important;
+    pointer-events: none !important;
+    transition: max-width 0.3s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.25s ease !important;
+}
+
+body.mlm-active[data-mlm-right-mode="drawer"][data-mlm-has-imp="true"] #rightSendForm:is(:hover, :focus-within) #mes_impersonate,
+body.mlm-active[data-mlm-right-mode="drawer"]:not([data-mlm-has-continue="false"]) #rightSendForm:is(:hover, :focus-within) #mes_continue {
+    max-width: 48px !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    margin-right: 2px !important;
+}

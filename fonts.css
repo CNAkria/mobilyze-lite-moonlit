@@ -127,6 +127,7 @@ body.mlm-active.mlm-font-model-on #chat .mes .ch_name .mlm-model-name {
 }
 
 body.mlm-active.mlm-font-typing-on #chat #mlm_typing_indicator,
+body.mlm-active.mlm-font-typing-on #send_form #mlm_inbox_typing_slot .mlm-inbox-typing-main,
 body.mlm-active.mlm-font-typing-on #chat #typing_indicator,
 body.mlm-active.mlm-font-typing-on #typing_indicator.typing_indicator {
     font-family: var(--mlm-font-typing) !important;

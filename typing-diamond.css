@@ -67,7 +67,8 @@ body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator .svg_dots 
 
 body.mlm-active.mlm-typing-diamond #chat #mlm_typing_indicator::before,
 body.mlm-active.mlm-typing-diamond #chat #typing_indicator::before,
-body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator::before {
+body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator::before,
+body.mlm-active.mlm-typing-diamond #send_form.mlm-inbox-typing-active #mlm_inbox_typing_slot .mlm-inbox-typing-main::before {
     content: "" !important;
     display: inline-block !important;
     width: var(--mlm-diamond-size, 12px) !important;
@@ -77,4 +78,58 @@ body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator::before {
     border: 2px solid var(--mlm-diamond-color, #E2E8F0) !important;
     border-radius: 2px !important;
     animation: mlm-pure-shape-shift 2.4s infinite cubic-bezier(0.65, 0, 0.35, 1) !important;
+}
+
+/* ─── In-Box Input Replacement Mode (#send_form.mlm-inbox-typing-active) ──────── */
+
+body.mlm-active #send_form.mlm-inbox-typing-active #send_textarea {
+    display: none !important;
+}
+
+body.mlm-active #send_form.mlm-inbox-typing-active #mlm_inbox_typing_slot {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    min-height: 30px !important;
+    display: flex !important;
+    align-items: center !important;
+    padding: 4px 6px !important;
+    cursor: text !important;
+    user-select: none !important;
+    overflow: hidden !important;
+    position: relative;
+    z-index: 2;
+}
+
+body.mlm-active #send_form.mlm-inbox-typing-active #mlm_inbox_typing_slot .mlm-inbox-typing-main {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    color: var(--mlm-diamond-color, #F1F5F9) !important;
+    font-family: var(--mlm-font-typing, "Noto Serif SC", "Source Han Serif SC", system-ui, sans-serif) !important;
+    font-size: var(--mlm-typing-font-size, 15px) !important;
+    letter-spacing: 0.5px;
+    line-height: 1.35;
+}
+
+body.mlm-active.mlm-typing-diamond #send_form.mlm-inbox-typing-active #mlm_inbox_typing_slot .mlm-inbox-typing-main {
+    mask-image: linear-gradient(90deg, rgba(255, 255, 255, 0.42) 25%, #FFFFFF 50%, rgba(255, 255, 255, 0.42) 75%);
+    -webkit-mask-image: linear-gradient(90deg, rgba(255, 255, 255, 0.42) 25%, #FFFFFF 50%, rgba(255, 255, 255, 0.42) 75%);
+    mask-size: 200% 100%;
+    -webkit-mask-size: 200% 100%;
+    animation: mlm-mask-shimmer 2s infinite linear !important;
+}
+
+body.mlm-active #send_form.mlm-inbox-typing-active #mlm_inbox_typing_slot .mlm-typing-char-lead {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+body.mlm-active #send_form.mlm-inbox-typing-active #mlm_inbox_typing_slot .mlm-typing-status-tail {
+    flex: 0 0 auto;
+    white-space: nowrap;
 }

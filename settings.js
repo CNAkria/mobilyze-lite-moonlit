@@ -35,12 +35,22 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             9,
+    schemaVersion:             11,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
     disableOnWideScreens:      false,
     textJustifyEnabled:        true,
+    hideScrollbarEnabled:      true,
+    mesBgTintEnabled:          true,
+    mesBgAlpha:                10,
+    globalBlurEnabled:         false,
+    globalBlurStrength:        10,
+    lastMesBeamEnabled:        true,
+    lastMesBeamColor:          '#ffffff',
+    lastMesBeamSpeed:          3,
+    lastMesBeamRadius:         10,
+    lastMesBeamGlow:           14,
     avatarZoomDesktop:         true,
     avatarZoomMobile:          true,
 
@@ -142,6 +152,7 @@ export const DEFAULTS = Object.freeze({
 
     // Module 5: Fused Built-in Typing Indicator & Scheme B Diamond
     builtinTypingEnabled:      true,
+    typingPlacement:           'chat_bottom',
     liveMetaMotionEnabled:     true,
     enhanceTypingIndicator:    true,
     typingHideOnStream:        false,
@@ -157,13 +168,43 @@ export const DEFAULTS = Object.freeze({
     scanColor1:                '#00ff87',
     scanColor2:                '#be5aff',
 
-    // Module 6: Message Body Optional Global Override
+    // Module 8: Message Body Spacing, Line-Height & Optional Global Override
+    bodySpacingEnabled:        true,
+    bodyLineHeight:            1.62,
+    bodyParaGap:               1.35,
     fontBody:                  '',
     bodyStyleEnabled:          false,
     bodyFontSize:              16,
     bodyColor:                 '#fafffc',
     bodyGlowColor:             '#a5f3fc',
     bodyGlowSize:              0,
+
+    // Module 9: Bottom Input Bar Outer RGB/Breathe FX, Frosted Blur, Custom Placeholder & Unified Toolbars
+    inputBorderMode:           'classic_dual_rgb',
+    inputFocusOnly:            false,
+    inputBlurEnabled:          false,
+    inputBackdropBlur:         12,
+    inputBgColor:              '#0b0d14',
+    inputBgAlpha:              0,
+    inputColor1:               '#ff003c',
+    inputColor2:               '#0099ff',
+    inputAnimSpeed:            4,
+    inputBorderWidth:          3,
+    inputBorderRadius:         8,
+    inputGlowBlur:             10,
+    inputGlowAlpha:            35,
+
+    inputPlaceholderEnabled:      false,
+    inputPlaceholderText:         '输入想发送的消息，或输入 /? 获取帮助',
+    inputNoConnText:              '未连接到 API',
+    inputPlaceholderStyleEnabled: false,
+    inputPlaceholderColor:        '#94a3b8',
+    inputPlaceholderAlpha:        78,
+    fontPlaceholder:              '',
+
+    leftFuseWandEnabled:       true,
+    hideLowFreqOptions:        true,
+    rightToolbarMode:          'smart',
 });
 
 let _panelObserver = null;
@@ -215,11 +256,11 @@ export function getSettings() {
         settings.schemaVersion = 4;
         dirty = true;
     }
-    if ((settings.schemaVersion ?? 1) < 9) {
+    if ((settings.schemaVersion ?? 1) < 11) {
         if ('prevNativeAvatarStyle' in settings) {
             delete settings.prevNativeAvatarStyle;
         }
-        settings.schemaVersion = 9;
+        settings.schemaVersion = 11;
         dirty = true;
     }
 
@@ -383,15 +424,29 @@ function injectSettingsPanelHtml() {
                 </label>
             </div>
 
-            <!-- 模块 1：全局布局 · 正文左右对称与环绕 -->
+            <!-- 模块 1：全局布局 · 正文左右对称与无滚动条 -->
             <details class="mlm-mod-card">
-                <summary>① 全局布局 · 正文左右对称与环绕</summary>
+                <summary>① 全局布局 · 正文对称 · 真无滚动条 · 尾楼流光</summary>
                 <div class="mlm-mod-body">
                     <label class="checkbox_label flexGap5">
                         <input type="checkbox" id="mlm-text-justify">
                         <span>正文两端对齐（消除右侧字宽余数与标点避头留白，左右严格等宽）</span>
                     </label>
                     ${renderSlider('mlm-text-padding-x', '正文左右对称边距（同步控制时间卡片与正文字距）', 0, 32, 1, 'px')}
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-hide-scrollbar">
+                        <span>彻底隐藏聊天区与面板滚动条（真·零滚动条占位）</span>
+                    </label>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-mes-tint-enabled">
+                        <span>启用单楼层暗底衬色（对应原 CSS【10】）</span>
+                    </label>
+                    ${renderSlider('mlm-mes-bg-alpha', '单楼层暗底不透明度', 0, 50, 1, '%')}
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-global-blur-enabled">
+                        <span>自定义全局聊天与背景毛玻璃模糊数值（不勾则跟随酒馆设置，拖动滑条自动启用）</span>
+                    </label>
+                    ${renderSlider('mlm-global-blur-strength', '全局聊天与背景模糊数值', 0, 40, 1, 'px')}
                     <label class="checkbox_label flexGap5">
                         <input type="checkbox" id="mlm-wrap">
                         <span>启用头像旁文字环绕</span>
@@ -408,6 +463,18 @@ function injectSettingsPanelHtml() {
                         <input type="checkbox" id="mlm-relocate-meta">
                         <span>将楼层/耗时/Token 移至操作栏下方排布</span>
                     </label>
+
+                    <div class="mlm-section-title" style="margin:6px 0 2px;">最后一条消息流光灯带（对应原 CSS【18】）</div>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-last-beam-enabled">
+                        <span>启用最后一条消息流光描边与外辉光</span>
+                    </label>
+                    <div class="mlm-color-grid">
+                        ${renderColorCell('mlm-last-beam-color', '尾楼灯带颜色')}
+                    </div>
+                    ${renderSlider('mlm-last-beam-speed', '灯带流转周期（越小越快）', 0.8, 10, 0.2, 's')}
+                    ${renderSlider('mlm-last-beam-radius', '尾楼外框圆角', 0, 20, 1, 'px')}
+                    ${renderSlider('mlm-last-beam-glow', '尾楼外辉光半径', 0, 30, 1, 'px')}
                 </div>
             </details>
 
@@ -618,6 +685,13 @@ function injectSettingsPanelHtml() {
                         <input type="checkbox" id="mlm-builtin-typing-enabled">
                         <span>启用内置输入提示器（可直接卸载/关闭原「输入提示器」插件）</span>
                     </label>
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">显示位置</span>
+                        <select class="mlm-font-select" id="mlm-typing-placement">
+                            <option value="chat_bottom">聊天区底部独立行（传统位置）</option>
+                            <option value="replace_input">内置替换输入框原位显示（点按可临时切回打字）</option>
+                        </select>
+                    </div>
                     <label class="checkbox_label">
                         <input type="checkbox" id="mlm-typing-diamond-enabled">
                         <span>去框去三点，替换为旋转变形菱形与流光呼吸字</span>
@@ -667,10 +741,15 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <!-- 模块 8：消息正文与本地字库导入 -->
+            <!-- 模块 8：消息正文排版（1.62行高 / 1.35em段距）与本地字库导入 -->
             <details class="mlm-mod-card">
-                <summary>⑧ 消息正文样式 &amp; 本地字体文件导入</summary>
+                <summary>⑧ 消息正文行高段距 &amp; 本地字体文件导入</summary>
                 <div class="mlm-mod-body">
+                    <label class="checkbox_label"><input type="checkbox" id="mlm-body-spacing-enabled"><span>启用正文舒适行高与段落间距微调（默认 1.62 行高 + 1.35em 段距）</span></label>
+                    ${renderSlider('mlm-body-line-height', '正文行高 (Line Height)', 1.20, 2.20, 0.02, '')}
+                    ${renderSlider('mlm-body-para-gap', '段落空行间距 (Paragraph Gap)', 0.20, 2.50, 0.05, 'em')}
+
+                    <div class="mlm-section-title" style="margin:6px 0 2px;">正文字体与全局字色覆写</div>
                     ${renderFontRow('mlm-font-body', '消息正文字体')}
                     <label class="checkbox_label"><input type="checkbox" id="mlm-body-style-enabled"><span>强制覆写正文全局字号、颜色与发光</span></label>
                     <div class="mlm-color-grid">
@@ -691,9 +770,92 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <!-- 模块 9：头像点击放大 · 调试与重置 -->
+            <!-- 模块 9：底部输入栏外框 RGB / 呼吸 · 占位词 · 左右融合工具栏 -->
             <details class="mlm-mod-card">
-                <summary>⑨ 头像点击放大 · 调试与默认重置</summary>
+                <summary>⑨ 底部输入栏外框 RGB · 占位文字 · 融合工具栏</summary>
+                <div class="mlm-mod-body">
+                    <div style="font-size:0.86em;font-weight:700;opacity:0.92;">1. 输入框外框流光与呼吸引擎</div>
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">外框光效</span>
+                        <select class="mlm-font-select" id="mlm-input-border-mode">
+                            <option value="classic_dual_rgb">当前原版【11】默认 · 红蓝双层错相流光</option>
+                            <option value="janitor_oklch">Janitor 网页同款 · OKLCH 全彩流光外框 + 柔光晕</option>
+                            <option value="dual_breathe">双色定制柔光呼吸（无杂色纯呼吸渐变）</option>
+                            <option value="dual_conic">双色极光环绕追光灯带</option>
+                            <option value="none">关闭输入栏外框光效</option>
+                        </select>
+                    </div>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-input-focus-only">
+                        <span>静默阅读：平时低亮暂停，仅点入输入框打字时唤醒光效</span>
+                    </label>
+                    <div class="mlm-color-grid">
+                        ${renderColorCell('mlm-input-color-1', '主色 A（原版/双色）')}
+                        ${renderColorCell('mlm-input-color-2', '副色 B（原版/双色）')}
+                        ${renderColorCell('mlm-input-bg-color', '附加底板衬色')}
+                    </div>
+                    ${renderSlider('mlm-input-anim-speed', '流光 / 呼吸周期（默认 4s）', 0.8, 12, 0.2, 's')}
+                    ${renderSlider('mlm-input-border-w', '外框流光线宽粗细（默认 3px）', 1, 5, 0.2, 'px')}
+                    ${renderSlider('mlm-input-radius', '输入框圆角大小（默认 8px）', 0, 24, 1, 'px')}
+                    ${renderSlider('mlm-input-glow-blur', '外圈柔光晕扩散半径（Janitor/追光）', 0, 24, 1, 'px')}
+                    ${renderSlider('mlm-input-glow-alpha', '外圈柔光晕不透明度（Janitor/追光）', 0, 100, 1, '%')}
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-input-blur-enabled">
+                        <span>自定义输入框毛玻璃模糊数值（纯模糊不加暗底，不勾则跟随酒馆模糊度）</span>
+                    </label>
+                    ${renderSlider('mlm-input-backdrop-blur', '输入框毛玻璃模糊数值 (backdrop-filter)', 0, 40, 1, 'px')}
+                    ${renderSlider('mlm-input-bg-alpha', '附加底板色不透明度 (默认 0%=全透明无暗底)', 0, 96, 1, '%')}
+
+                    <div class="mlm-section-title" style="margin:6px 0 2px;">2. 输入框内置占位文字（免改 JSON 文件）</div>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-input-ph-enabled">
+                        <span>自定义输入框默认提示语（支持 {{char}} / {{user}} / {{model}}）</span>
+                    </label>
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">已连接词</span>
+                        <input type="text" class="mlm-text-input" id="mlm-input-ph-text" placeholder="例如：向 {{char}} 发送消息，或按回车推进剧情...">
+                    </div>
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">未连接词</span>
+                        <input type="text" class="mlm-text-input" id="mlm-input-noconn-text" placeholder="例如：未连接到 API">
+                    </div>
+                    ${renderFontRow('mlm-font-placeholder', '占位词字体')}
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-input-ph-style-enabled">
+                        <span>自定义占位文字颜色与透明度</span>
+                    </label>
+                    <div class="mlm-color-grid">
+                        ${renderColorCell('mlm-input-ph-color', '占位文字颜色')}
+                    </div>
+                    ${renderSlider('mlm-input-ph-alpha', '占位文字不透明度', 15, 100, 1, '%')}
+
+                    <div class="mlm-section-title" style="margin:6px 0 2px;">3. 两侧工具栏重构（方向 A + 方向 D）</div>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-fuse-wand-enabled">
+                        <span>左侧方向 A：将魔法棒融合进三横杠 ☰（单按钮弹出双区毛玻璃磁贴面板）</span>
+                    </label>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-hide-lowfreq-opts">
+                        <span>面板自动折叠冷门项（CFG 缩放 / Token 概率 / 转为群聊，可在面板底栏一键展开）</span>
+                    </label>
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">右侧模式</span>
+                        <select class="mlm-font-select" id="mlm-right-toolbar-mode">
+                            <option value="smart">方向 D 智能切换（空框直显续写 → / 打字显发送 ➤ / 生成显停止 ⏹）</option>
+                            <option value="drawer">保留原【04】悬停/聚焦展开式</option>
+                            <option value="native">酒馆原生常驻不折叠</option>
+                        </select>
+                    </div>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-input-replace-typing-mirror">
+                        <span>生成时将输入提示器内置替换输入框原位显示（与模块 ⑦ 同步，点按可随时切回打字）</span>
+                    </label>
+                </div>
+            </details>
+
+            <!-- 模块 10：头像点击放大 · 调试与重置 -->
+            <details class="mlm-mod-card">
+                <summary>⑩ 头像点击放大 · 调试与默认重置</summary>
                 <div class="mlm-mod-body">
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-desktop"><span>头像点击放大（电脑版）</span></label>
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-mobile"><span>头像点击放大（手机版）</span></label>
@@ -710,7 +872,7 @@ function injectSettingsPanelHtml() {
     </div>
 </div>`;
     $('#extensions_settings').append(html);
-    log(MODULE, 'Modular settings panel v9 (9 unified cards) injected');
+    log(MODULE, 'Modular settings panel v10 (10 unified cards) injected');
 }
 
 export function removeSettingsPanel() {
@@ -723,6 +885,10 @@ export function removeSettingsPanel() {
 
 const BOOL_BINDINGS = [
     ['#mlm-text-justify',           'textJustifyEnabled'],
+    ['#mlm-hide-scrollbar',         'hideScrollbarEnabled'],
+    ['#mlm-mes-tint-enabled',       'mesBgTintEnabled'],
+    ['#mlm-global-blur-enabled',    'globalBlurEnabled'],
+    ['#mlm-last-beam-enabled',      'lastMesBeamEnabled'],
     ['#mlm-disable-wide',           'disableOnWideScreens'],
     ['#mlm-wrap',                   'enableTextWrap'],
     ['#mlm-relocate-meta',          'relocateMesMeta'],
@@ -736,7 +902,14 @@ const BOOL_BINDINGS = [
     ['#mlm-live-meta-motion',       'liveMetaMotionEnabled'],
     ['#mlm-typing-diamond-enabled', 'enhanceTypingIndicator'],
     ['#mlm-hide-native-q',          'hideNativeQuestionIcon'],
+    ['#mlm-body-spacing-enabled',   'bodySpacingEnabled'],
     ['#mlm-body-style-enabled',     'bodyStyleEnabled'],
+    ['#mlm-input-focus-only',       'inputFocusOnly'],
+    ['#mlm-input-blur-enabled',     'inputBlurEnabled'],
+    ['#mlm-input-ph-enabled',       'inputPlaceholderEnabled'],
+    ['#mlm-input-ph-style-enabled', 'inputPlaceholderStyleEnabled'],
+    ['#mlm-fuse-wand-enabled',      'leftFuseWandEnabled'],
+    ['#mlm-hide-lowfreq-opts',      'hideLowFreqOptions'],
     ['#mlm-ripple-enabled',         'rippleAvatarEnabled'],
     ['#mlm-ripple-original',        'rippleUseOriginalAvatar'],
     ['#mlm-ripple-feather',         'rippleFeatherEnabled'],
@@ -766,6 +939,11 @@ const ACTION_CONTROL_KEYS = new Set([
 
 const RANGE_BINDINGS = [
     ['#mlm-text-padding-x',         'textPaddingX',            0,   32,   'px', 0],
+    ['#mlm-mes-bg-alpha',           'mesBgAlpha',              0,   50,   '%',  0],
+    ['#mlm-global-blur-strength',   'globalBlurStrength',      0,   40,   'px', 0],
+    ['#mlm-last-beam-speed',        'lastMesBeamSpeed',        0.8, 10,   's',  1],
+    ['#mlm-last-beam-radius',       'lastMesBeamRadius',       0,   20,   'px', 0],
+    ['#mlm-last-beam-glow',         'lastMesBeamGlow',         0,   30,   'px', 0],
     ['#mlm-card-divider-alpha',     'cardDividerAlpha',        0,   100,  '%',  0],
     ['#mlm-card-outer-alpha',       'cardOuterLineAlpha',      0,   100,  '%',  0],
     ['#mlm-card-bg-alpha',          'cardBgAlpha',             0,   95,   '%',  0],
@@ -793,8 +971,18 @@ const RANGE_BINDINGS = [
     ['#mlm-diamond-size',           'diamondSize',             7,   22,   'px', 0],
     ['#mlm-typing-font-size',       'typingFontSize',          11,  24,   'px', 1],
     ['#mlm-diamond-glow-size',      'diamondGlowSize',         0,   22,   'px', 0],
+    ['#mlm-body-line-height',       'bodyLineHeight',          1.2, 2.2,  '',   2],
+    ['#mlm-body-para-gap',          'bodyParaGap',             0.2, 2.5,  'em', 2],
     ['#mlm-body-font-size',         'bodyFontSize',            12,  24,   'px', 1],
     ['#mlm-body-glow-size',         'bodyGlowSize',            0,   14,   'px', 1],
+    ['#mlm-input-anim-speed',       'inputAnimSpeed',          0.8, 12,   's',  1],
+    ['#mlm-input-border-w',         'inputBorderWidth',        1,   5,    'px', 1],
+    ['#mlm-input-radius',           'inputBorderRadius',       0,   24,   'px', 0],
+    ['#mlm-input-glow-blur',        'inputGlowBlur',           0,   24,   'px', 0],
+    ['#mlm-input-glow-alpha',       'inputGlowAlpha',          0,   100,  '%',  0],
+    ['#mlm-input-backdrop-blur',    'inputBackdropBlur',       0,   40,   'px', 0],
+    ['#mlm-input-bg-alpha',         'inputBgAlpha',            0,   96,   '%',  0],
+    ['#mlm-input-ph-alpha',         'inputPlaceholderAlpha',   15,  100,  '%',  0],
     ['#mlm-feather-strength',       'rippleFeatherStrength',   0,   100,  '%',  0],
     ['#mlm-feather-range',          'rippleFeatherRange',      5,   80,   '%',  0],
     ['#mlm-ripple-width',           'rippleAvatarWidth',       80,  300,  'px', 0],
@@ -833,15 +1021,21 @@ const COLOR_BINDINGS = [
     ['#mlm-scan-color-2',            'scanColor2'],
     ['#mlm-body-color',              'bodyColor'],
     ['#mlm-body-glow-color',         'bodyGlowColor'],
+    ['#mlm-last-beam-color',         'lastMesBeamColor'],
+    ['#mlm-input-color-1',           'inputColor1'],
+    ['#mlm-input-color-2',           'inputColor2'],
+    ['#mlm-input-bg-color',          'inputBgColor'],
+    ['#mlm-input-ph-color',          'inputPlaceholderColor'],
 ];
 
 const FONT_BINDINGS = [
-    ['#mlm-font-name',      'fontName'],
-    ['#mlm-font-timestamp', 'fontTimestamp'],
-    ['#mlm-font-meta',      'fontMeta'],
-    ['#mlm-font-model',     'fontModel'],
-    ['#mlm-font-typing',    'fontTyping'],
-    ['#mlm-font-body',      'fontBody'],
+    ['#mlm-font-name',        'fontName'],
+    ['#mlm-font-timestamp',   'fontTimestamp'],
+    ['#mlm-font-meta',        'fontMeta'],
+    ['#mlm-font-model',       'fontModel'],
+    ['#mlm-font-typing',      'fontTyping'],
+    ['#mlm-font-body',        'fontBody'],
+    ['#mlm-font-placeholder', 'fontPlaceholder'],
 ];
 
 function formatRangeVal(num, unit, decimals) {
@@ -851,6 +1045,12 @@ function formatRangeVal(num, unit, decimals) {
 }
 
 function refreshTypingControls(settings) {
+    const placeSel = document.getElementById('mlm-typing-placement');
+    if (placeSel) placeSel.value = settings.typingPlacement || 'chat_bottom';
+
+    const mirrorChk = document.getElementById('mlm-input-replace-typing-mirror');
+    if (mirrorChk) mirrorChk.checked = (settings.typingPlacement === 'replace_input');
+
     const inp = document.getElementById('mlm-typing-custom-text');
     if (inp && document.activeElement !== inp) {
         inp.value = settings.typingCustomText ?? '{{char}} 正在输入...';
@@ -1087,6 +1287,24 @@ function refreshFontSelectsAndChips(settings) {
     }
 }
 
+function refreshInputBarControls(settings) {
+    const borderSel = document.getElementById('mlm-input-border-mode');
+    if (borderSel) borderSel.value = settings.inputBorderMode || 'classic_dual_rgb';
+
+    const rightSel = document.getElementById('mlm-right-toolbar-mode');
+    if (rightSel) rightSel.value = settings.rightToolbarMode || 'smart';
+
+    const phInput = document.getElementById('mlm-input-ph-text');
+    if (phInput && document.activeElement !== phInput) {
+        phInput.value = settings.inputPlaceholderText ?? '';
+    }
+
+    const ncInput = document.getElementById('mlm-input-noconn-text');
+    if (ncInput && document.activeElement !== ncInput) {
+        ncInput.value = settings.inputNoConnText ?? '';
+    }
+}
+
 export function syncSettingsDrawerUI() {
     if (!document.getElementById('mlm-settings')) return;
     const settings = getSettings();
@@ -1114,6 +1332,7 @@ export function syncSettingsDrawerUI() {
 
     refreshModelBadgeControls(settings);
     refreshTypingControls(settings);
+    refreshInputBarControls(settings);
     refreshFontSelectsAndChips(settings);
 }
 
@@ -1166,6 +1385,18 @@ function bindSettingsPanelListeners() {
                 s.actionsStyleEnabled = true;
                 $('#mlm-actions-style-enabled').prop('checked', true);
             }
+            if (key === 'globalBlurStrength' && !s.globalBlurEnabled) {
+                s.globalBlurEnabled = true;
+                $('#mlm-global-blur-enabled').prop('checked', true);
+            }
+            if (key === 'inputBackdropBlur' && !s.inputBlurEnabled) {
+                s.inputBlurEnabled = true;
+                $('#mlm-input-blur-enabled').prop('checked', true);
+            }
+            if (key === 'inputPlaceholderAlpha' && !s.inputPlaceholderStyleEnabled) {
+                s.inputPlaceholderStyleEnabled = true;
+                $('#mlm-input-ph-style-enabled').prop('checked', true);
+            }
             const labelVal = (key === 'nameFontSize' && val === 0) ? '默认' : formatRangeVal(val, unit, dec);
             $(`${sel}-val`).text(labelVal);
             notifySync();
@@ -1179,6 +1410,10 @@ function bindSettingsPanelListeners() {
             if (ACTION_CONTROL_KEYS.has(key) && !s.actionsStyleEnabled) {
                 s.actionsStyleEnabled = true;
                 $('#mlm-actions-style-enabled').prop('checked', true);
+            }
+            if (key === 'inputPlaceholderColor' && !s.inputPlaceholderStyleEnabled) {
+                s.inputPlaceholderStyleEnabled = true;
+                $('#mlm-input-ph-style-enabled').prop('checked', true);
             }
             notifySync();
         }).on('change', saveSettings);
@@ -1215,9 +1450,60 @@ function bindSettingsPanelListeners() {
     });
 
     $('#mlm-typing-preview-btn').on('click', () => {
-        setTypingPreviewForced(!isTypingPreviewForced());
+        setTypingPreviewForced(!isTypingPreviewForced(), () => refreshTypingControls(getSettings()));
         refreshTypingControls(getSettings());
     });
+
+    $('#mlm-typing-placement').on('change', function () {
+        const s = getSettings();
+        s.typingPlacement = this.value === 'replace_input' ? 'replace_input' : 'chat_bottom';
+        saveSettings();
+        refreshTypingControls(s);
+        notifySync();
+    });
+
+    $('#mlm-input-replace-typing-mirror').on('change', function () {
+        const s = getSettings();
+        s.typingPlacement = this.checked ? 'replace_input' : 'chat_bottom';
+        saveSettings();
+        refreshTypingControls(s);
+        notifySync();
+    });
+
+    // Bottom Input Bar Border FX, Placeholder & Toolbar Modes
+    $('#mlm-input-border-mode').on('change', function () {
+        const s = getSettings();
+        s.inputBorderMode = this.value || 'classic_dual_rgb';
+        saveSettings();
+        notifySync();
+    });
+
+    $('#mlm-right-toolbar-mode').on('change', function () {
+        const s = getSettings();
+        s.rightToolbarMode = this.value || 'smart';
+        saveSettings();
+        notifySync();
+    });
+
+    $('#mlm-input-ph-text').on('input', function () {
+        const s = getSettings();
+        s.inputPlaceholderText = this.value;
+        if (!s.inputPlaceholderEnabled && this.value.trim().length > 0) {
+            s.inputPlaceholderEnabled = true;
+            $('#mlm-input-ph-enabled').prop('checked', true);
+        }
+        notifySync();
+    }).on('change', saveSettings);
+
+    $('#mlm-input-noconn-text').on('input', function () {
+        const s = getSettings();
+        s.inputNoConnText = this.value;
+        if (!s.inputPlaceholderEnabled && this.value.trim().length > 0) {
+            s.inputPlaceholderEnabled = true;
+            $('#mlm-input-ph-enabled').prop('checked', true);
+        }
+        notifySync();
+    }).on('change', saveSettings);
 
     // Model Badge Custom Name & Presets
     $('#mlm-model-custom-name').on('input', function () {

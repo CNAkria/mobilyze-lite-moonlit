@@ -1,28 +1,36 @@
 /**
  * @file mobilyze-lite-moonlit/typing-indicator.js
  * @description Built-in replacement for SillyTavern's Extension-TypingIndicator, fused directly
- *              into Mobilyze Lite · Moonlit. Supports full custom text templates (with optional
- *              {{char}}, {{user}}, {{model}}, {{time}} macros or complete whole-line replacement),
- *              quick presets, live elapsed ticker, and static preview mode.
+ *              into Mobilyze Lite · Moonlit. Supports:
+ *              - Two placement modes: 'chat_bottom' (classic row at bottom of #chat) or
+ *                'replace_input' (in-place replacement of #send_textarea inside #send_form during
+ *                generation, turning the input bar into a unified thinking capsule with tap-to-edit).
+ *              - Custom text templates ({{char}}, {{user}}, {{model}}, {{time}} or whole-line text),
+ *                quick presets, live elapsed ticker, and static preview mode.
  */
 
 'use strict';
 
 import { log } from './logger.js';
 
-const MODULE       = 'typing-indicator';
-const INDICATOR_ID = 'mlm_typing_indicator';
+const MODULE           = 'typing-indicator';
+const CHAT_IND_ID      = 'mlm_typing_indicator';
+const INBOX_SLOT_ID    = 'mlm_inbox_typing_slot';
+const INBOX_ACTIVE_CLS = 'mlm-inbox-typing-active';
 
-let _active         = false;
-let _isGenerating   = false;
-let _streamSeen     = false;
-let _previewForced  = false;
-let _genStartMs     = 0;
-let _tickerId       = null;
-let _boundEvents    = [];
+let _active                  = false;
+let _isGenerating            = false;
+let _streamSeen              = false;
+let _previewForced           = false;
+let _dismissedForCurrentTurn = false;
+let _genStartMs              = 0;
+let _tickerId                = null;
+let _boundEvents             = [];
+let _onPreviewChange         = null;
 
 let _options = {
     builtinEnabled:  true,
+    placement:       'chat_bottom', // 'chat_bottom' | 'replace_input'
     customText:      '{{char}} 正在输入...',
     hideOnStream:    false,
     showElapsed:     false,
@@ -56,7 +64,7 @@ function resolveUserName(ctx) {
     return 'User';
 }
 
-export function formatTypingTemplate(rawTemplate, opts = _options, startMs = _genStartMs) {
+export function formatTypingParts(rawTemplate, opts = _options, startMs = _genStartMs) {
     const ctx = getCtx();
     const charName = resolveCharName(ctx);
     const userName = resolveUserName(ctx);
@@ -64,44 +72,57 @@ export function formatTypingTemplate(rawTemplate, opts = _options, startMs = _ge
     const elapsedSec = startMs ? Math.max(0.1, (Date.now() - startMs) / 1000).toFixed(1) + 's' : '0.0s';
 
     const tpl = String(rawTemplate ?? '').trim() || '{{char}} 正在输入...';
-    let rendered = tpl
-        .replace(/\{\{\s*char\s*\}\}/gi, charName)
+    const suffixTime = (opts.showElapsed && !/\{\{\s*time\s*\}\}/i.test(tpl)) ? ` (${elapsedSec})` : '';
+
+    const subCommon = (s) => s
         .replace(/\{\{\s*user\s*\}\}/gi, userName)
         .replace(/\{\{\s*model\s*\}\}/gi, modelName)
         .replace(/\{\{\s*time\s*\}\}/gi, elapsedSec);
 
-    if (opts.showElapsed && !/\{\{\s*time\s*\}\}/i.test(tpl)) {
-        rendered += ` (${elapsedSec})`;
+    const charMatch = tpl.match(/^(.*?)\{\{\s*char\s*\}\}([\s\S]*)$/i);
+    if (charMatch) {
+        const prefix = subCommon(charMatch[1]);
+        const rest = subCommon(charMatch[2].replace(/\{\{\s*char\s*\}\}/gi, charName)) + suffixTime;
+        return {
+            fullText: prefix + charName + rest,
+            charLead: prefix + charName,
+            statusTail: rest,
+        };
     }
-    return rendered;
+
+    const full = subCommon(tpl) + suffixTime;
+    return { fullText: full, charLead: '', statusTail: full };
 }
 
-function removeIndicatorNode() {
-    document.getElementById(INDICATOR_ID)?.remove();
+export function formatTypingTemplate(rawTemplate, opts = _options, startMs = _genStartMs) {
+    return formatTypingParts(rawTemplate, opts, startMs).fullText;
 }
 
-function syncIndicatorDom() {
-    if (!_active || !_options.builtinEnabled) {
-        removeIndicatorNode();
-        return;
-    }
+function removeChatIndicatorNode() {
+    document.getElementById(CHAT_IND_ID)?.remove();
+}
 
-    const shouldShow = _previewForced || (_isGenerating && !(_options.hideOnStream && _streamSeen));
-    if (!shouldShow) {
-        removeIndicatorNode();
-        return;
-    }
+function removeInboxSlotNode() {
+    document.getElementById(INBOX_SLOT_ID)?.remove();
+    document.getElementById('send_form')?.classList?.remove(INBOX_ACTIVE_CLS);
+}
 
+function removeAllIndicatorNodes() {
+    removeChatIndicatorNode();
+    removeInboxSlotNode();
+}
+
+function syncChatBottomIndicator(text) {
+    removeInboxSlotNode();
     const chat = document.getElementById('chat');
     if (!chat) return;
 
-    const text = formatTypingTemplate(_options.customText, _options, _genStartMs || Date.now());
-    let el = document.getElementById(INDICATOR_ID);
+    let el = document.getElementById(CHAT_IND_ID);
     const wasAtBottom = Math.ceil(chat.scrollTop + chat.clientHeight) >= chat.scrollHeight - 24;
 
     if (!el) {
         el = document.createElement('div');
-        el.id = INDICATOR_ID;
+        el.id = CHAT_IND_ID;
         el.className = 'typing_indicator mlm-typing-indicator';
         const span = document.createElement('span');
         span.className = 'mlm-typing-text';
@@ -125,6 +146,83 @@ function syncIndicatorDom() {
         if (span.textContent !== text) {
             span.textContent = text;
         }
+    }
+}
+
+function syncInboxReplaceIndicator(parts) {
+    removeChatIndicatorNode();
+    const ta = document.getElementById('send_textarea');
+    const sendForm = document.getElementById('send_form');
+    if (!ta || !ta.parentElement || !sendForm) {
+        syncChatBottomIndicator(parts.fullText);
+        return;
+    }
+
+    sendForm.classList.add(INBOX_ACTIVE_CLS);
+    let slot = document.getElementById(INBOX_SLOT_ID);
+    if (!slot) {
+        slot = document.createElement('div');
+        slot.id = INBOX_SLOT_ID;
+        slot.className = 'mlm-inbox-typing-slot';
+        slot.title = '点按可临时切回输入框打字';
+
+        const main = document.createElement('span');
+        main.className = 'mlm-inbox-typing-main';
+        const leadEl = document.createElement('span');
+        leadEl.className = 'mlm-typing-char-lead';
+        const tailEl = document.createElement('span');
+        tailEl.className = 'mlm-typing-status-tail';
+        main.append(leadEl, tailEl);
+        slot.appendChild(main);
+
+        slot.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            if (_previewForced) {
+                setTypingPreviewForced(false);
+                if (typeof _onPreviewChange === 'function') _onPreviewChange(false);
+            } else {
+                _dismissedForCurrentTurn = true;
+                syncIndicatorDom();
+            }
+            setTimeout(() => {
+                document.getElementById('send_textarea')?.focus?.();
+            }, 10);
+        });
+
+        ta.parentElement.insertBefore(slot, ta);
+    } else if (slot.nextElementSibling !== ta) {
+        ta.parentElement.insertBefore(slot, ta);
+    }
+
+    const leadEl = slot.querySelector('.mlm-typing-char-lead');
+    const tailEl = slot.querySelector('.mlm-typing-status-tail');
+    if (leadEl) {
+        leadEl.style.display = parts.charLead ? 'inline-block' : 'none';
+        if (leadEl.textContent !== parts.charLead) leadEl.textContent = parts.charLead;
+    }
+    if (tailEl && tailEl.textContent !== parts.statusTail) {
+        tailEl.textContent = parts.statusTail;
+    }
+}
+
+function syncIndicatorDom() {
+    if (!_active || !_options.builtinEnabled) {
+        removeAllIndicatorNodes();
+        return;
+    }
+
+    const genVisible = _isGenerating && !(_options.hideOnStream && _streamSeen) && !_dismissedForCurrentTurn;
+    const shouldShow = _previewForced || genVisible;
+    if (!shouldShow) {
+        removeAllIndicatorNodes();
+        return;
+    }
+
+    const parts = formatTypingParts(_options.customText, _options, _genStartMs || Date.now());
+    if (_options.placement === 'replace_input') {
+        syncInboxReplaceIndicator(parts);
+    } else {
+        syncChatBottomIndicator(parts.fullText);
     }
 }
 
@@ -152,6 +250,7 @@ function onGenStart(type, _params, dryRun) {
     if (dryRun || type === 'quiet' || type === 'impersonate') return;
     _isGenerating = true;
     _streamSeen = false;
+    _dismissedForCurrentTurn = false;
     _genStartMs = _genStartMs || Date.now();
     syncIndicatorDom();
     startElapsedTickerIfNeeded();
@@ -171,6 +270,7 @@ function onStreamToken(text) {
 function onGenEnd() {
     _isGenerating = false;
     _streamSeen = false;
+    _dismissedForCurrentTurn = false;
     _genStartMs = 0;
     if (!_previewForced) {
         stopElapsedTicker();
@@ -213,10 +313,12 @@ function unbindHostEvents() {
     _boundEvents = [];
 }
 
-export function setTypingPreviewForced(forced) {
+export function setTypingPreviewForced(forced, onChangeCb) {
+    if (typeof onChangeCb === 'function') _onPreviewChange = onChangeCb;
     _previewForced = Boolean(forced);
-    if (_previewForced && !_genStartMs) {
-        _genStartMs = Date.now();
+    if (_previewForced) {
+        _dismissedForCurrentTurn = false;
+        if (!_genStartMs) _genStartMs = Date.now();
     }
     syncIndicatorDom();
     if (_previewForced) startElapsedTickerIfNeeded();
@@ -230,6 +332,7 @@ export function isTypingPreviewForced() {
 export function activateTypingIndicator(opts = {}) {
     _options = {
         builtinEnabled:  opts.builtinEnabled !== false,
+        placement:       opts.placement === 'replace_input' ? 'replace_input' : 'chat_bottom',
         customText:      opts.customText !== undefined ? String(opts.customText) : '{{char}} 正在输入...',
         hideOnStream:    !!opts.hideOnStream,
         showElapsed:     !!opts.showElapsed,
@@ -238,7 +341,7 @@ export function activateTypingIndicator(opts = {}) {
 
     if (!_active) {
         _active = true;
-        log(MODULE, 'Activated built-in typing indicator');
+        log(MODULE, 'Activated built-in typing indicator', { placement: _options.placement });
     }
     bindHostEvents();
     syncIndicatorDom();
@@ -252,8 +355,9 @@ export function deactivateTypingIndicator() {
     _isGenerating = false;
     _streamSeen = false;
     _previewForced = false;
+    _dismissedForCurrentTurn = false;
     _genStartMs = 0;
     stopElapsedTicker();
     unbindHostEvents();
-    removeIndicatorNode();
+    removeAllIndicatorNodes();
 }
