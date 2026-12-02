@@ -24,13 +24,34 @@ const GEN_META_CLASS        = 'mlm-meta-generating';
 const DIAMOND_CELL_CLASS    = 'mlm-live-diamond-cell';
 const FALLBACK_TMR_CLASS    = 'mlm-fallback-timer';
 const HIDDEN_GEN_CLASS      = 'mlm-hidden-during-gen';
+const EMPTY_ACT_ROW_CLASS   = 'mlm-actions-row-empty';
+const ACT_STYLE_TAG_ID      = 'mlm-hidden-actions-style';
 const STAT_SELECTOR         = '.mesIDDisplay, .mes_timer, .tokenCounterDisplay';
+
+export const ACTION_ICON_DEFS = Object.freeze([
+    { key: 'translate', label: '翻译 (A文)',    selectors: ['.mes_translate', '.fa-language', '[title*="翻译"]', '[title*="Translate" i]'] },
+    { key: 'hide',      label: '显隐 (👁)',     selectors: ['.mes_hide', '.mes_unhide', '.fa-eye', '.fa-eye-slash', '[title*="隐藏"]', '[title*="显示"]', '[title*="Exclude message" i]', '[title*="Include message" i]'] },
+    { key: 'embed',     label: '附件 (📎)',     selectors: ['.mes_embed', '.fa-paperclip', '[title*="附件"]', '[title*="Embed" i]'] },
+    { key: 'bookmark',  label: '书签 (⚑)',     selectors: ['.mes_create_bookmark', '.mes_bookmark', '.mes_swipe_picker', '.fa-flag-checkered', '.fa-flag', '.fa-bookmark', '[title*="书签"]', '[title*="检查点"]', '[title*="checkpoint" i]', '[data-tooltip*="checkpoint" i]'] },
+    { key: 'branch',    label: '分叉 (⑂)',     selectors: ['.mes_create_branch', '.fa-code-branch', '[title*="分支"]', '[title*="分叉"]', '[title*="Branch" i]'] },
+    { key: 'cut',       label: '剪刀/截断 (✂)', selectors: ['.mes_split_chat', '.mes_cut', '.stmb_mes_clip_button', '.fa-scissors', '.fa-cut', '[title*="截断"]', '[title*="剪切"]', '[title*="删除后续"]', '[title*="Split Chat" i]', '[title*="Clip" i]', '[title*="Cut" i]'] },
+    { key: 'copy',      label: '复制 (❐)',     selectors: ['.mes_copy', '.fa-copy', '[title*="复制"]', '[title*="Copy" i]'] },
+    { key: 'edit',      label: '编辑 (✎)',     selectors: ['.mes_edit', '.fa-pencil', '.fa-pen', '[title*="编辑"]', '[title*="Edit" i]'] },
+    { key: 'more',      label: '更多三点 (…)',  selectors: ['.extraMesButtonsHint', '.fa-ellipsis'] },
+    { key: 'sd',        label: 'AI配图 (🎨)',  selectors: ['.sd_message_gen', '.sd_illustration_gen', '.fa-paintbrush', '.fa-image', '[title*="Generate Image" i]', '[title*="Illustration" i]'] },
+    { key: 'narrate',   label: '朗读 (📢)',    selectors: ['.mes_narrate', '.fa-bullhorn', '[title*="朗读"]', '[title*="Narrate" i]'] },
+    { key: 'media',     label: '媒体视图 (🖼)', selectors: ['.mes_media_gallery', '.mes_media_list', '.fa-photo-film', '.fa-table-cells-large', '[title*="media display" i]'] },
+    { key: 'varops',    label: '变量操作 (🧪)', selectors: ['.mes_var_ops', '.fa-flask', '[title*="Variable" i]'] },
+    { key: 'table',     label: '记忆表格 (📊)', selectors: ['.open_table_by_id', '.fa-table', '[title*="表格"]'] },
+]);
 
 let _active          = false;
 let _relocateEnabled = true;
 let _headerCardOn    = true;
 let _liveMotionOn    = true;
 let _forceUserLeft   = false;
+let _hideAllActions  = false;
+let _hiddenActKeys   = [];
 
 let _modelBadgeOn        = true;
 let _modelCustomName     = 'Gemini 4 Carbon';
@@ -47,6 +68,129 @@ let _observer         = null;
 let _observedChat     = null;
 let _domWatchObserver = null;
 let _boundEvents      = [];
+
+function cssEscapeIdent(str) {
+    if (globalThis.CSS?.escape) return globalThis.CSS.escape(str);
+    return String(str).replace(/[^a-zA-Z0-9_-]/g, '\\$&');
+}
+
+function classifyActionButtonElement(el) {
+    if (!el || el.classList?.contains('extraMesButtons')) return null;
+    for (const def of ACTION_ICON_DEFS) {
+        for (const sel of def.selectors) {
+            try {
+                if (el.matches(sel) || el.querySelector(sel)) return def.key;
+            } catch {}
+        }
+    }
+    if (el.id) return `id:${el.id}`;
+    const genericCls = new Set(['mes_button', 'interactable', 'fa-solid', 'fa-regular', 'fa-brands', 'fa', 'fa-fw', 'fa-lg', 'menu_button', 'menu_button_icon']);
+    const specificCls = Array.from(el.classList || []).find(c => c && !genericCls.has(c) && !c.startsWith('mlm-'));
+    if (specificCls) return `cls:${specificCls}`;
+    const title = (el.getAttribute('title') || el.getAttribute('data-tooltip') || '').trim();
+    if (title) return `title:${title}`;
+    return null;
+}
+
+export function discoverExtraActionButtons() {
+    const found = new Map();
+    const chat = document.getElementById('chat');
+    if (!chat) return [];
+    const containers = chat.querySelectorAll('.mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .extraMesButtons, .lacommon--quickActions)');
+    const builtinSet = new Set(ACTION_ICON_DEFS.map(d => d.key));
+    containers.forEach((box) => {
+        for (const child of Array.from(box.children)) {
+            if (child.classList?.contains('extraMesButtons')) continue;
+            const key = classifyActionButtonElement(child);
+            if (!key || builtinSet.has(key) || found.has(key)) continue;
+            const title = (child.getAttribute('title') || child.getAttribute('data-tooltip') || child.textContent || '').trim();
+            const label = title ? title.slice(0, 14) : key.replace(/^(id|cls|title):/, '');
+            found.set(key, { key, label: `[扩展] ${label}` });
+        }
+    });
+    return Array.from(found.values());
+}
+
+function syncHiddenActionsStylesheet() {
+    let styleEl = document.getElementById(ACT_STYLE_TAG_ID);
+    if (!_active || (!_hideAllActions && (!_hiddenActKeys || _hiddenActKeys.length === 0))) {
+        if (styleEl) styleEl.remove();
+        return;
+    }
+    if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = ACT_STYLE_TAG_ID;
+        document.head.appendChild(styleEl);
+    }
+
+    if (_hideAllActions) {
+        styleEl.textContent = `body.mlm-active #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions) { display: none !important; }`;
+        return;
+    }
+
+    const defMap = new Map(ACTION_ICON_DEFS.map(d => [d.key, d.selectors]));
+    const rules = [];
+    const scopePrefix = 'body.mlm-active #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .extraMesButtons, .lacommon--quickActions) > :not(.extraMesButtons)';
+
+    for (const key of _hiddenActKeys) {
+        if (defMap.has(key)) {
+            for (const sel of defMap.get(key)) {
+                rules.push(`${scopePrefix}${sel}`);
+                rules.push(`${scopePrefix}:has(${sel})`);
+            }
+        } else if (key.startsWith('id:')) {
+            const esc = cssEscapeIdent(key.slice(3));
+            rules.push(`${scopePrefix}#${esc}`);
+        } else if (key.startsWith('cls:')) {
+            const esc = cssEscapeIdent(key.slice(4));
+            rules.push(`${scopePrefix}.${esc}`);
+            rules.push(`${scopePrefix}:has(.${esc})`);
+        } else if (key.startsWith('title:')) {
+            const raw = key.slice(6).replace(/"/g, '\\"');
+            rules.push(`${scopePrefix}[title="${raw}"]`);
+            rules.push(`${scopePrefix}[data-tooltip="${raw}"]`);
+        }
+    }
+
+    const css = rules.length ? `${rules.join(',\n')} {\n    display: none !important;\n}` : '';
+    if (styleEl.textContent !== css) {
+        styleEl.textContent = css;
+    }
+}
+
+function syncEmptyActionRowState(chName) {
+    if (!chName) return;
+    const rows = chName.querySelectorAll(':scope > :is(.mes_buttons, .lacommon--quickActions), :scope > .mlm-header-card > :is(.mes_buttons, .lacommon--quickActions)');
+    const hiddenSet = new Set(_hiddenActKeys || []);
+    rows.forEach((row) => {
+        if (!_active || (!_hideAllActions && hiddenSet.size === 0)) {
+            row.classList.remove(EMPTY_ACT_ROW_CLASS);
+            return;
+        }
+        if (_hideAllActions) {
+            row.classList.add(EMPTY_ACT_ROW_CLASS);
+            return;
+        }
+        const buttons = [];
+        for (const ch of Array.from(row.children)) {
+            if (ch.classList?.contains('extraMesButtons')) {
+                for (const sub of Array.from(ch.children)) buttons.push(sub);
+            } else {
+                buttons.push(ch);
+            }
+        }
+        if (!buttons.length) {
+            row.classList.remove(EMPTY_ACT_ROW_CLASS);
+            return;
+        }
+        const hasAnyVisible = buttons.some((btn) => {
+            if (btn.style?.display === 'none' || btn.classList?.contains('displayNone')) return false;
+            const k = classifyActionButtonElement(btn);
+            return !(k && hiddenSet.has(k));
+        });
+        row.classList.toggle(EMPTY_ACT_ROW_CLASS, !hasAnyVisible);
+    });
+}
 
 function computeIsRightAvatar(mes) {
     if (mes.getAttribute('is_user') !== 'true') return false;
@@ -326,8 +470,44 @@ function stopGenTicker() {
     }
 }
 
+function trimTrailingPhantomBreaks(mes) {
+    if (!mes || (_isGenerating && mes.classList.contains('last_mes'))) return;
+    const mesText = mes.querySelector(':scope > .mes_block > .mes_text');
+    if (!mesText || mesText.querySelector('.edit_textarea')) return;
+
+    const MEDIA_SEL = 'img, svg, iframe, video, audio, canvas, input, button, select, textarea, hr, table';
+    for (const p of Array.from(mesText.querySelectorAll(':scope > p'))) {
+        if (!p.textContent.trim() && !p.querySelector(MEDIA_SEL)) {
+            p.remove();
+        }
+    }
+
+    const paras = mesText.querySelectorAll(':scope > p');
+    if (!paras.length) return;
+    const lastP = paras[paras.length - 1];
+    let cur = lastP.lastChild;
+    while (cur) {
+        if (cur.nodeType === 3 && !cur.nodeValue.trim()) {
+            cur = cur.previousSibling;
+            continue;
+        }
+        if (cur.nodeType === 8) {
+            cur = cur.previousSibling;
+            continue;
+        }
+        if (cur.nodeType === 1 && cur.tagName === 'BR') {
+            const prev = cur.previousSibling;
+            cur.remove();
+            cur = prev;
+            continue;
+        }
+        break;
+    }
+}
+
 function processSingleMessage(mes) {
     if (!mes || mes.classList.contains('smallSysMes')) return;
+    trimTrailingPhantomBreaks(mes);
     const wrapper = mes.querySelector(':scope > .mesAvatarWrapper');
     if (!wrapper) return;
 
@@ -338,6 +518,7 @@ function processSingleMessage(mes) {
     if (!chName) return;
 
     const hostContainer = ensureHeaderCardContainer(chName);
+    syncEmptyActionRowState(chName);
 
     if (!_relocateEnabled) {
         restoreStatsForMessage(mes);
@@ -548,6 +729,8 @@ export function activateMesMeta(options = {}) {
     _headerCardOn      = options.headerCardEnabled !== false;
     _liveMotionOn      = options.liveMetaMotionEnabled !== false;
     _forceUserLeft     = !!options.forceUserAvatarLeft;
+    _hideAllActions    = !!options.hideAllActionsRow;
+    _hiddenActKeys     = Array.isArray(options.hiddenActionKeys) ? [...options.hiddenActionKeys] : [];
 
     _modelBadgeOn      = options.modelBadgeEnabled !== false;
     _modelCustomName   = options.modelCustomName !== undefined ? String(options.modelCustomName) : 'Gemini 4 Carbon';
@@ -557,11 +740,13 @@ export function activateMesMeta(options = {}) {
     _modelPreferNative = !!options.modelPreferNativeExtra;
 
     if (_active) {
+        syncHiddenActionsStylesheet();
         bindHostEvents();
         refreshMesMeta();
         return;
     }
     _active = true;
+    syncHiddenActionsStylesheet();
     ensureChatObserver();
     bindHostEvents();
     refreshMesMeta();
@@ -589,12 +774,14 @@ export function deactivateMesMeta() {
     }
     _observedChat = null;
     unbindHostEvents();
+    document.getElementById(ACT_STYLE_TAG_ID)?.remove();
 
     const chat = document.getElementById('chat');
     if (chat) {
         const prevCardFlag = _headerCardOn;
         _headerCardOn = false;
         chat.querySelectorAll('.mes').forEach((mes) => {
+            mes.querySelectorAll(`.${EMPTY_ACT_ROW_CLASS}`).forEach(r => r.classList.remove(EMPTY_ACT_ROW_CLASS));
             restoreStatsForMessage(mes);
             mes.classList.remove(RIGHT_CLASS);
         });

@@ -23,6 +23,7 @@ import {
     getExtensionBaseUrl,
 } from './model-badge.js';
 import { setTypingPreviewForced, isTypingPreviewForced } from './typing-indicator.js';
+import { ACTION_ICON_DEFS, discoverExtraActionButtons } from './mes-meta.js';
 
 const MODULE   = 'settings';
 const EXT_NAME = 'mobilyze_moonlit';
@@ -35,7 +36,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             11,
+    schemaVersion:             12,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -113,6 +114,8 @@ export const DEFAULTS = Object.freeze({
     tsGlitchOffset:            2,
 
     // Module 3: 2nd-Row Action Icons & Bottom Stats
+    hideAllActionsRow:         false,
+    hiddenActionKeys:          Object.freeze([]),
     actionsStyleEnabled:       false,
     actionsColor:              '#cbd5e1',
     actionsOpacity:            82,
@@ -141,6 +144,7 @@ export const DEFAULTS = Object.freeze({
     modelIconId:               'builtin:gemini-4color',
     modelBadgeDisplay:         'icon_and_name',
     modelGridMode:             'smart',
+    modelRowOffset:            0,
     modelPreferNativeExtra:    false,
     modelPresets:              DEFAULT_MODEL_PRESETS,
     fontModel:                 '',
@@ -219,6 +223,7 @@ export function getSettings() {
     if (!ctx) {
         return {
             ...DEFAULTS,
+            hiddenActionKeys: [],
             modelPresets: DEFAULT_MODEL_PRESETS.map(p => ({ ...p })),
             typingPresets: DEFAULT_TYPING_PRESETS.map(p => ({ ...p })),
         };
@@ -228,6 +233,7 @@ export function getSettings() {
     if (!ctx.extensionSettings[EXT_NAME] || typeof ctx.extensionSettings[EXT_NAME] !== 'object') {
         ctx.extensionSettings[EXT_NAME] = {
             ...DEFAULTS,
+            hiddenActionKeys: [],
             modelPresets: DEFAULT_MODEL_PRESETS.map(p => ({ ...p })),
             typingPresets: DEFAULT_TYPING_PRESETS.map(p => ({ ...p })),
         };
@@ -256,20 +262,23 @@ export function getSettings() {
         settings.schemaVersion = 4;
         dirty = true;
     }
-    if ((settings.schemaVersion ?? 1) < 11) {
+    if ((settings.schemaVersion ?? 1) < 12) {
         if ('prevNativeAvatarStyle' in settings) {
             delete settings.prevNativeAvatarStyle;
         }
-        settings.schemaVersion = 11;
+        settings.schemaVersion = 12;
         dirty = true;
     }
 
     for (const [key, defaultVal] of Object.entries(DEFAULTS)) {
         if (settings[key] === undefined) {
             settings[key] = Array.isArray(defaultVal)
-                ? defaultVal.map(item => ({ ...item }))
+                ? defaultVal.map(item => (item && typeof item === 'object' ? { ...item } : item))
                 : defaultVal;
         }
+    }
+    if (!Array.isArray(settings.hiddenActionKeys)) {
+        settings.hiddenActionKeys = [];
     }
     if (!Array.isArray(settings.modelPresets)) {
         settings.modelPresets = DEFAULT_MODEL_PRESETS.map(p => ({ ...p }));
@@ -559,7 +568,18 @@ function injectSettingsPanelHtml() {
             <details class="mlm-mod-card">
                 <summary>⑤ 第二排操作图标栏 &amp; 底部统计栏 (AI三格 / 用户二格)</summary>
                 <div class="mlm-mod-body">
-                    <div style="font-size:0.86em;font-weight:700;opacity:0.9;">第二排操作图标行 (A文 / 👁 / 📎 / ⚑ / ⑂ / ✂ / ❐ / ✎)</div>
+                    <div style="font-size:0.86em;font-weight:700;opacity:0.9;">第二排操作图标显隐与样式 (A文 / 👁 / 📎 / ⚑ / ⑂ / ✂ / ❐ / ✎)</div>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-hide-actions-row">
+                        <span>隐藏整排第二行操作图标栏（连同分割线收起）</span>
+                    </label>
+                    <div id="mlm-action-vis-box" style="padding:6px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.18);background:rgba(8,12,22,0.45);">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                            <span style="font-size:0.82em;opacity:0.88;">点选隐藏单个工具图标（亮起=显示，暗灰划线=已隐藏）</span>
+                            <button type="button" class="menu_button" id="mlm-actions-show-all-btn" style="padding:2px 8px;font-size:0.78em;white-space:nowrap;">全部恢复显示</button>
+                        </div>
+                        <div class="mlm-act-vis-grid" id="mlm-action-vis-chips"></div>
+                    </div>
                     <label class="checkbox_label"><input type="checkbox" id="mlm-actions-style-enabled"><span>启用第二排图标自定义颜色、透明度与发光（调节下方控件自动开启）</span></label>
                     <div class="mlm-color-grid">
                         ${renderColorCell('mlm-actions-color', '图标常态颜色')}
@@ -654,6 +674,10 @@ function injectSettingsPanelHtml() {
                                 <option value="separate_row">单独新增一行完整显示（统计维持三等分）</option>
                                 <option value="equal">四格同排 · 严格四等分 (1:1:1:1)</option>
                             </select>
+                        </div>
+
+                        <div id="mlm-model-row-offset-wrap">
+                            ${renderSlider('mlm-model-row-offset', '单独一行时左右位置 (0%=默认居中，负左正右)', -100, 100, 1, '%')}
                         </div>
 
                         <div class="mlm-font-row" style="margin:2px 0;">
@@ -895,6 +919,7 @@ const BOOL_BINDINGS = [
     ['#mlm-header-card-enabled',    'headerCardEnabled'],
     ['#mlm-header-hover-enabled',   'headerHoverEnabled'],
     ['#mlm-hazard-bar-enabled',     'hazardBarEnabled'],
+    ['#mlm-hide-actions-row',       'hideAllActionsRow'],
     ['#mlm-actions-style-enabled',  'actionsStyleEnabled'],
     ['#mlm-builtin-typing-enabled', 'builtinTypingEnabled'],
     ['#mlm-typing-show-elapsed',    'typingShowElapsed'],
@@ -965,6 +990,7 @@ const RANGE_BINDINGS = [
     ['#mlm-meta-size-3col',         'metaSize3Col',            10,  26,   'px', 1],
     ['#mlm-meta-size-4col',         'metaSize4Col',            9,   22,   'px', 1],
     ['#mlm-meta-glow-size',         'metaGlowSize',            0,   20,   'px', 1],
+    ['#mlm-model-row-offset',       'modelRowOffset',          -100, 100, '%',  0],
     ['#mlm-model-icon-size',        'modelIconSize',           10,  28,   'px', 0],
     ['#mlm-model-font-size',        'modelFontSize',           8,   20,   'px', 1],
     ['#mlm-model-glow-size',        'modelGlowSize',           0,   18,   'px', 1],
@@ -1305,6 +1331,65 @@ function refreshInputBarControls(settings) {
     }
 }
 
+function refreshActionVisControls(settings) {
+    const box = document.getElementById('mlm-action-vis-box');
+    if (box) {
+        box.style.opacity = settings.hideAllActionsRow ? '0.45' : '1';
+        box.style.pointerEvents = settings.hideAllActionsRow ? 'none' : 'auto';
+    }
+
+    const grid = document.getElementById('mlm-action-vis-chips');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    const hiddenSet = new Set(Array.isArray(settings.hiddenActionKeys) ? settings.hiddenActionKeys : []);
+    const allItems = [...ACTION_ICON_DEFS.map(d => ({ key: d.key, label: d.label }))];
+    const seenKeys = new Set(allItems.map(x => x.key));
+
+    for (const extra of discoverExtraActionButtons()) {
+        if (!seenKeys.has(extra.key)) {
+            seenKeys.add(extra.key);
+            allItems.push(extra);
+        }
+    }
+    for (const savedKey of hiddenSet) {
+        if (!seenKeys.has(savedKey)) {
+            seenKeys.add(savedKey);
+            allItems.push({ key: savedKey, label: `[扩展] ${savedKey.replace(/^(id|cls|title):/, '')}` });
+        }
+    }
+
+    for (const item of allItems) {
+        const isHidden = hiddenSet.has(item.key);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mlm-act-vis-chip' + (isHidden ? ' is-hidden' : '');
+        btn.dataset.actKey = item.key;
+        btn.title = isHidden ? `当前已隐藏，点按恢复显示：${item.label}` : `当前显示中，点按隐藏：${item.label}`;
+        btn.textContent = item.label;
+        btn.addEventListener('click', () => {
+            const s = getSettings();
+            const cur = new Set(Array.isArray(s.hiddenActionKeys) ? s.hiddenActionKeys : []);
+            if (cur.has(item.key)) cur.delete(item.key);
+            else cur.add(item.key);
+            s.hiddenActionKeys = Array.from(cur);
+            saveSettings();
+            refreshActionVisControls(s);
+            if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
+        });
+        grid.appendChild(btn);
+    }
+}
+
+function formatSpecialRangeLabel(key, val, unit, dec) {
+    if (key === 'nameFontSize' && val === 0) return '默认';
+    if (key === 'modelRowOffset') {
+        if (val === 0) return '0% (居中)';
+        return (val > 0 ? `+${Math.round(val)}%` : `${Math.round(val)}%`);
+    }
+    return formatRangeVal(val, unit, dec);
+}
+
 export function syncSettingsDrawerUI() {
     if (!document.getElementById('mlm-settings')) return;
     const settings = getSettings();
@@ -1321,8 +1406,7 @@ export function syncSettingsDrawerUI() {
     for (const [sel, key, min, max, unit, dec] of RANGE_BINDINGS) {
         const val = clampNumber(settings[key], min, max, DEFAULTS[key]);
         $(sel).val(val);
-        const labelVal = (key === 'nameFontSize' && val === 0) ? '默认' : formatRangeVal(val, unit, dec);
-        $(`${sel}-val`).text(labelVal);
+        $(`${sel}-val`).text(formatSpecialRangeLabel(key, val, unit, dec));
     }
 
     for (const [sel, key] of COLOR_BINDINGS) {
@@ -1330,6 +1414,12 @@ export function syncSettingsDrawerUI() {
         if (el && settings[key]) el.value = settings[key];
     }
 
+    const offsetWrap = document.getElementById('mlm-model-row-offset-wrap');
+    if (offsetWrap) {
+        offsetWrap.style.opacity = (settings.modelGridMode === 'separate_row') ? '1' : '0.62';
+    }
+
+    refreshActionVisControls(settings);
     refreshModelBadgeControls(settings);
     refreshTypingControls(settings);
     refreshInputBarControls(settings);
@@ -1372,9 +1462,21 @@ function bindSettingsPanelListeners() {
             const s = getSettings();
             s[key] = this.checked;
             saveSettings();
+            if (key === 'hideAllActionsRow') {
+                refreshActionVisControls(s);
+            }
             notifySync();
         });
     }
+
+    $('#mlm-actions-show-all-btn').on('click', () => {
+        const s = getSettings();
+        s.hideAllActionsRow = false;
+        s.hiddenActionKeys = [];
+        saveSettings();
+        syncSettingsDrawerUI();
+        notifySync();
+    });
 
     for (const [sel, key, min, max, unit, dec] of RANGE_BINDINGS) {
         $(sel).on('input', function () {
@@ -1397,8 +1499,7 @@ function bindSettingsPanelListeners() {
                 s.inputPlaceholderStyleEnabled = true;
                 $('#mlm-input-ph-style-enabled').prop('checked', true);
             }
-            const labelVal = (key === 'nameFontSize' && val === 0) ? '默认' : formatRangeVal(val, unit, dec);
-            $(`${sel}-val`).text(labelVal);
+            $(`${sel}-val`).text(formatSpecialRangeLabel(key, val, unit, dec));
             notifySync();
         }).on('change', saveSettings);
     }
@@ -1535,6 +1636,10 @@ function bindSettingsPanelListeners() {
         const s = getSettings();
         s.modelGridMode = this.value || 'smart';
         saveSettings();
+        const offsetWrap = document.getElementById('mlm-model-row-offset-wrap');
+        if (offsetWrap) {
+            offsetWrap.style.opacity = (s.modelGridMode === 'separate_row') ? '1' : '0.62';
+        }
         notifySync();
     });
 
@@ -1603,7 +1708,9 @@ function bindSettingsPanelListeners() {
             ) {
                 continue;
             }
-            s[k] = defVal;
+            s[k] = Array.isArray(defVal)
+                ? defVal.map(item => (item && typeof item === 'object' ? { ...item } : item))
+                : defVal;
         }
         s.modelPresets = keepModelPresets;
         s.typingPresets = keepTypingPresets;

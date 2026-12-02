@@ -500,3 +500,34 @@ body.mlm-ripple-avatar.mlm-ripple-hide-user #chat .mes[is_user="true"] .mesAvata
     cursor: pointer;
     flex-shrink: 0;
 }
+
+#mlm-settings .mlm-act-vis-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 4px 0 2px;
+}
+
+#mlm-settings .mlm-act-vis-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 26px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 0.81em;
+    border: 1px solid rgba(0, 255, 135, 0.48);
+    background: rgba(0, 255, 135, 0.11);
+    color: #f1f5f9;
+    cursor: pointer;
+    user-select: none;
+    transition: opacity 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+#mlm-settings .mlm-act-vis-chip.is-hidden {
+    border-color: rgba(148, 163, 184, 0.24);
+    background: rgba(15, 23, 42, 0.55);
+    color: #94a3b8;
+    opacity: 0.68;
+    text-decoration: line-through;
+}

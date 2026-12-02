@@ -524,6 +524,18 @@ function bindDomAndHostEvents() {
         }, { passive: true });
     }
 
+    const sheld = document.getElementById('sheld');
+    if (sheld) {
+        if (sheld.scrollTop !== 0) sheld.scrollTop = 0;
+        addDomListener(sheld, 'scroll', () => {
+            if (_active && sheld.scrollTop !== 0) sheld.scrollTop = 0;
+        }, { passive: true });
+    }
+    addDomListener(window, 'resize', () => {
+        const s = document.getElementById('sheld');
+        if (_active && s && s.scrollTop !== 0) s.scrollTop = 0;
+    }, { passive: true });
+
     if (_boundHostEvents.length === 0) {
         const ctx = globalThis.SillyTavern?.getContext?.();
         const eventSource = ctx?.eventSource;

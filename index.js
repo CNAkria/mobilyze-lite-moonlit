@@ -218,7 +218,12 @@ function syncCssVariables(settings) {
     rootStyle.setProperty('--mlm-meta-token-color', settings.metaTokenColor || DEFAULTS.metaTokenColor);
     rootStyle.setProperty('--mlm-meta-token-glow', settings.metaTokenGlowColor || DEFAULTS.metaTokenGlowColor);
 
-    // Module 4: 4th-Cell Model Badge
+    // Module 4: 4th-Cell Model Badge & Separate Row Position Offset
+    const rowOffset = clampNumber(settings.modelRowOffset, -100, 100, DEFAULTS.modelRowOffset);
+    const growLeft = +((rowOffset + 100) / 200).toFixed(4);
+    const growRight = +(1 - growLeft).toFixed(4);
+    rootStyle.setProperty('--mlm-model-row-grow-left', String(growLeft));
+    rootStyle.setProperty('--mlm-model-row-grow-right', String(growRight));
     rootStyle.setProperty('--mlm-model-icon-size', `${clampNumber(settings.modelIconSize, 10, 28, DEFAULTS.modelIconSize)}px`);
     rootStyle.setProperty('--mlm-model-font-size', `${clampNumber(settings.modelFontSize, 8, 20, DEFAULTS.modelFontSize)}px`);
     rootStyle.setProperty('--mlm-model-text-color', settings.modelTextColor || DEFAULTS.modelTextColor);
@@ -358,12 +363,14 @@ function syncModules(settings) {
         deactivateAvatarEnhancer();
     }
 
-    if (active && (rippleOn || settings.relocateMesMeta || settings.headerCardEnabled)) {
+    if (active && (rippleOn || settings.relocateMesMeta || settings.headerCardEnabled || settings.hideAllActionsRow || (Array.isArray(settings.hiddenActionKeys) && settings.hiddenActionKeys.length > 0))) {
         activateMesMeta({
             relocateEnabled:        !!settings.relocateMesMeta,
             headerCardEnabled:      !!settings.headerCardEnabled,
             liveMetaMotionEnabled:  !!settings.liveMetaMotionEnabled,
             forceUserAvatarLeft:    !!settings.forceUserAvatarLeft,
+            hideAllActionsRow:      !!settings.hideAllActionsRow,
+            hiddenActionKeys:       settings.hiddenActionKeys,
             modelBadgeEnabled:      !!settings.modelBadgeEnabled,
             modelCustomName:        settings.modelCustomName,
             modelIconId:            settings.modelIconId,

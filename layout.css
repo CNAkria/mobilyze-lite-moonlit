@@ -18,20 +18,28 @@ body.mlm-active #chat {
 }
 
 body.mlm-active #chat .mes {
-    padding-left:        0 !important;
-    padding-right:       0 !important;
-    margin-left:         0 !important;
-    margin-right:        0 !important;
-    --mes-right-spacing: var(--mlm-text-padding-x, 12px) !important;
+    padding-left:          0 !important;
+    padding-right:         0 !important;
+    margin-left:           0 !important;
+    margin-right:          0 !important;
+    --mes-right-spacing:   var(--mlm-text-padding-x, 12px) !important;
+    --swipeCounterHeight:  15px;
+    --swipeCounterMargin:  4px;
+}
+
+body.mlm-active #chat .mes:not(.smallSysMes) {
+    padding-bottom: 4px !important;
 }
 
 body.mlm-active #chat .mes .mes_block {
-    padding-left:  0 !important;
-    padding-right: 0 !important;
-    margin-left:   0 !important;
-    margin-right:  0 !important;
-    max-width:     none !important;
-    width:         auto !important;
+    padding-left:   0 !important;
+    padding-right:  0 !important;
+    padding-bottom: 0 !important;
+    margin-left:    0 !important;
+    margin-right:   0 !important;
+    margin-bottom:  0 !important;
+    max-width:      none !important;
+    width:          auto !important;
 }
 
 /* ─── Wrap-Active Avatar Reflow ─────────────────────────────────────────────── */
@@ -102,18 +110,88 @@ body.mlm-active #chat .mes .mes_block .mes_text {
     padding-right:        var(--mlm-text-padding-x, 12px) !important;
     padding-inline-start: var(--mlm-text-padding-x, 12px) !important;
     padding-inline-end:   var(--mlm-text-padding-x, 12px) !important;
+    padding-bottom:       2px  !important;
     margin-left:          0    !important;
     margin-right:         0    !important;
+    margin-bottom:        0    !important;
     margin-inline-start:  0    !important;
     margin-inline-end:    0    !important;
+    min-height:           0    !important;
     max-width:            none !important;
     width:                auto !important;
     box-sizing:           border-box !important;
 }
 
+body.mlm-active #chat .mes .mes_block .mes_text p:empty {
+    display: none !important;
+    margin:  0 !important;
+    padding: 0 !important;
+}
+
 body.mlm-active #chat .mes .mes_block .mes_text > :is(p, blockquote) {
     margin-left:  0 !important;
     margin-right: 0 !important;
+}
+
+/* ─── Symmetric & Vertically-Aligned Left / Right Swipe Arrows (Overlaying Bottom Text) ─── *
+ * Fixes SillyTavern's native asymmetry where .swipe_left lacked display:flex (shifting `<`  *
+ * upward and left-aligning inside 25x25 at left:20px) while .swipeRightBlock centered `>`   *
+ * at right:0. Both `<` and `>` now sit at the exact same bottom coordinate and symmetric    *
+ * edge inset while preserving ST's native opacity/visibility fade & [hidden] states.        */
+
+body.mlm-active #chat .mes > .swipe_left {
+    display:         flex !important;
+    align-items:     center !important;
+    justify-content: center !important;
+    position:        absolute !important;
+    left:            7px !important;
+    right:           auto !important;
+    bottom:          calc(var(--swipeCounterHeight, 15px) + var(--swipeCounterMargin, 4px)) !important;
+    width:           24px !important;
+    height:          24px !important;
+    margin:          0 !important;
+    padding:         0 !important;
+    line-height:     1 !important;
+}
+
+body.mlm-active #chat .mes > .swipeRightBlock {
+    position:        absolute !important;
+    right:           0 !important;
+    bottom:          0 !important;
+    width:           38px !important;
+    min-width:       38px !important;
+    display:         flex !important;
+    flex-direction:  column !important;
+    align-items:     center !important;
+    justify-content: flex-end !important;
+    gap:             0 !important;
+    margin:          0 !important;
+    padding:         0 !important;
+}
+
+body.mlm-active #chat .mes > .swipeRightBlock > .swipe_right {
+    display:         flex !important;
+    align-items:     center !important;
+    justify-content: center !important;
+    position:        static !important;
+    right:           auto !important;
+    width:           24px !important;
+    height:          24px !important;
+    margin:          0 !important;
+    padding:         0 !important;
+    line-height:     1 !important;
+}
+
+body.mlm-active #chat .mes > .swipeRightBlock > .swipes-counter {
+    display:         flex !important;
+    align-items:     center !important;
+    justify-content: center !important;
+    width:           38px !important;
+    min-width:       38px !important;
+    height:          var(--swipeCounterHeight, 15px) !important;
+    margin:          0 0 var(--swipeCounterMargin, 4px) 0 !important;
+    padding:         0 2px !important;
+    line-height:     1 !important;
 }
 
 /* Eliminate right-side CJK fractional-glyph remainder & punctuation kinsoku overhang */

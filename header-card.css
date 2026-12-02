@@ -247,6 +247,11 @@ body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > 
     transition: border-color 0.22s ease;
 }
 
+body.mlm-active #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions).mlm-actions-row-empty,
+body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > :is(.mes_buttons, .lacommon--quickActions).mlm-actions-row-empty {
+    display: none !important;
+}
+
 body.mlm-active.mlm-actions-style-on #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions) {
     font-size: var(--mlm-actions-size, 13.5px) !important;
     color: var(--mlm-actions-color, #cbd5e1) !important;
@@ -380,11 +385,23 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
 #chat .mes .mes_block > .ch_name .mlm-model-row {
     display: flex !important;
     align-items: center !important;
-    justify-content: center !important;
+    justify-content: flex-start !important;
     width: 100% !important;
     margin-top: 4px !important;
     padding: 2px 8px 2px 0 !important;
     box-sizing: border-box !important;
+}
+
+#chat .mes .mes_block > .ch_name .mlm-model-row::before {
+    content: "" !important;
+    display: block !important;
+    flex: var(--mlm-model-row-grow-left, 0.5) 0 0px !important;
+}
+
+#chat .mes .mes_block > .ch_name .mlm-model-row::after {
+    content: "" !important;
+    display: block !important;
+    flex: var(--mlm-model-row-grow-right, 0.5) 0 0px !important;
 }
 
 body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-model-row {
@@ -438,6 +455,12 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
     margin: 0 !important;
     overflow: hidden;
     cursor: default;
+}
+
+#chat .mes .mes_block > .ch_name .mlm-model-row > .mlm-model-cell {
+    width: auto !important;
+    max-width: 100% !important;
+    flex: 0 1 auto !important;
 }
 
 #chat .mes .mlm-mes-meta[data-grid-mode="nowrap"] > .mlm-model-cell {
