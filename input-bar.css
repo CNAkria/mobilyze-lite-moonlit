@@ -142,22 +142,23 @@ body.mlm-active.mlm-body-spacing #chat .mes .mes_block .mes_text p:not(:has(~ :n
 }
 
 /* ─── 3. Last Message Multi-Mode Glow & Streaming Light Beam Engine (Upgrades 【18】) ───── *
- * Fixes mobile clipping where #chat (overflow-x:hidden) and .last_mes (margin-bottom:0)
- * sliced off the left/right/bottom glow: 3px horizontal inset + 5px bottom margin + combined
- * outer & inner glow keep all 4 rounded edges and aura 100% visible above #send_form.      */
+ * Strictly preserves original 【18】 100% flush edge-to-edge geometry: zero left/right margin *
+ * and zero bottom gap above #send_form, sitting flush against screen borders & input bar.    */
 
 body.mlm-active.mlm-last-mes-beam:not(.mlm-last-beam-gen-only) #chat .mes.last_mes,
 body.mlm-active.mlm-last-mes-beam.mlm-last-beam-gen-only:is([data-mlm-input-state="generating"], [data-mlm-generating="true"]) #chat .mes.last_mes {
     position: relative !important;
     overflow: visible !important;
-    margin: 4px 4px 8px 4px !important;
-    width: calc(100% - 8px) !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    margin-bottom: 0 !important;
+    width: 100% !important;
     box-sizing: border-box !important;
     border: none !important;
     border-radius: var(--mlm-last-beam-radius, 10px) !important;
     box-shadow: var(--mlm-last-beam-shadow,
-        0 0 14px rgba(255, 255, 255, 0.34),
-        inset 0 0 10px rgba(255, 255, 255, 0.18)
+        0 0 14px rgba(255, 255, 255, 0.18),
+        inset 0 0 8px rgba(255, 255, 255, 0.08)
     ) !important;
 }
 
@@ -167,7 +168,7 @@ body.mlm-active.mlm-last-mes-beam.mlm-last-beam-gen-only:is([data-mlm-input-stat
     position: absolute !important;
     inset: 0 !important;
     border-radius: var(--mlm-last-beam-radius, 10px) !important;
-    padding: var(--mlm-last-beam-width, 2px) !important;
+    padding: var(--mlm-last-beam-width, 1px) !important;
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
     -webkit-mask-composite: xor;
     mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
@@ -513,13 +514,13 @@ body.mlm-active.mlm-fuse-wand #leftSendForm #options_button:is(:hover, :active, 
 }
 
 #mlm-unified-menu {
-    position: fixed;
+    position: absolute;
     left: 8px;
     right: 8px;
-    bottom: 62px;
+    bottom: 56px;
     max-width: 430px;
     max-height: min(72vh, 520px);
-    z-index: 9999;
+    z-index: 30000;
     display: none;
     flex-direction: column;
     background: rgba(10, 14, 24, 0.92);

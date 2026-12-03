@@ -270,7 +270,7 @@ function syncCssVariables(settings) {
     const lastGlowAlpha = +(clampNumber(settings.lastMesBeamGlowAlpha, 0, 100, DEFAULTS.lastMesBeamGlowAlpha) / 100).toFixed(2);
     rootStyle.setProperty('--mlm-last-beam-color', lastColor1);
     rootStyle.setProperty('--mlm-last-beam-color-2', lastColor2);
-    rootStyle.setProperty('--mlm-last-beam-width', `${clampNumber(settings.lastMesBeamWidth, 1, 5, DEFAULTS.lastMesBeamWidth)}px`);
+    rootStyle.setProperty('--mlm-last-beam-width', `${clampNumber(settings.lastMesBeamWidth, 0.5, 5, DEFAULTS.lastMesBeamWidth)}px`);
     rootStyle.setProperty('--mlm-last-beam-speed', `${clampNumber(settings.lastMesBeamSpeed, 0.8, 12, DEFAULTS.lastMesBeamSpeed)}s`);
     rootStyle.setProperty('--mlm-last-beam-radius', `${clampNumber(settings.lastMesBeamRadius, 0, 24, DEFAULTS.lastMesBeamRadius)}px`);
     rootStyle.setProperty('--mlm-last-beam-glow', `${lastGlowSz}px`);

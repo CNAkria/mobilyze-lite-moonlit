@@ -212,11 +212,19 @@ export function syncRightToolbarState() {
 /* ─── 3. Direction A: Unified Dual-Zone Tile Popup (Wand + Options) ──────────── */
 
 function extractIconHtml(itemEl, fallbackGlyph = '✦') {
-    const iconEl = itemEl.querySelector('i, svg');
+    const iconEl = itemEl.querySelector('i, svg, [class*="fa-"], .extensionsMenuExtensionButton');
     if (iconEl) {
         const clone = iconEl.cloneNode(true);
-        clone.classList?.remove('fa-lg');
+        clone.classList?.remove('fa-lg', 'extensionsMenuExtensionButton');
         return clone.outerHTML;
+    }
+    if (typeof itemEl.className === 'string' && /\bfa-/.test(itemEl.className)) {
+        const i = document.createElement('i');
+        i.className = itemEl.className
+            .split(/\s+/)
+            .filter(c => c.startsWith('fa-') || c === 'fa' || c === 'fas' || c === 'far' || c === 'fab')
+            .join(' ');
+        return i.outerHTML;
     }
     return `<span>${fallbackGlyph}</span>`;
 }
@@ -239,11 +247,28 @@ function collectWandItems() {
     const out = [];
     const fileInput = document.getElementById('file_form_input');
     const extMenu = document.getElementById('extensionsMenu');
-    const children = extMenu ? Array.from(extMenu.children) : [];
+    const topChildren = extMenu ? Array.from(extMenu.children) : [];
 
+    const candidates = [];
+    for (const child of topChildren) {
+        if (!child || child.classList.contains('displayNone') || child.style?.display === 'none') continue;
+        if (child.classList.contains('extension_container')) {
+            const inner = Array.from(child.querySelectorAll(':scope > .list-group-item, :scope > div, :scope > a, :scope > button'));
+            if (inner.length > 0) {
+                for (const sub of inner) candidates.push(sub);
+            } else if (extractLabelText(child).length > 0) {
+                candidates.push(child);
+            }
+        } else {
+            candidates.push(child);
+        }
+    }
+
+    const seenEls = new Set();
     let hasFileAttachInExt = false;
-    for (const child of children) {
-        if (!isSourceItemAvailable(child)) continue;
+    for (const child of candidates) {
+        if (seenEls.has(child) || !isSourceItemAvailable(child)) continue;
+        seenEls.add(child);
         const label = extractLabelText(child);
         if (/attach|file|附件|文件|上传/i.test(label) || child.id?.includes('attach')) {
             hasFileAttachInExt = true;
@@ -278,25 +303,33 @@ function collectSessionOptionItems() {
     const visible = [];
     let hiddenCount = 0;
 
-    for (const child of Array.from(optsBox.children)) {
-        if (!isSourceItemAvailable(child)) continue;
-        if (child.id && seenIds.has(child.id)) continue;
-        if (child.id) seenIds.add(child.id);
+    for (const rawChild of Array.from(optsBox.children)) {
+        if (!rawChild || rawChild.tagName === 'HR') continue;
+        if (rawChild.classList.contains('displayNone') || rawChild.style?.display === 'none') continue;
+        const targets = (rawChild.id || rawChild.tagName === 'A' || rawChild.tagName === 'BUTTON')
+            ? [rawChild]
+            : Array.from(rawChild.querySelectorAll(':scope > a[id], :scope > [id]'));
 
-        if (!_showHiddenInPopup && child.id && hiddenSet.has(child.id)) {
-            hiddenCount++;
-            continue;
+        for (const child of targets) {
+            if (!isSourceItemAvailable(child)) continue;
+            if (child.id && seenIds.has(child.id)) continue;
+            if (child.id) seenIds.add(child.id);
+
+            if (!_showHiddenInPopup && child.id && hiddenSet.has(child.id)) {
+                hiddenCount++;
+                continue;
+            }
+
+            const label = extractLabelText(child);
+            const isDanger = /delete|删除|close|关闭/i.test(child.id + ' ' + label);
+            visible.push({
+                id: child.id || '',
+                label,
+                iconHtml: extractIconHtml(child, '☰'),
+                sourceEl: child,
+                isDanger,
+            });
         }
-
-        const label = extractLabelText(child);
-        const isDanger = /delete|删除|close|关闭/i.test(child.id + ' ' + label);
-        visible.push({
-            id: child.id || '',
-            label,
-            iconHtml: extractIconHtml(child, '☰'),
-            sourceEl: child,
-            isDanger,
-        });
     }
     return { visible, hiddenCount };
 }
@@ -310,10 +343,28 @@ function closeUnifiedMenu() {
 function positionUnifiedMenu(menu) {
     const sendForm = document.getElementById('send_form');
     const optBtn = document.getElementById('options_button');
-    if (!sendForm) return;
+    if (!sendForm || !document.body) return;
     const sfRect = sendForm.getBoundingClientRect();
-    const bottomOffset = Math.max(8, window.innerHeight - sfRect.top + 6);
-    menu.style.bottom = `${Math.round(bottomOffset)}px`;
+    const bodyPos = getComputedStyle(document.body).position;
+    const htmlZero = document.documentElement.getBoundingClientRect().height < 50;
+
+    // On mobile Luker, <html> has -webkit-transform:translateZ(0) + height:0 while <body> is position:fixed (full viewport).
+    // Anchoring via position:absolute inside <body> prevents <html> 0px containing-block from shifting the menu to negative Y.
+    if (bodyPos !== 'static' || htmlZero) {
+        if (bodyPos === 'static') {
+            document.body.style.position = 'relative';
+        }
+        menu.style.position = 'absolute';
+        const bodyRect = document.body.getBoundingClientRect();
+        const bottomOffset = Math.max(8, Math.round(bodyRect.bottom - sfRect.top + 6));
+        menu.style.bottom = `${bottomOffset}px`;
+        menu.style.top = 'auto';
+    } else {
+        menu.style.position = 'fixed';
+        const bottomOffset = Math.max(8, Math.round(window.innerHeight - sfRect.top + 6));
+        menu.style.bottom = `${bottomOffset}px`;
+        menu.style.top = 'auto';
+    }
 
     if (window.innerWidth > 500 && optBtn) {
         const bRect = optBtn.getBoundingClientRect();

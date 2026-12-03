@@ -52,11 +52,11 @@ export const DEFAULTS = Object.freeze({
     lastMesOnlyGenerating:     false,
     lastMesBeamColor:          '#ffffff',
     lastMesBeamColor2:         '#be5aff',
-    lastMesBeamWidth:          2,
+    lastMesBeamWidth:          1,
     lastMesBeamSpeed:          3,
     lastMesBeamRadius:         10,
     lastMesBeamGlow:           14,
-    lastMesBeamGlowAlpha:      42,
+    lastMesBeamGlowAlpha:      36,
     avatarZoomDesktop:         true,
     avatarZoomMobile:          true,
 
@@ -495,7 +495,7 @@ function injectSettingsPanelHtml() {
                 <div class="mlm-mod-body">
                     <label class="checkbox_label flexGap5">
                         <input type="checkbox" id="mlm-last-beam-enabled">
-                        <span>启用最后一条消息发光边框与辉光（自动留出防裁切安全距）</span>
+                        <span>启用最后一条消息发光边框与辉光（贴边紧贴输入框原版布局）</span>
                     </label>
                     <div class="mlm-font-row" style="margin:2px 0;">
                         <span class="mlm-font-label">灯效模式</span>
@@ -516,7 +516,7 @@ function injectSettingsPanelHtml() {
                         ${renderColorCell('mlm-last-beam-color', '主灯效色 A')}
                         ${renderColorCell('mlm-last-beam-color-2', '副灯效色 B（双色模式）')}
                     </div>
-                    ${renderSlider('mlm-last-beam-width', '尾楼发光边框粗细', 1, 5, 0.5, 'px')}
+                    ${renderSlider('mlm-last-beam-width', '尾楼发光边框粗细', 0.5, 5, 0.5, 'px')}
                     ${renderSlider('mlm-last-beam-speed', '灯效流转 / 呼吸周期（越小越快）', 0.8, 12, 0.2, 's')}
                     ${renderSlider('mlm-last-beam-radius', '尾楼外框圆角大小', 0, 24, 1, 'px')}
                     ${renderSlider('mlm-last-beam-glow', '尾楼内外辉光扩散半径', 0, 32, 1, 'px')}
@@ -1042,7 +1042,7 @@ const RANGE_BINDINGS = [
     ['#mlm-text-padding-x',         'textPaddingX',            0,   32,   'px', 0],
     ['#mlm-mes-bg-alpha',           'mesBgAlpha',              0,   50,   '%',  0],
     ['#mlm-global-blur-strength',   'globalBlurStrength',      0,   40,   'px', 0],
-    ['#mlm-last-beam-width',        'lastMesBeamWidth',        1,   5,    'px', 1],
+    ['#mlm-last-beam-width',        'lastMesBeamWidth',        0.5, 5,    'px', 1],
     ['#mlm-last-beam-speed',        'lastMesBeamSpeed',        0.8, 12,   's',  1],
     ['#mlm-last-beam-radius',       'lastMesBeamRadius',       0,   24,   'px', 0],
     ['#mlm-last-beam-glow',         'lastMesBeamGlow',         0,   32,   'px', 0],
