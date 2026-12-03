@@ -132,8 +132,8 @@ body.mlm-active.mlm-hazard-bar #chat .mes:not(.smallSysMes) .mes_block > .ch_nam
     ) !important;
     background-size: 39.6px 39.6px !important;
     background-repeat: repeat !important;
-    box-shadow: 0 0 var(--mlm-hazard-glow-size, 10px) color-mix(in srgb, var(--mlm-hazard-color-1, #FFD700) 65%, transparent) !important;
-    animation: mlm-hazard-scroll 1.5s infinite linear !important;
+    box-shadow: var(--mlm-hazard-shadow, 0 0 10px rgba(255, 215, 0, 0.65)) !important;
+    animation: var(--mlm-hazard-anim, mlm-hazard-scroll 1.5s infinite linear) !important;
 }
 
 body.mlm-active:not(.mlm-hazard-bar) #chat .mes:not(.smallSysMes) .mes_block > .ch_name::after {
@@ -296,7 +296,7 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
 }
 
 /* Native 3-cell / 4-cell Stats Color, Size & Glow (Replaces legacy custom_css 【16】) */
-body.mlm-active #chat .mes :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer) {
+body.mlm-active #chat .mes :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer, .mlm-user-prompt-tokens) {
     font-family: var(--mlm-font-meta, "Noto Sans Mono", Consolas, monospace) !important;
     font-size: var(--mlm-meta-size-3col, 20px) !important;
     letter-spacing: 0.06em;
@@ -312,6 +312,18 @@ body.mlm-active #chat .mes .mesIDDisplay {
 body.mlm-active #chat .mes :is(.mes_timer, .mlm-fallback-timer) {
     color: var(--mlm-meta-timer-color, #ff003c) !important;
     filter: drop-shadow(0 0 var(--mlm-meta-glow-size, 5px) var(--mlm-meta-timer-glow, rgba(255, 0, 60, 0.95))) !important;
+}
+
+body.mlm-active #chat .mes .mlm-user-prompt-tokens {
+    color: var(--mlm-meta-upload-color, #ffaa00) !important;
+    filter: drop-shadow(0 0 var(--mlm-meta-glow-size, 5px) var(--mlm-meta-upload-glow, rgba(255, 170, 0, 0.92))) !important;
+}
+
+@media screen and (max-width: 640px) {
+    body.mlm-active #chat .mes .mlm-user-prompt-tokens[data-compact="1"] {
+        font-size: calc(var(--mlm-meta-size-3col, 20px) * 0.80) !important;
+        letter-spacing: 0.02em !important;
+    }
 }
 
 body.mlm-active #chat .mes .tokenCounterDisplay {
@@ -338,14 +350,14 @@ body.mlm-active #chat .mes .tokenCounterDisplay {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
 }
 
-body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer, .mlm-live-diamond-cell, .mlm-model-cell) {
+body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer, .mlm-user-prompt-tokens, .mlm-live-diamond-cell, .mlm-model-cell) {
     padding: 3px 4px !important;
     min-height: 26px;
     box-sizing: border-box !important;
     transition: background 0.18s ease, transform 0.18s ease;
 }
 
-body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta.mlm-has-model-cell[data-grid-mode="nowrap"] > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer, .mlm-live-diamond-cell) {
+body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta.mlm-has-model-cell[data-grid-mode="nowrap"] > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer, .mlm-user-prompt-tokens, .mlm-live-diamond-cell) {
     padding: 3px 5px !important;
 }
 
@@ -364,6 +376,10 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
 
 body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta > :is(.mes_timer, .mlm-fallback-timer):is(:hover, :active) {
     background: radial-gradient(circle at center, color-mix(in srgb, var(--mlm-meta-timer-color, #ff003c) 18%, transparent) 0%, transparent 86%) !important;
+}
+
+body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta > .mlm-user-prompt-tokens:is(:hover, :active) {
+    background: radial-gradient(circle at center, color-mix(in srgb, var(--mlm-meta-upload-color, #ffaa00) 18%, transparent) 0%, transparent 86%) !important;
 }
 
 body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mlm-header-card > .mlm-mes-meta > :is(.tokenCounterDisplay, .mlm-live-diamond-cell):is(:hover, :active) {

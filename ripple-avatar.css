@@ -160,7 +160,7 @@ body.mlm-ripple-avatar.mlm-ripple-feather:not(.hideChatAvatars) #chat .mes:not(.
     padding-right: 0 !important;
 }
 
-#chat .mes .mes_block > .ch_name .mlm-mes-meta > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer, .mlm-live-diamond-cell):not(.mlm-hidden-during-gen):not(.mlm-hidden-user-timer) {
+#chat .mes .mes_block > .ch_name .mlm-mes-meta > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer, .mlm-user-prompt-tokens, .mlm-live-diamond-cell):not(.mlm-hidden-during-gen):not(.mlm-hidden-user-timer) {
     display: flex !important;
     align-items: center;
     justify-content: center;
@@ -174,15 +174,20 @@ body.mlm-ripple-avatar.mlm-ripple-feather:not(.hideChatAvatars) #chat .mes:not(.
     white-space: nowrap;
 }
 
-/* User messages only carry 2 stats (#floor and token count): hide empty .mes_timer and use 2 equal columns */
+/* Hide empty native .mes_timer on user messages; use 3 equal columns when total-uploaded-token cell is enabled, or 2 equal columns when disabled */
 #chat .mes[is_user="true"] .mes_block > .ch_name .mlm-mes-meta > .mes_timer,
 #chat .mes .mes_block > .ch_name .mlm-mes-meta > .mlm-hidden-user-timer {
     display: none !important;
 }
 
-#chat .mes[is_user="true"] .mes_block > .ch_name .mlm-mes-meta {
+#chat .mes[is_user="true"] .mes_block > .ch_name .mlm-mes-meta:not(.mlm-user-three-col) {
     grid-auto-flow: row !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+#chat .mes[is_user="true"] .mes_block > .ch_name .mlm-mes-meta.mlm-user-three-col {
+    grid-auto-flow: row !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
 }
 
 body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mesAvatarWrapper :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay) {

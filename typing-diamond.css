@@ -67,8 +67,7 @@ body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator .svg_dots 
 
 body.mlm-active.mlm-typing-diamond #chat #mlm_typing_indicator::before,
 body.mlm-active.mlm-typing-diamond #chat #typing_indicator::before,
-body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator::before,
-body.mlm-active.mlm-typing-diamond #send_form.mlm-inbox-typing-active #mlm_inbox_typing_slot .mlm-inbox-typing-main::before {
+body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator::before {
     content: "" !important;
     display: inline-block !important;
     width: var(--mlm-diamond-size, 12px) !important;
@@ -80,19 +79,45 @@ body.mlm-active.mlm-typing-diamond #send_form.mlm-inbox-typing-active #mlm_inbox
     animation: mlm-pure-shape-shift 2.4s infinite cubic-bezier(0.65, 0, 0.35, 1) !important;
 }
 
-/* ─── In-Box Input Replacement Mode (#send_form.mlm-inbox-typing-active) ──────── */
+/* Explicitly suppress left-side square<->circle inside input-replacement mode:
+   only the far-right native #mes_stop renders the single morphing square<->circle */
+body.mlm-active #send_form.mlm-inbox-typing-active #mlm_inbox_typing_slot::before,
+body.mlm-active #send_form.mlm-inbox-typing-active #mlm_inbox_typing_slot .mlm-inbox-typing-main::before {
+    content: none !important;
+    display: none !important;
+}
+
+/* ─── In-Box Input Replacement Mode (#send_form.mlm-inbox-typing-active) ──────── *
+ * Keeps #leftSendForm (☰) pinned at order:1 on the left, puts #mlm_inbox_typing_slot
+ * at order:2 in the exact middle slot of #send_textarea, and keeps #rightSendForm (□)
+ * at order:3 on the right.                                                         */
+
+body.mlm-active #send_form #leftSendForm {
+    order: 1 !important;
+}
+
+body.mlm-active #send_form #send_textarea {
+    order: 2 !important;
+}
+
+body.mlm-active #send_form #rightSendForm {
+    order: 3 !important;
+}
 
 body.mlm-active #send_form.mlm-inbox-typing-active #send_textarea {
     display: none !important;
 }
 
 body.mlm-active #send_form.mlm-inbox-typing-active #mlm_inbox_typing_slot {
+    order: 2 !important;
     flex: 1 1 auto !important;
     min-width: 0 !important;
-    min-height: 30px !important;
+    min-height: calc(var(--bottomFormBlockSize, 32px) + 2px) !important;
     display: flex !important;
     align-items: center !important;
-    padding: 4px 6px !important;
+    justify-content: center !important;
+    padding: 4px 8px !important;
+    margin: 0 !important;
     cursor: text !important;
     user-select: none !important;
     overflow: hidden !important;
@@ -103,13 +128,15 @@ body.mlm-active #send_form.mlm-inbox-typing-active #mlm_inbox_typing_slot {
 body.mlm-active #send_form.mlm-inbox-typing-active #mlm_inbox_typing_slot .mlm-inbox-typing-main {
     display: inline-flex !important;
     align-items: center !important;
-    gap: 8px !important;
+    justify-content: center !important;
+    gap: 0 !important;
     max-width: 100% !important;
     min-width: 0 !important;
+    text-align: center !important;
     color: var(--mlm-diamond-color, #F1F5F9) !important;
-    font-family: var(--mlm-font-typing, "Noto Serif SC", "Source Han Serif SC", system-ui, sans-serif) !important;
+    font-family: var(--mlm-font-typing, var(--mainFontFamily, system-ui, sans-serif)) !important;
     font-size: var(--mlm-typing-font-size, 15px) !important;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.4px;
     line-height: 1.35;
 }
 

@@ -25,6 +25,7 @@ const CLASS_TEXT_JUSTIFY   = 'mlm-text-justify';
 const CLASS_HIDE_SCROLLBAR = 'mlm-hide-scrollbar';
 const CLASS_MES_TINT       = 'mlm-mes-tint';
 const CLASS_LAST_MES_BEAM  = 'mlm-last-mes-beam';
+const CLASS_LAST_BEAM_GEN  = 'mlm-last-beam-gen-only';
 const CLASS_RIPPLE         = 'mlm-ripple-avatar';
 const CLASS_RIPPLE_FEATHER = 'mlm-ripple-feather';
 const CLASS_RIPPLE_NO_USER = 'mlm-ripple-hide-user';
@@ -59,6 +60,7 @@ const ALL_MANAGED_CLASSES = [
     CLASS_HIDE_SCROLLBAR,
     CLASS_MES_TINT,
     CLASS_LAST_MES_BEAM,
+    CLASS_LAST_BEAM_GEN,
     CLASS_RIPPLE,
     CLASS_RIPPLE_FEATHER,
     CLASS_RIPPLE_NO_USER,
@@ -180,7 +182,19 @@ function syncCssVariables(settings) {
     rootStyle.setProperty('--mlm-hazard-color-1', settings.hazardColor1 || DEFAULTS.hazardColor1);
     rootStyle.setProperty('--mlm-hazard-color-2', settings.hazardColor2 || DEFAULTS.hazardColor2);
     rootStyle.setProperty('--mlm-hazard-height', `${clampNumber(settings.hazardHeight, 2, 14, DEFAULTS.hazardHeight)}px`);
-    rootStyle.setProperty('--mlm-hazard-glow-size', `${clampNumber(settings.hazardGlowSize, 0, 24, DEFAULTS.hazardGlowSize)}px`);
+    const hazGlowSz = clampNumber(settings.hazardGlowSize, 0, 32, DEFAULTS.hazardGlowSize);
+    const hazGlowAlpha = +(clampNumber(settings.hazardGlowAlpha, 0, 100, DEFAULTS.hazardGlowAlpha) / 100).toFixed(2);
+    const hazSpeed = clampNumber(settings.hazardSpeed, 0, 8, DEFAULTS.hazardSpeed);
+    const hazGlowHex = settings.hazardGlowColor || DEFAULTS.hazardGlowColor;
+    rootStyle.setProperty('--mlm-hazard-glow-size', `${hazGlowSz}px`);
+    if (settings.hazardGlowEnabled !== false && hazGlowSz > 0 && hazGlowAlpha > 0) {
+        const core = hexToRgba(hazGlowHex, hazGlowAlpha);
+        const aura = hexToRgba(hazGlowHex, +(hazGlowAlpha * 0.48).toFixed(2));
+        rootStyle.setProperty('--mlm-hazard-shadow', `0 0 ${hazGlowSz}px ${core}, 0 0 ${(hazGlowSz * 1.75).toFixed(1)}px ${aura}`);
+    } else {
+        rootStyle.setProperty('--mlm-hazard-shadow', 'none');
+    }
+    rootStyle.setProperty('--mlm-hazard-anim', hazSpeed <= 0 ? 'none' : `mlm-hazard-scroll ${hazSpeed}s infinite linear`);
 
     // Module 2: Name & Timestamp
     const nameSz = clampNumber(settings.nameFontSize, 0, 30, 0);
@@ -215,6 +229,8 @@ function syncCssVariables(settings) {
     rootStyle.setProperty('--mlm-meta-id-glow', settings.metaIdGlowColor || DEFAULTS.metaIdGlowColor);
     rootStyle.setProperty('--mlm-meta-timer-color', settings.metaTimerColor || DEFAULTS.metaTimerColor);
     rootStyle.setProperty('--mlm-meta-timer-glow', settings.metaTimerGlowColor || DEFAULTS.metaTimerGlowColor);
+    rootStyle.setProperty('--mlm-meta-upload-color', settings.metaUploadColor || DEFAULTS.metaUploadColor);
+    rootStyle.setProperty('--mlm-meta-upload-glow', settings.metaUploadGlowColor || DEFAULTS.metaUploadGlowColor);
     rootStyle.setProperty('--mlm-meta-token-color', settings.metaTokenColor || DEFAULTS.metaTokenColor);
     rootStyle.setProperty('--mlm-meta-token-glow', settings.metaTokenGlowColor || DEFAULTS.metaTokenGlowColor);
 
@@ -247,10 +263,27 @@ function syncCssVariables(settings) {
     rootStyle.setProperty('--mlm-global-blur', `${globalBlur}px`);
     rootStyle.setProperty('--mlm-global-blur-num', String(globalBlur));
     rootStyle.setProperty('--mlm-input-backdrop-blur', `${inputBlur}px`);
-    rootStyle.setProperty('--mlm-last-beam-color', settings.lastMesBeamColor || DEFAULTS.lastMesBeamColor);
-    rootStyle.setProperty('--mlm-last-beam-speed', `${clampNumber(settings.lastMesBeamSpeed, 0.8, 10, DEFAULTS.lastMesBeamSpeed)}s`);
-    rootStyle.setProperty('--mlm-last-beam-radius', `${clampNumber(settings.lastMesBeamRadius, 0, 20, DEFAULTS.lastMesBeamRadius)}px`);
-    rootStyle.setProperty('--mlm-last-beam-glow', `${clampNumber(settings.lastMesBeamGlow, 0, 30, DEFAULTS.lastMesBeamGlow)}px`);
+    const lastColor1 = settings.lastMesBeamColor || DEFAULTS.lastMesBeamColor;
+    const lastColor2 = settings.lastMesBeamColor2 || DEFAULTS.lastMesBeamColor2;
+    const lastMode = settings.lastMesBeamMode || 'beam_sweep';
+    const lastGlowSz = clampNumber(settings.lastMesBeamGlow, 0, 32, DEFAULTS.lastMesBeamGlow);
+    const lastGlowAlpha = +(clampNumber(settings.lastMesBeamGlowAlpha, 0, 100, DEFAULTS.lastMesBeamGlowAlpha) / 100).toFixed(2);
+    rootStyle.setProperty('--mlm-last-beam-color', lastColor1);
+    rootStyle.setProperty('--mlm-last-beam-color-2', lastColor2);
+    rootStyle.setProperty('--mlm-last-beam-width', `${clampNumber(settings.lastMesBeamWidth, 1, 5, DEFAULTS.lastMesBeamWidth)}px`);
+    rootStyle.setProperty('--mlm-last-beam-speed', `${clampNumber(settings.lastMesBeamSpeed, 0.8, 12, DEFAULTS.lastMesBeamSpeed)}s`);
+    rootStyle.setProperty('--mlm-last-beam-radius', `${clampNumber(settings.lastMesBeamRadius, 0, 24, DEFAULTS.lastMesBeamRadius)}px`);
+    rootStyle.setProperty('--mlm-last-beam-glow', `${lastGlowSz}px`);
+    if (lastGlowSz > 0 && lastGlowAlpha > 0) {
+        const useDualGlow = (lastMode === 'dual_sweep' || lastMode === 'conic_chase' || lastMode === 'dual_breathe' || lastMode === 'static_neon');
+        const g1 = lastMode === 'janitor_oklch' ? hexToRgba('#a855f7', lastGlowAlpha) : hexToRgba(lastColor1, lastGlowAlpha);
+        const g2 = lastMode === 'janitor_oklch'
+            ? hexToRgba('#22d3ee', +(lastGlowAlpha * 0.55).toFixed(2))
+            : hexToRgba(useDualGlow ? lastColor2 : lastColor1, +(lastGlowAlpha * 0.55).toFixed(2));
+        rootStyle.setProperty('--mlm-last-beam-shadow', `0 0 ${lastGlowSz}px ${g1}, inset 0 0 ${(lastGlowSz * 0.72).toFixed(1)}px ${g2}`);
+    } else {
+        rootStyle.setProperty('--mlm-last-beam-shadow', 'none');
+    }
 
     rootStyle.setProperty('--mlm-body-line-height', String(clampNumber(settings.bodyLineHeight, 1.2, 2.2, DEFAULTS.bodyLineHeight)));
     rootStyle.setProperty('--mlm-body-para-gap', `${clampNumber(settings.bodyParaGap, 0.2, 2.5, DEFAULTS.bodyParaGap)}em`);
@@ -305,6 +338,7 @@ function computeExpectedBodyClasses(settings) {
         [CLASS_HIDE_SCROLLBAR]: layoutOn && !!settings.hideScrollbarEnabled,
         [CLASS_MES_TINT]:       layoutOn && !!settings.mesBgTintEnabled,
         [CLASS_LAST_MES_BEAM]:  layoutOn && !!settings.lastMesBeamEnabled,
+        [CLASS_LAST_BEAM_GEN]:  layoutOn && !!settings.lastMesBeamEnabled && !!settings.lastMesOnlyGenerating,
         [CLASS_RIPPLE]:         rippleOn,
         [CLASS_RIPPLE_FEATHER]: featherOn,
         [CLASS_RIPPLE_NO_USER]: hideUserOn,
@@ -344,8 +378,10 @@ function syncBodyClasses(settings) {
         const active = !_disabledByHook && !!settings.enabled;
         if (active) {
             document.body.dataset.mlmInputFx = settings.inputBorderMode || 'classic_dual_rgb';
+            document.body.dataset.mlmLastFx = settings.lastMesBeamMode || 'beam_sweep';
         } else {
             delete document.body.dataset.mlmInputFx;
+            delete document.body.dataset.mlmLastFx;
         }
     } finally {
         _isSyncingBody = false;
@@ -377,6 +413,8 @@ function syncModules(settings) {
             modelBadgeDisplay:      settings.modelBadgeDisplay,
             modelGridMode:          settings.modelGridMode,
             modelPreferNativeExtra: !!settings.modelPreferNativeExtra,
+            userShowPromptTokens:   settings.userShowPromptTokens !== false,
+            userPromptTokenFormat:  settings.userPromptTokenFormat || 'arrow_full',
         });
     } else {
         deactivateMesMeta();
@@ -385,7 +423,7 @@ function syncModules(settings) {
     if (active && settings.builtinTypingEnabled) {
         activateTypingIndicator({
             builtinEnabled:  !!settings.builtinTypingEnabled,
-            placement:       settings.typingPlacement || 'chat_bottom',
+            placement:       settings.typingPlacement || 'replace_input',
             customText:      settings.typingCustomText,
             hideOnStream:    !!settings.typingHideOnStream,
             showElapsed:     !!settings.typingShowElapsed,

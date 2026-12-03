@@ -17,6 +17,8 @@ const META_ROW_CLASS        = 'mlm-mes-meta';
 const MODEL_ROW_CLASS       = 'mlm-model-row';
 const HAS_MODEL_CLASS       = 'mlm-has-model-cell';
 const USER_TWO_COL_CLASS    = 'mlm-user-two-col';
+const USER_THREE_COL_CLASS  = 'mlm-user-three-col';
+const USER_PROMPT_TOK_CLASS = 'mlm-user-prompt-tokens';
 const HIDDEN_USER_TMR_CLASS = 'mlm-hidden-user-timer';
 const MODEL_CELL_CLASS      = 'mlm-model-cell';
 const RIGHT_CLASS           = 'mlm-avatar-right';
@@ -59,6 +61,15 @@ let _modelIconId         = 'builtin:gemini-4color';
 let _modelBadgeDisplay   = 'icon_and_name';
 let _modelGridMode       = 'smart';
 let _modelPreferNative   = false;
+
+let _userShowPromptTokens    = true;
+let _userPromptTokenFormat   = 'arrow_full'; // 'arrow_full' | 'plain_full' | 'arrow_k'
+let _hostRefsLoaded          = false;
+let _hostScriptMod           = null;
+let _hostItemizedMod         = null;
+let _hostOpenAiMod           = null;
+let _pendingBackfillIds      = new Set();
+let _captureEpoch            = 0;
 
 let _isGenerating    = false;
 let _genStartMs      = 0;
@@ -542,14 +553,283 @@ function processSingleMessage(mes) {
         }
     });
 
-    // Enforce strict 2-column layout on user messages (SillyTavern keeps an empty .mes_timer in user DOM)
+    // User messages: hide empty native .mes_timer and apply 3-col (with total uploaded prompt tokens) or 2-col layout
     const isUser = mes.getAttribute('is_user') === 'true';
-    metaRow.classList.toggle(USER_TWO_COL_CLASS, isUser);
     metaRow.querySelectorAll(':scope > .mes_timer').forEach((timerEl) => {
         timerEl.classList.toggle(HIDDEN_USER_TMR_CLASS, isUser);
     });
+    syncUserPromptTokensCell(mes, metaRow, isUser);
 
     syncModelBadgeCell(mes, hostContainer, metaRow);
+}
+
+function ensureHostPromptRefs() {
+    if (_hostRefsLoaded) return;
+    _hostRefsLoaded = true;
+    // Dynamic host imports (safe no-op in isolated sandboxes)
+    import('/script.js').then((m) => {
+        _hostScriptMod = m;
+        if (_active && _userShowPromptTokens) refreshMesMeta();
+    }).catch(() => {});
+    import('/scripts/itemized-prompts.js').then((m) => {
+        _hostItemizedMod = m;
+        if (_active && _userShowPromptTokens) refreshMesMeta();
+    }).catch(() => {});
+    import('/scripts/openai.js').then((m) => {
+        _hostOpenAiMod = m;
+    }).catch(() => {});
+}
+
+function getHostItemizedPromptsArray() {
+    if (Array.isArray(_hostItemizedMod?.itemizedPrompts)) return _hostItemizedMod.itemizedPrompts;
+    if (Array.isArray(_hostScriptMod?.itemizedPrompts)) return _hostScriptMod.itemizedPrompts;
+    return null;
+}
+
+function getHostPromptManagerTotal() {
+    const pm = _hostOpenAiMod?.promptManager;
+    if (!pm) return 0;
+    const direct = Number(pm.tokenUsage);
+    if (Number.isFinite(direct) && direct > 0) return Math.round(direct);
+    const viaHandler = Number(pm.getTokenHandler?.()?.getTotal?.());
+    if (Number.isFinite(viaHandler) && viaHandler > 0) return Math.round(viaHandler);
+    const counts = pm.tokenHandler?.counts || pm.getTokenHandler?.()?.counts;
+    if (counts && typeof counts === 'object') {
+        let sum = 0;
+        for (const v of Object.values(counts)) {
+            const n = Number(v);
+            if (Number.isFinite(n) && n > 0) sum += n;
+        }
+        if (sum > 0) return Math.round(sum);
+    }
+    return 0;
+}
+
+function extractTextFromPromptPayload(payload) {
+    if (!payload) return { text: '', msgCount: 0 };
+    if (typeof payload === 'string') return { text: payload, msgCount: 1 };
+    const arr = Array.isArray(payload)
+        ? payload
+        : (Array.isArray(payload.chat) ? payload.chat : (Array.isArray(payload.prompt) ? payload.prompt : null));
+    if (!arr) {
+        if (typeof payload.prompt === 'string') return { text: payload.prompt, msgCount: 1 };
+        if (typeof payload.finalPrompt === 'string') return { text: payload.finalPrompt, msgCount: 1 };
+        return { text: '', msgCount: 0 };
+    }
+    const parts = [];
+    let msgCount = 0;
+    for (const item of arr) {
+        if (!item) continue;
+        msgCount++;
+        if (typeof item === 'string') {
+            parts.push(item);
+            continue;
+        }
+        const c = item.content;
+        if (typeof c === 'string') {
+            parts.push(c);
+        } else if (Array.isArray(c)) {
+            for (const sub of c) {
+                if (typeof sub === 'string') parts.push(sub);
+                else if (typeof sub?.text === 'string') parts.push(sub.text);
+            }
+        }
+        if (Array.isArray(item.tool_calls)) {
+            try { parts.push(JSON.stringify(item.tool_calls)); } catch {}
+        }
+    }
+    return { text: parts.join('\n'), msgCount };
+}
+
+function estimateTokensFallback(text, msgCount = 0) {
+    if (!text) return 0;
+    let cjk = 0;
+    let other = 0;
+    for (let i = 0; i < text.length; i++) {
+        const code = text.charCodeAt(i);
+        if (code >= 0x2E80 && code <= 0x9FFF) cjk++;
+        else other++;
+    }
+    return Math.max(1, Math.round(cjk * 0.75 + other * 0.28 + msgCount * 3));
+}
+
+async function countPromptPayloadTokensAsync(payload, allowLivePm = false) {
+    if (allowLivePm) {
+        const pmTotal = getHostPromptManagerTotal();
+        if (pmTotal > 0) return pmTotal;
+    }
+    const { text, msgCount } = extractTextFromPromptPayload(payload);
+    if (!text) return 0;
+    const ctx = globalThis.SillyTavern?.getContext?.();
+    if (typeof ctx?.getTokenCountAsync === 'function') {
+        try {
+            const rawCount = Number(await ctx.getTokenCountAsync(text, 0));
+            if (Number.isFinite(rawCount) && rawCount > 0) {
+                return Math.round(rawCount + msgCount * 3);
+            }
+        } catch {}
+    }
+    return estimateTokensFallback(text, msgCount);
+}
+
+function formatPromptTokenBadge(tokens) {
+    const n = Math.round(Number(tokens));
+    if (!Number.isFinite(n) || n <= 0) return '';
+    if (_userPromptTokenFormat === 'plain_full') return `${n}t`;
+    if (_userPromptTokenFormat === 'arrow_k') {
+        if (n >= 1000) {
+            return `↑${(n / 1000).toFixed(1).replace(/\.0$/, '')}kt`;
+        }
+        return `↑${n}t`;
+    }
+    return `↑${n}t`;
+}
+
+function findLatestUserMessageIndex(chatArr) {
+    if (!Array.isArray(chatArr)) return -1;
+    for (let i = chatArr.length - 1; i >= 0; i--) {
+        const m = chatArr[i];
+        if (m && m.is_user && !m.is_system) return i;
+    }
+    return -1;
+}
+
+function findChatEntryForMes(chatArr, mes) {
+    if (!Array.isArray(chatArr) || !mes) return { idx: -1, entry: null };
+    const rawId = Number(mes.getAttribute('mesid'));
+    if (Number.isFinite(rawId)) {
+        if (chatArr[rawId] && chatArr[rawId].is_user) {
+            return { idx: rawId, entry: chatArr[rawId] };
+        }
+        const byField = chatArr.findIndex(m => Number(m?.mesid) === rawId && m?.is_user);
+        if (byField !== -1) return { idx: byField, entry: chatArr[byField] };
+    }
+    return { idx: -1, entry: null };
+}
+
+function recordPromptTokensOnUserFloor(userIdx, userEntry, totalTokens) {
+    const rounded = Math.round(Number(totalTokens));
+    if (!userEntry || !Number.isFinite(rounded) || rounded <= 0) return;
+    userEntry.extra ??= {};
+    userEntry.extra.mlm_prompt_tokens = rounded;
+
+    const chatEl = document.getElementById('chat');
+    if (!chatEl) return;
+    const mesIdAttr = userEntry.mesid !== undefined ? userEntry.mesid : userIdx;
+    const domMes = chatEl.querySelector(`.mes[is_user="true"][mesid="${mesIdAttr}"]`)
+        || Array.from(chatEl.querySelectorAll('.mes[is_user="true"]')).pop();
+    if (domMes) {
+        const metaRow = domMes.querySelector(`.${META_ROW_CLASS}`);
+        if (metaRow) syncUserPromptTokensCell(domMes, metaRow, true);
+    }
+}
+
+async function captureTurnPromptTokens(payload) {
+    if (!_active) return;
+    const myEpoch = ++_captureEpoch;
+    const ctx = globalThis.SillyTavern?.getContext?.();
+    const chatArr = ctx?.chat;
+    const uIdx = findLatestUserMessageIndex(chatArr);
+    if (uIdx === -1) return;
+    const userEntry = chatArr[uIdx];
+
+    const total = await countPromptPayloadTokensAsync(payload, true);
+    if (!_active || myEpoch !== _captureEpoch || total <= 0) return;
+    recordPromptTokensOnUserFloor(uIdx, userEntry, total);
+}
+
+function trySyncFromItemizedForUserIdx(chatArr, uIdx, userEntry) {
+    const itemized = getHostItemizedPromptsArray();
+    if (!itemized || !itemized.length || !Array.isArray(chatArr)) return 0;
+
+    let replyMesId = -1;
+    for (let k = uIdx + 1; k < chatArr.length; k++) {
+        const m = chatArr[k];
+        if (!m || m.is_system) continue;
+        if (m.is_user) break;
+        replyMesId = m.mesid !== undefined ? Number(m.mesid) : k;
+        break;
+    }
+    if (replyMesId < 0) return 0;
+
+    const hit = itemized.find(it => Number(it?.mesId) === replyMesId);
+    if (!hit) return 0;
+
+    const oaiTot = Number(hit.oaiTotalTokens);
+    if (Number.isFinite(oaiTot) && oaiTot > 0) {
+        const rounded = Math.round(oaiTot);
+        userEntry.extra ??= {};
+        userEntry.extra.mlm_prompt_tokens = rounded;
+        return rounded;
+    }
+
+    const raw = hit.rawPrompt || hit.finalPrompt;
+    if (raw && !_pendingBackfillIds.has(replyMesId)) {
+        _pendingBackfillIds.add(replyMesId);
+        countPromptPayloadTokensAsync(raw, false).then((cnt) => {
+            _pendingBackfillIds.delete(replyMesId);
+            if (cnt > 0 && _active) {
+                recordPromptTokensOnUserFloor(uIdx, userEntry, cnt);
+            }
+        }).catch(() => {
+            _pendingBackfillIds.delete(replyMesId);
+        });
+    }
+    return 0;
+}
+
+function syncUserPromptTokensCell(mes, metaRow, isUser) {
+    let cell = metaRow.querySelector(`:scope > .${USER_PROMPT_TOK_CLASS}`);
+    if (!isUser || !_userShowPromptTokens) {
+        if (cell) cell.remove();
+        metaRow.classList.remove(USER_THREE_COL_CLASS);
+        metaRow.classList.toggle(USER_TWO_COL_CLASS, isUser);
+        return;
+    }
+
+    ensureHostPromptRefs();
+    metaRow.classList.remove(USER_TWO_COL_CLASS);
+    metaRow.classList.add(USER_THREE_COL_CLASS);
+
+    if (!cell) {
+        cell = document.createElement('div');
+        cell.className = USER_PROMPT_TOK_CLASS;
+    }
+    const tokAnchor = metaRow.querySelector(':scope > .tokenCounterDisplay');
+    if (tokAnchor) {
+        if (cell.nextElementSibling !== tokAnchor) {
+            metaRow.insertBefore(cell, tokAnchor);
+        }
+    } else if (cell.parentElement !== metaRow) {
+        metaRow.appendChild(cell);
+    }
+
+    const ctx = globalThis.SillyTavern?.getContext?.();
+    const chatArr = ctx?.chat;
+    const { idx, entry } = findChatEntryForMes(chatArr, mes);
+
+    let promptTokens = Number(entry?.extra?.mlm_prompt_tokens || entry?.extra?.prompt_tokens || 0);
+    if ((!Number.isFinite(promptTokens) || promptTokens <= 0) && entry && idx >= 0) {
+        promptTokens = trySyncFromItemizedForUserIdx(chatArr, idx, entry);
+    }
+
+    let label = formatPromptTokenBadge(promptTokens);
+    if (!label) {
+        const latestU = findLatestUserMessageIndex(chatArr);
+        if (_isGenerating && idx !== -1 && idx === latestU) {
+            label = '↑...';
+        } else {
+            label = '--';
+        }
+    }
+
+    if (cell.textContent !== label) {
+        cell.textContent = label;
+    }
+    cell.dataset.compact = label.length >= 7 ? '1' : '0';
+    cell.title = promptTokens > 0
+        ? `本轮发送总上下文 Token：${Math.round(promptTokens)}`
+        : '本轮发送总上下文 Token（生成请求组装后自动记录）';
 }
 
 function restoreStatsForMessage(mes) {
@@ -562,7 +842,8 @@ function restoreStatsForMessage(mes) {
     const metaRow = chName.querySelector(`.${META_ROW_CLASS}`);
     if (metaRow) {
         clearLiveMotionOnRow(metaRow);
-        metaRow.querySelectorAll(`:scope > .${MODEL_CELL_CLASS}`).forEach(n => n.remove());
+        metaRow.querySelectorAll(`:scope > .${MODEL_CELL_CLASS}, :scope > .${USER_PROMPT_TOK_CLASS}`).forEach(n => n.remove());
+        metaRow.classList.remove(USER_THREE_COL_CLASS, USER_TWO_COL_CLASS);
         if (wrapper) {
             Array.from(metaRow.querySelectorAll(STAT_SELECTOR)).forEach((node) => {
                 delete node.dataset.mlmRelocated;
@@ -597,10 +878,21 @@ function onGenStart(type, _params, dryRun) {
         _isGenerating = true;
         _genStartMs = Date.now();
     }
+    refreshMesMeta();
     applySchemeBMotionToActiveBotMessage();
     if (_liveMotionOn && _relocateEnabled) {
         startGenTicker();
     }
+}
+
+function onPromptReadyEvent(eventData) {
+    if (!eventData || eventData.dryRun) return;
+    captureTurnPromptTokens(eventData.chat || eventData.prompt || eventData);
+}
+
+function onGenerateAfterDataEvent(generateData, dryRun) {
+    if (dryRun || !generateData) return;
+    captureTurnPromptTokens(generateData.prompt || generateData);
 }
 
 function onStreamTick() {
@@ -616,6 +908,10 @@ function onGenEnd() {
     _genStartMs = 0;
     stopGenTicker();
     refreshMesMeta();
+    // Pick up itemizedPrompts (oaiTotalTokens) right after finishGenerating() pushes additionalPromptStuff
+    setTimeout(() => {
+        if (_active && _userShowPromptTokens) refreshMesMeta();
+    }, 120);
 }
 
 function bindHostEvents() {
@@ -631,8 +927,10 @@ function bindHostEvents() {
         [eventTypes.USER_MESSAGE_RENDERED,      () => refreshMesMeta()],
         [eventTypes.MESSAGE_SWIPED,             () => refreshMesMeta()],
         [eventTypes.MESSAGE_UPDATED,            () => refreshMesMeta()],
-        [eventTypes.CHAT_CHANGED,               () => onGenEnd()],
-        [eventTypes.GENERATION_AFTER_COMMANDS,  onGenStart],
+        [eventTypes.CHAT_CHANGED,                 () => onGenEnd()],
+        [eventTypes.CHAT_COMPLETION_PROMPT_READY, onPromptReadyEvent],
+        [eventTypes.GENERATE_AFTER_DATA,          onGenerateAfterDataEvent],
+        [eventTypes.GENERATION_AFTER_COMMANDS,    onGenStart],
         [eventTypes.GENERATION_STARTED,         onGenStart],
         [eventTypes.STREAM_TOKEN_RECEIVED,      onStreamTick],
         [eventTypes.GENERATION_STOPPED,         onGenEnd],
@@ -698,7 +996,8 @@ function ensureChatObserver() {
                 || target?.classList?.contains(HEADER_CARD_CLASS)
                 || target?.classList?.contains(DIAMOND_CELL_CLASS)
                 || target?.classList?.contains(MODEL_CELL_CLASS)
-                || target?.closest?.(`.${MODEL_CELL_CLASS}, .${MODEL_ROW_CLASS}, .mes_text, .mes_reasoning_details`)
+                || target?.classList?.contains(USER_PROMPT_TOK_CLASS)
+                || target?.closest?.(`.${MODEL_CELL_CLASS}, .${MODEL_ROW_CLASS}, .${USER_PROMPT_TOK_CLASS}, .mes_text, .mes_reasoning_details`)
             ) {
                 continue;
             }
@@ -738,6 +1037,9 @@ export function activateMesMeta(options = {}) {
     _modelBadgeDisplay = options.modelBadgeDisplay || 'icon_and_name';
     _modelGridMode     = options.modelGridMode || 'smart';
     _modelPreferNative = !!options.modelPreferNativeExtra;
+
+    _userShowPromptTokens  = options.userShowPromptTokens !== false;
+    _userPromptTokenFormat = options.userPromptTokenFormat || 'arrow_full';
 
     if (_active) {
         syncHiddenActionsStylesheet();

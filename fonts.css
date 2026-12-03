@@ -118,7 +118,7 @@ body.mlm-active.mlm-font-timestamp-on #chat .mes .ch_name small.timestamp {
     font-family: var(--mlm-font-timestamp) !important;
 }
 
-body.mlm-active.mlm-font-meta-on #chat .mes :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer) {
+body.mlm-active.mlm-font-meta-on #chat .mes :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer, .mlm-user-prompt-tokens) {
     font-family: var(--mlm-font-meta) !important;
 }
 

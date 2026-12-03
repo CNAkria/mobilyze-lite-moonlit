@@ -36,7 +36,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             12,
+    schemaVersion:             13,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -48,10 +48,15 @@ export const DEFAULTS = Object.freeze({
     globalBlurEnabled:         false,
     globalBlurStrength:        10,
     lastMesBeamEnabled:        true,
+    lastMesBeamMode:           'beam_sweep',
+    lastMesOnlyGenerating:     false,
     lastMesBeamColor:          '#ffffff',
+    lastMesBeamColor2:         '#be5aff',
+    lastMesBeamWidth:          2,
     lastMesBeamSpeed:          3,
     lastMesBeamRadius:         10,
     lastMesBeamGlow:           14,
+    lastMesBeamGlowAlpha:      42,
     avatarZoomDesktop:         true,
     avatarZoomMobile:          true,
 
@@ -93,10 +98,14 @@ export const DEFAULTS = Object.freeze({
     cardBlur:                  5,
     cardGlowSize:              10,
     hazardBarEnabled:          true,
+    hazardGlowEnabled:         true,
     hazardColor1:              '#ffd700',
     hazardColor2:              '#000000',
+    hazardGlowColor:           '#ffd700',
     hazardHeight:              6,
     hazardGlowSize:            10,
+    hazardGlowAlpha:           65,
+    hazardSpeed:               1.5,
 
     // Module 2: Character / User Name & Timestamp
     fontName:                  '',
@@ -127,6 +136,8 @@ export const DEFAULTS = Object.freeze({
     actionsGlowSize:           6,
 
     fontMeta:                  '',
+    userShowPromptTokens:      true,
+    userPromptTokenFormat:     'arrow_full',
     metaSize3Col:              20,
     metaSize4Col:              13.5,
     metaGlowSize:              5,
@@ -134,6 +145,8 @@ export const DEFAULTS = Object.freeze({
     metaIdGlowColor:           '#00e5ff',
     metaTimerColor:            '#ff003c',
     metaTimerGlowColor:        '#ff003c',
+    metaUploadColor:           '#ffaa00',
+    metaUploadGlowColor:       '#ffaa00',
     metaTokenColor:            '#62ff00',
     metaTokenGlowColor:        '#9d00ff',
 
@@ -156,7 +169,7 @@ export const DEFAULTS = Object.freeze({
 
     // Module 5: Fused Built-in Typing Indicator & Scheme B Diamond
     builtinTypingEnabled:      true,
-    typingPlacement:           'chat_bottom',
+    typingPlacement:           'replace_input',
     liveMetaMotionEnabled:     true,
     enhanceTypingIndicator:    true,
     typingHideOnStream:        false,
@@ -262,11 +275,12 @@ export function getSettings() {
         settings.schemaVersion = 4;
         dirty = true;
     }
-    if ((settings.schemaVersion ?? 1) < 12) {
+    if ((settings.schemaVersion ?? 1) < 13) {
         if ('prevNativeAvatarStyle' in settings) {
             delete settings.prevNativeAvatarStyle;
         }
-        settings.schemaVersion = 12;
+        settings.typingPlacement = 'replace_input';
+        settings.schemaVersion = 13;
         dirty = true;
     }
 
@@ -435,7 +449,7 @@ function injectSettingsPanelHtml() {
 
             <!-- 模块 1：全局布局 · 正文左右对称与无滚动条 -->
             <details class="mlm-mod-card">
-                <summary>① 全局布局 · 正文对称 · 真无滚动条 · 尾楼流光</summary>
+                <summary>① 全局布局 · 正文对称 · 真无滚动条</summary>
                 <div class="mlm-mod-body">
                     <label class="checkbox_label flexGap5">
                         <input type="checkbox" id="mlm-text-justify">
@@ -472,18 +486,41 @@ function injectSettingsPanelHtml() {
                         <input type="checkbox" id="mlm-relocate-meta">
                         <span>将楼层/耗时/Token 移至操作栏下方排布</span>
                     </label>
+                </div>
+            </details>
 
-                    <div class="mlm-section-title" style="margin:6px 0 2px;">最后一条消息流光灯带（对应原 CSS【18】）</div>
+            <!-- 独立模块：尾楼发光与流光灯效引擎（最后一条消息发光） -->
+            <details class="mlm-mod-card">
+                <summary>★ 尾楼发光与流光灯效引擎（最后一条消息发光）</summary>
+                <div class="mlm-mod-body">
                     <label class="checkbox_label flexGap5">
                         <input type="checkbox" id="mlm-last-beam-enabled">
-                        <span>启用最后一条消息流光描边与外辉光</span>
+                        <span>启用最后一条消息发光边框与辉光（自动留出防裁切安全距）</span>
+                    </label>
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">灯效模式</span>
+                        <select class="mlm-font-select" id="mlm-last-beam-mode">
+                            <option value="beam_sweep">经典原版【18】· 斜向单色扫掠流光</option>
+                            <option value="dual_sweep">极光交织 · 双色斜向扫掠流光</option>
+                            <option value="conic_chase">环绕追光 · 双色 360° 旋转追光灯带</option>
+                            <option value="janitor_oklch">全彩光谱 · Janitor 同款 OKLCH 彩虹流光</option>
+                            <option value="dual_breathe">柔光脉冲 · 双色正弦呼吸光框</option>
+                            <option value="static_neon">静默常亮 · 双色霓虹描边（零动画开销）</option>
+                        </select>
+                    </div>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-last-beam-only-gen">
+                        <span>仅在 AI 思考 / 流式生成时点亮尾楼（生成结束自动熄灭）</span>
                     </label>
                     <div class="mlm-color-grid">
-                        ${renderColorCell('mlm-last-beam-color', '尾楼灯带颜色')}
+                        ${renderColorCell('mlm-last-beam-color', '主灯效色 A')}
+                        ${renderColorCell('mlm-last-beam-color-2', '副灯效色 B（双色模式）')}
                     </div>
-                    ${renderSlider('mlm-last-beam-speed', '灯带流转周期（越小越快）', 0.8, 10, 0.2, 's')}
-                    ${renderSlider('mlm-last-beam-radius', '尾楼外框圆角', 0, 20, 1, 'px')}
-                    ${renderSlider('mlm-last-beam-glow', '尾楼外辉光半径', 0, 30, 1, 'px')}
+                    ${renderSlider('mlm-last-beam-width', '尾楼发光边框粗细', 1, 5, 0.5, 'px')}
+                    ${renderSlider('mlm-last-beam-speed', '灯效流转 / 呼吸周期（越小越快）', 0.8, 12, 0.2, 's')}
+                    ${renderSlider('mlm-last-beam-radius', '尾楼外框圆角大小', 0, 24, 1, 'px')}
+                    ${renderSlider('mlm-last-beam-glow', '尾楼内外辉光扩散半径', 0, 32, 1, 'px')}
+                    ${renderSlider('mlm-last-beam-glow-alpha', '尾楼辉光强度 / 不透明度', 0, 100, 1, '%')}
                 </div>
             </details>
 
@@ -512,7 +549,7 @@ function injectSettingsPanelHtml() {
 
             <!-- 模块 3：头部卡片框、分割线透明度与警戒条 -->
             <details class="mlm-mod-card">
-                <summary>③ 头部毛玻璃卡片框 · 分割线透明度 · 警戒条</summary>
+                <summary>③ 头部毛玻璃卡片框 · 分割线透明度 · 警戒条发光</summary>
                 <div class="mlm-mod-body">
                     <label class="checkbox_label"><input type="checkbox" id="mlm-header-card-enabled"><span>启用头部毛玻璃卡片与横竖细分割线（与左立绘平齐）</span></label>
                     <label class="checkbox_label"><input type="checkbox" id="mlm-header-hover-enabled"><span>启用卡片与单元格悬停/点按流光交互</span></label>
@@ -529,13 +566,19 @@ function injectSettingsPanelHtml() {
                     ${renderSlider('mlm-card-border-w', '左右发光边线粗细', 1, 6, 0.5, 'px')}
                     ${renderSlider('mlm-card-radius', '卡片圆角大小', 0, 16, 1, 'px')}
                     ${renderSlider('mlm-card-glow-size', '卡片边缘发光半径', 0, 28, 1, 'px')}
+
+                    <div class="mlm-section-title" style="margin:6px 0 2px;">全宽警戒条与警戒条发光</div>
                     <label class="checkbox_label"><input type="checkbox" id="mlm-hazard-bar-enabled"><span>启用全宽滚动警戒条</span></label>
+                    <label class="checkbox_label"><input type="checkbox" id="mlm-hazard-glow-enabled"><span>启用警戒条外发光灯效（可独立开关与换色）</span></label>
                     <div class="mlm-color-grid">
                         ${renderColorCell('mlm-hazard-color-1', '警戒条主色')}
                         ${renderColorCell('mlm-hazard-color-2', '警戒条间隔色')}
+                        ${renderColorCell('mlm-hazard-glow-color', '警戒条发光色')}
                     </div>
                     ${renderSlider('mlm-hazard-height', '警戒条粗细高度', 2, 14, 1, 'px')}
-                    ${renderSlider('mlm-hazard-glow-size', '警戒条发光半径', 0, 24, 1, 'px')}
+                    ${renderSlider('mlm-hazard-glow-size', '警戒条发光扩散半径', 0, 32, 1, 'px')}
+                    ${renderSlider('mlm-hazard-glow-alpha', '警戒条发光强度 / 不透明度', 0, 100, 1, '%')}
+                    ${renderSlider('mlm-hazard-speed', '警戒条滚动周期 (0s=静止不滚)', 0, 8, 0.1, 's')}
                 </div>
             </details>
 
@@ -566,7 +609,7 @@ function injectSettingsPanelHtml() {
 
             <!-- 模块 5：第二排操作图标栏 & 底部统计栏 -->
             <details class="mlm-mod-card">
-                <summary>⑤ 第二排操作图标栏 &amp; 底部统计栏 (AI三格 / 用户二格)</summary>
+                <summary>⑤ 第二排操作图标栏 &amp; 底部统计栏 (AI三格 / 用户三格总上传Token)</summary>
                 <div class="mlm-mod-body">
                     <div style="font-size:0.86em;font-weight:700;opacity:0.9;">第二排操作图标显隐与样式 (A文 / 👁 / 📎 / ⚑ / ⑂ / ✂ / ❐ / ✎)</div>
                     <label class="checkbox_label">
@@ -592,15 +635,29 @@ function injectSettingsPanelHtml() {
                     ${renderSlider('mlm-actions-idle-glow-size', '图标常态发光半径', 0, 14, 0.5, 'px')}
                     ${renderSlider('mlm-actions-glow-size', '图标悬停发光半径', 0, 20, 0.5, 'px')}
 
-                    <div class="mlm-section-title" style="margin:6px 0 2px;">底部统计数字（AI: #楼层/耗时/Token · 用户: #楼层/Token 二等分）</div>
+                    <div class="mlm-section-title" style="margin:6px 0 2px;">底部统计数字（AI: #楼层/耗时/Token · 用户: #楼层/总上传Token/单条Token）</div>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-user-show-prompt-tokens">
+                        <span>用户栏变为三等分 · 中间格显示本轮发送总上下文 Token（关则恢复二等分）</span>
+                    </label>
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">总上传格式</span>
+                        <select class="mlm-font-select" id="mlm-user-prompt-token-format">
+                            <option value="arrow_full">上行箭头 + 完整数字（↑24680t）</option>
+                            <option value="plain_full">纯完整数字（24680t）</option>
+                            <option value="arrow_k">千位紧凑缩写（↑24.7kt）</option>
+                        </select>
+                    </div>
                     ${renderFontRow('mlm-font-meta', '统计数字字体')}
                     <div class="mlm-color-grid">
                         ${renderColorCell('mlm-meta-id-color', '#楼层文字色')}
                         ${renderColorCell('mlm-meta-id-glow', '#楼层发光色')}
-                        ${renderColorCell('mlm-meta-timer-color', '耗时文字色')}
-                        ${renderColorCell('mlm-meta-timer-glow', '耗时发光色')}
-                        ${renderColorCell('mlm-meta-token-color', 'Token文字色')}
-                        ${renderColorCell('mlm-meta-token-glow', 'Token发光色')}
+                        ${renderColorCell('mlm-meta-timer-color', 'AI耗时文字色')}
+                        ${renderColorCell('mlm-meta-timer-glow', 'AI耗时发光色')}
+                        ${renderColorCell('mlm-meta-upload-color', '总上传文字色')}
+                        ${renderColorCell('mlm-meta-upload-glow', '总上传发光色')}
+                        ${renderColorCell('mlm-meta-token-color', '单条Token色')}
+                        ${renderColorCell('mlm-meta-token-glow', '单条Token光色')}
                     </div>
                     ${renderSlider('mlm-meta-size-3col', '三等分 / 用户二等分数字字号', 10, 26, 0.5, 'px')}
                     ${renderSlider('mlm-meta-size-4col', '四格同排时数字字号', 9, 22, 0.5, 'px')}
@@ -712,8 +769,8 @@ function injectSettingsPanelHtml() {
                     <div class="mlm-font-row" style="margin:2px 0;">
                         <span class="mlm-font-label">显示位置</span>
                         <select class="mlm-font-select" id="mlm-typing-placement">
+                            <option value="replace_input">内置替换输入框原文字（三横杠与右侧框圆原位保留）</option>
                             <option value="chat_bottom">聊天区底部独立行（传统位置）</option>
-                            <option value="replace_input">内置替换输入框原位显示（点按可临时切回打字）</option>
                         </select>
                     </div>
                     <label class="checkbox_label">
@@ -908,47 +965,50 @@ export function removeSettingsPanel() {
 }
 
 const BOOL_BINDINGS = [
-    ['#mlm-text-justify',           'textJustifyEnabled'],
-    ['#mlm-hide-scrollbar',         'hideScrollbarEnabled'],
-    ['#mlm-mes-tint-enabled',       'mesBgTintEnabled'],
-    ['#mlm-global-blur-enabled',    'globalBlurEnabled'],
-    ['#mlm-last-beam-enabled',      'lastMesBeamEnabled'],
-    ['#mlm-disable-wide',           'disableOnWideScreens'],
-    ['#mlm-wrap',                   'enableTextWrap'],
-    ['#mlm-relocate-meta',          'relocateMesMeta'],
-    ['#mlm-header-card-enabled',    'headerCardEnabled'],
-    ['#mlm-header-hover-enabled',   'headerHoverEnabled'],
-    ['#mlm-hazard-bar-enabled',     'hazardBarEnabled'],
-    ['#mlm-hide-actions-row',       'hideAllActionsRow'],
-    ['#mlm-actions-style-enabled',  'actionsStyleEnabled'],
-    ['#mlm-builtin-typing-enabled', 'builtinTypingEnabled'],
-    ['#mlm-typing-show-elapsed',    'typingShowElapsed'],
-    ['#mlm-typing-hide-on-stream',  'typingHideOnStream'],
-    ['#mlm-live-meta-motion',       'liveMetaMotionEnabled'],
-    ['#mlm-typing-diamond-enabled', 'enhanceTypingIndicator'],
-    ['#mlm-hide-native-q',          'hideNativeQuestionIcon'],
-    ['#mlm-body-spacing-enabled',   'bodySpacingEnabled'],
-    ['#mlm-body-style-enabled',     'bodyStyleEnabled'],
-    ['#mlm-input-focus-only',       'inputFocusOnly'],
-    ['#mlm-input-blur-enabled',     'inputBlurEnabled'],
-    ['#mlm-input-ph-enabled',       'inputPlaceholderEnabled'],
-    ['#mlm-input-ph-style-enabled', 'inputPlaceholderStyleEnabled'],
-    ['#mlm-fuse-wand-enabled',      'leftFuseWandEnabled'],
-    ['#mlm-hide-lowfreq-opts',      'hideLowFreqOptions'],
-    ['#mlm-ripple-enabled',         'rippleAvatarEnabled'],
-    ['#mlm-ripple-original',        'rippleUseOriginalAvatar'],
-    ['#mlm-ripple-feather',         'rippleFeatherEnabled'],
-    ['#mlm-ripple-hide-user',       'rippleHideUserAvatar'],
-    ['#mlm-avatarzoom-desktop',     'avatarZoomDesktop'],
-    ['#mlm-avatarzoom-mobile',      'avatarZoomMobile'],
-    ['#mlm-feather-bot-top',        'featherBotTop'],
-    ['#mlm-feather-bot-bottom',     'featherBotBottom'],
-    ['#mlm-feather-bot-left',       'featherBotLeft'],
-    ['#mlm-feather-bot-right',      'featherBotRight'],
-    ['#mlm-feather-user-top',       'featherUserTop'],
-    ['#mlm-feather-user-bottom',    'featherUserBottom'],
-    ['#mlm-feather-user-left',      'featherUserLeft'],
-    ['#mlm-feather-user-right',     'featherUserRight'],
+    ['#mlm-text-justify',             'textJustifyEnabled'],
+    ['#mlm-hide-scrollbar',           'hideScrollbarEnabled'],
+    ['#mlm-mes-tint-enabled',         'mesBgTintEnabled'],
+    ['#mlm-global-blur-enabled',      'globalBlurEnabled'],
+    ['#mlm-last-beam-enabled',        'lastMesBeamEnabled'],
+    ['#mlm-last-beam-only-gen',       'lastMesOnlyGenerating'],
+    ['#mlm-disable-wide',             'disableOnWideScreens'],
+    ['#mlm-wrap',                     'enableTextWrap'],
+    ['#mlm-relocate-meta',            'relocateMesMeta'],
+    ['#mlm-header-card-enabled',      'headerCardEnabled'],
+    ['#mlm-header-hover-enabled',     'headerHoverEnabled'],
+    ['#mlm-hazard-bar-enabled',       'hazardBarEnabled'],
+    ['#mlm-hazard-glow-enabled',      'hazardGlowEnabled'],
+    ['#mlm-hide-actions-row',         'hideAllActionsRow'],
+    ['#mlm-actions-style-enabled',    'actionsStyleEnabled'],
+    ['#mlm-user-show-prompt-tokens',  'userShowPromptTokens'],
+    ['#mlm-builtin-typing-enabled',   'builtinTypingEnabled'],
+    ['#mlm-typing-show-elapsed',      'typingShowElapsed'],
+    ['#mlm-typing-hide-on-stream',    'typingHideOnStream'],
+    ['#mlm-live-meta-motion',         'liveMetaMotionEnabled'],
+    ['#mlm-typing-diamond-enabled',   'enhanceTypingIndicator'],
+    ['#mlm-hide-native-q',            'hideNativeQuestionIcon'],
+    ['#mlm-body-spacing-enabled',     'bodySpacingEnabled'],
+    ['#mlm-body-style-enabled',       'bodyStyleEnabled'],
+    ['#mlm-input-focus-only',         'inputFocusOnly'],
+    ['#mlm-input-blur-enabled',       'inputBlurEnabled'],
+    ['#mlm-input-ph-enabled',         'inputPlaceholderEnabled'],
+    ['#mlm-input-ph-style-enabled',   'inputPlaceholderStyleEnabled'],
+    ['#mlm-fuse-wand-enabled',        'leftFuseWandEnabled'],
+    ['#mlm-hide-lowfreq-opts',        'hideLowFreqOptions'],
+    ['#mlm-ripple-enabled',           'rippleAvatarEnabled'],
+    ['#mlm-ripple-original',          'rippleUseOriginalAvatar'],
+    ['#mlm-ripple-feather',           'rippleFeatherEnabled'],
+    ['#mlm-ripple-hide-user',         'rippleHideUserAvatar'],
+    ['#mlm-avatarzoom-desktop',       'avatarZoomDesktop'],
+    ['#mlm-avatarzoom-mobile',        'avatarZoomMobile'],
+    ['#mlm-feather-bot-top',          'featherBotTop'],
+    ['#mlm-feather-bot-bottom',       'featherBotBottom'],
+    ['#mlm-feather-bot-left',         'featherBotLeft'],
+    ['#mlm-feather-bot-right',        'featherBotRight'],
+    ['#mlm-feather-user-top',         'featherUserTop'],
+    ['#mlm-feather-user-bottom',      'featherUserBottom'],
+    ['#mlm-feather-user-left',        'featherUserLeft'],
+    ['#mlm-feather-user-right',       'featherUserRight'],
 ];
 
 const ACTION_CONTROL_KEYS = new Set([
@@ -962,13 +1022,31 @@ const ACTION_CONTROL_KEYS = new Set([
     'actionsGlowSize',
 ]);
 
+const LAST_BEAM_CONTROL_KEYS = new Set([
+    'lastMesBeamColor',
+    'lastMesBeamColor2',
+    'lastMesBeamWidth',
+    'lastMesBeamSpeed',
+    'lastMesBeamRadius',
+    'lastMesBeamGlow',
+    'lastMesBeamGlowAlpha',
+]);
+
+const HAZARD_GLOW_CONTROL_KEYS = new Set([
+    'hazardGlowColor',
+    'hazardGlowSize',
+    'hazardGlowAlpha',
+]);
+
 const RANGE_BINDINGS = [
     ['#mlm-text-padding-x',         'textPaddingX',            0,   32,   'px', 0],
     ['#mlm-mes-bg-alpha',           'mesBgAlpha',              0,   50,   '%',  0],
     ['#mlm-global-blur-strength',   'globalBlurStrength',      0,   40,   'px', 0],
-    ['#mlm-last-beam-speed',        'lastMesBeamSpeed',        0.8, 10,   's',  1],
-    ['#mlm-last-beam-radius',       'lastMesBeamRadius',       0,   20,   'px', 0],
-    ['#mlm-last-beam-glow',         'lastMesBeamGlow',         0,   30,   'px', 0],
+    ['#mlm-last-beam-width',        'lastMesBeamWidth',        1,   5,    'px', 1],
+    ['#mlm-last-beam-speed',        'lastMesBeamSpeed',        0.8, 12,   's',  1],
+    ['#mlm-last-beam-radius',       'lastMesBeamRadius',       0,   24,   'px', 0],
+    ['#mlm-last-beam-glow',         'lastMesBeamGlow',         0,   32,   'px', 0],
+    ['#mlm-last-beam-glow-alpha',   'lastMesBeamGlowAlpha',    0,   100,  '%',  0],
     ['#mlm-card-divider-alpha',     'cardDividerAlpha',        0,   100,  '%',  0],
     ['#mlm-card-outer-alpha',       'cardOuterLineAlpha',      0,   100,  '%',  0],
     ['#mlm-card-bg-alpha',          'cardBgAlpha',             0,   95,   '%',  0],
@@ -977,7 +1055,9 @@ const RANGE_BINDINGS = [
     ['#mlm-card-radius',            'cardRadius',              0,   16,   'px', 0],
     ['#mlm-card-glow-size',         'cardGlowSize',            0,   28,   'px', 0],
     ['#mlm-hazard-height',          'hazardHeight',            2,   14,   'px', 0],
-    ['#mlm-hazard-glow-size',       'hazardGlowSize',          0,   24,   'px', 0],
+    ['#mlm-hazard-glow-size',       'hazardGlowSize',          0,   32,   'px', 0],
+    ['#mlm-hazard-glow-alpha',      'hazardGlowAlpha',         0,   100,  '%',  0],
+    ['#mlm-hazard-speed',           'hazardSpeed',             0,   8,    's',  1],
     ['#mlm-name-font-size',         'nameFontSize',            0,   30,   'px', 0],
     ['#mlm-name-glow-size',         'nameGlowSize',            0,   24,   'px', 0],
     ['#mlm-ts-font-size',           'tsFontSize',              10,  28,   'px', 1],
@@ -1024,6 +1104,7 @@ const COLOR_BINDINGS = [
     ['#mlm-card-divider-color',      'cardDividerColor'],
     ['#mlm-hazard-color-1',          'hazardColor1'],
     ['#mlm-hazard-color-2',          'hazardColor2'],
+    ['#mlm-hazard-glow-color',       'hazardGlowColor'],
     ['#mlm-name-color',              'nameColor'],
     ['#mlm-name-glow-color',         'nameGlowColor'],
     ['#mlm-ts-color',                'tsColor'],
@@ -1037,6 +1118,8 @@ const COLOR_BINDINGS = [
     ['#mlm-meta-id-glow',            'metaIdGlowColor'],
     ['#mlm-meta-timer-color',        'metaTimerColor'],
     ['#mlm-meta-timer-glow',         'metaTimerGlowColor'],
+    ['#mlm-meta-upload-color',       'metaUploadColor'],
+    ['#mlm-meta-upload-glow',        'metaUploadGlowColor'],
     ['#mlm-meta-token-color',        'metaTokenColor'],
     ['#mlm-meta-token-glow',         'metaTokenGlowColor'],
     ['#mlm-model-text-color',        'modelTextColor'],
@@ -1048,6 +1131,7 @@ const COLOR_BINDINGS = [
     ['#mlm-body-color',              'bodyColor'],
     ['#mlm-body-glow-color',         'bodyGlowColor'],
     ['#mlm-last-beam-color',         'lastMesBeamColor'],
+    ['#mlm-last-beam-color-2',       'lastMesBeamColor2'],
     ['#mlm-input-color-1',           'inputColor1'],
     ['#mlm-input-color-2',           'inputColor2'],
     ['#mlm-input-bg-color',          'inputBgColor'],
@@ -1072,7 +1156,7 @@ function formatRangeVal(num, unit, decimals) {
 
 function refreshTypingControls(settings) {
     const placeSel = document.getElementById('mlm-typing-placement');
-    if (placeSel) placeSel.value = settings.typingPlacement || 'chat_bottom';
+    if (placeSel) placeSel.value = settings.typingPlacement || 'replace_input';
 
     const mirrorChk = document.getElementById('mlm-input-replace-typing-mirror');
     if (mirrorChk) mirrorChk.checked = (settings.typingPlacement === 'replace_input');
@@ -1383,6 +1467,7 @@ function refreshActionVisControls(settings) {
 
 function formatSpecialRangeLabel(key, val, unit, dec) {
     if (key === 'nameFontSize' && val === 0) return '默认';
+    if (key === 'hazardSpeed' && val === 0) return '静止';
     if (key === 'modelRowOffset') {
         if (val === 0) return '0% (居中)';
         return (val > 0 ? `+${Math.round(val)}%` : `${Math.round(val)}%`);
@@ -1413,6 +1498,12 @@ export function syncSettingsDrawerUI() {
         const el = document.querySelector(sel);
         if (el && settings[key]) el.value = settings[key];
     }
+
+    const lastModeSel = document.getElementById('mlm-last-beam-mode');
+    if (lastModeSel) lastModeSel.value = settings.lastMesBeamMode || 'beam_sweep';
+
+    const promptTokFmtSel = document.getElementById('mlm-user-prompt-token-format');
+    if (promptTokFmtSel) promptTokFmtSel.value = settings.userPromptTokenFormat || 'arrow_full';
 
     const offsetWrap = document.getElementById('mlm-model-row-offset-wrap');
     if (offsetWrap) {
@@ -1487,6 +1578,14 @@ function bindSettingsPanelListeners() {
                 s.actionsStyleEnabled = true;
                 $('#mlm-actions-style-enabled').prop('checked', true);
             }
+            if (LAST_BEAM_CONTROL_KEYS.has(key) && !s.lastMesBeamEnabled) {
+                s.lastMesBeamEnabled = true;
+                $('#mlm-last-beam-enabled').prop('checked', true);
+            }
+            if (HAZARD_GLOW_CONTROL_KEYS.has(key) && !s.hazardGlowEnabled) {
+                s.hazardGlowEnabled = true;
+                $('#mlm-hazard-glow-enabled').prop('checked', true);
+            }
             if (key === 'globalBlurStrength' && !s.globalBlurEnabled) {
                 s.globalBlurEnabled = true;
                 $('#mlm-global-blur-enabled').prop('checked', true);
@@ -1512,6 +1611,14 @@ function bindSettingsPanelListeners() {
                 s.actionsStyleEnabled = true;
                 $('#mlm-actions-style-enabled').prop('checked', true);
             }
+            if (LAST_BEAM_CONTROL_KEYS.has(key) && !s.lastMesBeamEnabled) {
+                s.lastMesBeamEnabled = true;
+                $('#mlm-last-beam-enabled').prop('checked', true);
+            }
+            if (HAZARD_GLOW_CONTROL_KEYS.has(key) && !s.hazardGlowEnabled) {
+                s.hazardGlowEnabled = true;
+                $('#mlm-hazard-glow-enabled').prop('checked', true);
+            }
             if (key === 'inputPlaceholderColor' && !s.inputPlaceholderStyleEnabled) {
                 s.inputPlaceholderStyleEnabled = true;
                 $('#mlm-input-ph-style-enabled').prop('checked', true);
@@ -1519,6 +1626,28 @@ function bindSettingsPanelListeners() {
             notifySync();
         }).on('change', saveSettings);
     }
+
+    $('#mlm-last-beam-mode').on('change', function () {
+        const s = getSettings();
+        s.lastMesBeamMode = this.value || 'beam_sweep';
+        if (!s.lastMesBeamEnabled) {
+            s.lastMesBeamEnabled = true;
+            $('#mlm-last-beam-enabled').prop('checked', true);
+        }
+        saveSettings();
+        notifySync();
+    });
+
+    $('#mlm-user-prompt-token-format').on('change', function () {
+        const s = getSettings();
+        s.userPromptTokenFormat = this.value || 'arrow_full';
+        if (!s.userShowPromptTokens) {
+            s.userShowPromptTokens = true;
+            $('#mlm-user-show-prompt-tokens').prop('checked', true);
+        }
+        saveSettings();
+        notifySync();
+    });
 
     for (const [sel, key] of FONT_BINDINGS) {
         $(sel).on('change', function () {

@@ -181,6 +181,7 @@ export function syncRightToolbarState() {
         delete document.body.dataset.mlmInputState;
         delete document.body.dataset.mlmHasImp;
         delete document.body.dataset.mlmHasContinue;
+        document.body.dataset.mlmGenerating = (_active && _isGenerating) ? 'true' : 'false';
         document.body.classList.remove('mlm-imp-peek-open');
         ensureImpPeekButton(false);
         return;
@@ -189,6 +190,7 @@ export function syncRightToolbarState() {
     document.body.dataset.mlmRightMode = _opts.rightToolbarMode;
     document.body.dataset.mlmHasImp = hasImp ? 'true' : 'false';
     document.body.dataset.mlmHasContinue = hasCont ? 'true' : 'false';
+    document.body.dataset.mlmGenerating = _isGenerating ? 'true' : 'false';
     ensureImpPeekButton(hasImp);
 
     if (_opts.rightToolbarMode !== 'smart') {
@@ -650,6 +652,7 @@ export function deactivateInputBar() {
         delete document.body.dataset.mlmInputState;
         delete document.body.dataset.mlmHasImp;
         delete document.body.dataset.mlmHasContinue;
+        delete document.body.dataset.mlmGenerating;
         document.body.classList.remove('mlm-imp-peek-open');
     }
 }

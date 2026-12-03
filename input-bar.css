@@ -14,9 +14,20 @@
     inherits: false;
 }
 
+@property --mlm-last-angle {
+    syntax: "<angle>";
+    initial-value: 0deg;
+    inherits: false;
+}
+
 @keyframes mlm-input-angle-spin {
     0%   { --mlm-input-angle: 0deg; }
     100% { --mlm-input-angle: 360deg; }
+}
+
+@keyframes mlm-last-angle-spin {
+    0%   { --mlm-last-angle: 0deg; }
+    100% { --mlm-last-angle: 360deg; }
 }
 
 /* Classic 【11】 dual-layer phase-offset hue-rotate breathing */
@@ -130,37 +141,114 @@ body.mlm-active.mlm-body-spacing #chat .mes .mes_block .mes_text p:not(:has(~ :n
     margin-bottom: 0 !important;
 }
 
-/* ─── 3. Optional Last Message Streaming Light Beam (Replaces 【18】) ──────────────────── */
+/* ─── 3. Last Message Multi-Mode Glow & Streaming Light Beam Engine (Upgrades 【18】) ───── *
+ * Fixes mobile clipping where #chat (overflow-x:hidden) and .last_mes (margin-bottom:0)
+ * sliced off the left/right/bottom glow: 3px horizontal inset + 5px bottom margin + combined
+ * outer & inner glow keep all 4 rounded edges and aura 100% visible above #send_form.      */
 
-body.mlm-active.mlm-last-mes-beam #chat .mes.last_mes {
+body.mlm-active.mlm-last-mes-beam:not(.mlm-last-beam-gen-only) #chat .mes.last_mes,
+body.mlm-active.mlm-last-mes-beam.mlm-last-beam-gen-only:is([data-mlm-input-state="generating"], [data-mlm-generating="true"]) #chat .mes.last_mes {
     position: relative !important;
     overflow: visible !important;
+    margin: 4px 4px 8px 4px !important;
+    width: calc(100% - 8px) !important;
+    box-sizing: border-box !important;
+    border: none !important;
     border-radius: var(--mlm-last-beam-radius, 10px) !important;
-    box-shadow:
-        0 0 var(--mlm-last-beam-glow, 14px) color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 22%, transparent),
-        inset 0 0 8px color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 10%, transparent) !important;
+    box-shadow: var(--mlm-last-beam-shadow,
+        0 0 14px rgba(255, 255, 255, 0.34),
+        inset 0 0 10px rgba(255, 255, 255, 0.18)
+    ) !important;
 }
 
-body.mlm-active.mlm-last-mes-beam #chat .mes.last_mes::before {
+body.mlm-active.mlm-last-mes-beam:not(.mlm-last-beam-gen-only) #chat .mes.last_mes::before,
+body.mlm-active.mlm-last-mes-beam.mlm-last-beam-gen-only:is([data-mlm-input-state="generating"], [data-mlm-generating="true"]) #chat .mes.last_mes::before {
     content: "" !important;
     position: absolute !important;
     inset: 0 !important;
     border-radius: var(--mlm-last-beam-radius, 10px) !important;
-    padding: 1px !important;
+    padding: var(--mlm-last-beam-width, 2px) !important;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
+    mask-composite: exclude;
+    pointer-events: none !important;
+    opacity: 0.96 !important;
+    z-index: 4 !important;
+}
+
+/* Mode 1 (Default): Classic 【18】 Diagonal Sweeping Single-Color Light Beam */
+body.mlm-active.mlm-last-mes-beam:not([data-mlm-last-fx]) #chat .mes.last_mes::before,
+body.mlm-active.mlm-last-mes-beam[data-mlm-last-fx="beam_sweep"] #chat .mes.last_mes::before {
     background: linear-gradient(
         130deg,
-        transparent 0%,
-        var(--mlm-last-beam-color, rgba(255, 255, 255, 0.95)) 50%,
-        transparent 100%
+        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 26%, transparent) 0%,
+        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 26%, transparent) 32%,
+        var(--mlm-last-beam-color, #ffffff) 50%,
+        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 26%, transparent) 68%,
+        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 26%, transparent) 100%
     ) !important;
     background-size: 250% 250% !important;
     animation: mlm-last-mes-beam var(--mlm-last-beam-speed, 3s) linear infinite !important;
-    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    pointer-events: none !important;
-    opacity: 0.95 !important;
-    z-index: 3 !important;
+}
+
+/* Mode 2: Dual-Color Diagonal Sweeping Aurora Beam */
+body.mlm-active.mlm-last-mes-beam[data-mlm-last-fx="dual_sweep"] #chat .mes.last_mes::before {
+    background: linear-gradient(
+        130deg,
+        transparent 0%,
+        var(--mlm-last-beam-color, #00ff7d) 36%,
+        var(--mlm-last-beam-color-2, #be5aff) 66%,
+        transparent 100%
+    ) !important;
+    background-size: 260% 260% !important;
+    animation: mlm-last-mes-beam var(--mlm-last-beam-speed, 3s) linear infinite !important;
+}
+
+/* Mode 3: 360° Conic Chasing Dual-Color Ring */
+body.mlm-active.mlm-last-mes-beam[data-mlm-last-fx="conic_chase"] #chat .mes.last_mes::before {
+    background: conic-gradient(
+        from var(--mlm-last-angle),
+        rgba(255, 255, 255, 0.08) 0%,
+        var(--mlm-last-beam-color, #00ff7d) 28%,
+        var(--mlm-last-beam-color-2, #be5aff) 58%,
+        rgba(255, 255, 255, 0.08) 85%
+    ) !important;
+    animation: mlm-last-angle-spin var(--mlm-last-beam-speed, 3.6s) linear infinite !important;
+}
+
+/* Mode 4: Janitor OKLCH Full-Spectrum Rainbow Conic Ring */
+body.mlm-active.mlm-last-mes-beam[data-mlm-last-fx="janitor_oklch"] #chat .mes.last_mes::before {
+    background: conic-gradient(
+        from var(--mlm-last-angle),
+        #ff3b6b, #ff8f2b, #e3c82b, #2be380, #2bc7ff, #7c6bff, #df4bff, #ff3b6b
+    ) !important;
+    background: conic-gradient(
+        from var(--mlm-last-angle) in oklch longer hue,
+        oklch(0.75 0.28 0) 0%,
+        oklch(0.75 0.28 0) 100%
+    ) !important;
+    animation: mlm-last-angle-spin var(--mlm-last-beam-speed, 4.5s) linear infinite !important;
+}
+
+/* Mode 5: Smooth Sine Breathing Glow Border */
+body.mlm-active.mlm-last-mes-beam[data-mlm-last-fx="dual_breathe"] #chat .mes.last_mes::before {
+    background: linear-gradient(
+        90deg,
+        var(--mlm-last-beam-color, #ffffff),
+        var(--mlm-last-beam-color-2, #be5aff)
+    ) !important;
+    animation: mlm-dual-breathe-a var(--mlm-last-beam-speed, 3.2s) ease-in-out infinite !important;
+}
+
+/* Mode 6: Static Neon Frame (Zero Animation Overhead) */
+body.mlm-active.mlm-last-mes-beam[data-mlm-last-fx="static_neon"] #chat .mes.last_mes::before {
+    background: linear-gradient(
+        90deg,
+        var(--mlm-last-beam-color, #00ff7d),
+        var(--mlm-last-beam-color-2, #be5aff)
+    ) !important;
+    animation: none !important;
 }
 
 /* ─── 4. Bottom Input Bar (#send_form) Strictly-Hollow Outer Border FX Engine ─────────── *

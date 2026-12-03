@@ -30,7 +30,7 @@ let _onPreviewChange         = null;
 
 let _options = {
     builtinEnabled:  true,
-    placement:       'chat_bottom', // 'chat_bottom' | 'replace_input'
+    placement:       'replace_input', // 'replace_input' | 'chat_bottom'
     customText:      '{{char}} 正在输入...',
     hideOnStream:    false,
     showElapsed:     false,
@@ -332,7 +332,7 @@ export function isTypingPreviewForced() {
 export function activateTypingIndicator(opts = {}) {
     _options = {
         builtinEnabled:  opts.builtinEnabled !== false,
-        placement:       opts.placement === 'replace_input' ? 'replace_input' : 'chat_bottom',
+        placement:       opts.placement === 'chat_bottom' ? 'chat_bottom' : 'replace_input',
         customText:      opts.customText !== undefined ? String(opts.customText) : '{{char}} 正在输入...',
         hideOnStream:    !!opts.hideOnStream,
         showElapsed:     !!opts.showElapsed,
