@@ -43,24 +43,23 @@ body.mlm-active.mlm-hide-native-model-q #chat .mes .fa-circle-question.timestamp
     display: none !important;
 }
 
-/* ─── Flush Top & Bottom Alignment Between Floated Portrait and Header Card ─── *
- * Preserves 6px inner top & outer-side cushion inside .mes so .last_mes's rounded *
- * glowing border wraps cleanly around both the portrait and the glass header card *
- * without ever being covered by the portrait or drowned out by card outer glow.   */
+/* ─── Zero-Gap Flush Alignment Between Floated Portrait, Header Card & Hazard Bar ─── *
+ * Default inset = 0px and gap = 0px: avatar and glass header card touch edge-to-edge  *
+ * at the seam, sit 0px flush to top/outer walls, and sit 0px flush atop hazard bar.   */
 
 body.mlm-active.mlm-header-card.mlm-ripple-avatar.mlm-wrap-active:not(.hideChatAvatars) #chat .mes:not(.smallSysMes):not(.mlm-avatar-right) .mesAvatarWrapper {
-    margin: 6px 8px 0 6px !important;
+    margin: var(--mlm-header-inset, 0px) var(--mlm-avatar-gap, 0px) 0 var(--mlm-header-inset, 0px) !important;
 }
 
 body.mlm-active.mlm-header-card.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes).mlm-avatar-right .mesAvatarWrapper {
-    margin: 6px 6px 0 8px !important;
+    margin: var(--mlm-header-inset, 0px) var(--mlm-header-inset, 0px) 0 var(--mlm-avatar-gap, 0px) !important;
 }
 
 body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mes_block > .ch_name {
     position: relative !important;
     display: block !important;
     width: 100% !important;
-    padding: 6px 0 0 0 !important;
+    padding: var(--mlm-header-inset, 0px) 0 0 0 !important;
     margin: 0 0 10px 0 !important;
     background: transparent !important;
     border: none !important;
@@ -75,7 +74,7 @@ body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mes_block > .ch_na
     justify-content: space-between !important;
     overflow: hidden !important;
     box-sizing: border-box !important;
-    margin: 0 6px 0 0 !important;
+    margin: 0 var(--mlm-header-inset, 0px) 0 0 !important;
     padding: 0 !important;
     background: var(--mlm-card-bg, rgba(8, 11, 20, 0.46)) !important;
     -webkit-backdrop-filter: blur(var(--mlm-card-blur, 5px)) !important;
@@ -84,7 +83,7 @@ body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mes_block > .ch_na
     border-bottom: 1px solid var(--mlm-card-outer-line, rgba(195, 220, 255, 0.22)) !important;
     border-left: var(--mlm-card-border-w, 2px) solid var(--mlm-card-left-color, #00ff7d) !important;
     border-right: var(--mlm-card-border-w, 2px) solid var(--mlm-card-right-color, #be5aff) !important;
-    border-radius: var(--mlm-card-radius, 3px) !important;
+    border-radius: 0 var(--mlm-card-radius, 3px) 0 0 !important;
     box-shadow:
         inset 2px 0 calc(var(--mlm-card-glow-size, 10px) * 0.8) color-mix(in srgb, var(--mlm-card-left-color, #00ff7d) 20%, transparent),
         inset -2px 0 calc(var(--mlm-card-glow-size, 10px) * 0.8) color-mix(in srgb, var(--mlm-card-right-color, #be5aff) 22%, transparent),
@@ -96,23 +95,49 @@ body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mes_block > .ch_na
         box-shadow 0.28s ease;
 }
 
-/* Match exact portrait height so bottom of .mlm-header-card is 100% parallel/flush with bottom of left/right portrait */
-body.mlm-active.mlm-header-card.mlm-ripple-avatar.mlm-wrap-active:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mes_block > .ch_name > .mlm-header-card {
+/* Match outer top corner of flush glass card inside .last_mes */
+body.mlm-active.mlm-last-mes-beam.mlm-header-card #chat .mes.last_mes:not(.smallSysMes):not(.mlm-avatar-right) .mes_block > .ch_name > .mlm-header-card {
+    border-radius: 0 max(var(--mlm-card-radius, 3px), var(--mlm-last-beam-radius, 10px)) 0 0 !important;
+}
+
+body.mlm-active.mlm-last-mes-beam.mlm-header-card #chat .mes.last_mes:not(.smallSysMes).mlm-avatar-right .mes_block > .ch_name > .mlm-header-card {
+    border-radius: max(var(--mlm-card-radius, 3px), var(--mlm-last-beam-radius, 10px)) 0 0 0 !important;
+}
+
+/* Independent Glass Panel Width override (when headerCardWidth < 100%) — stays flush against avatar, never drops below float */
+body.mlm-active.mlm-header-card.mlm-card-custom-w #chat .mes:not(.smallSysMes) .mes_block > .ch_name > .mlm-header-card {
+    width: calc((100% - var(--mlm-active-ava-w, 0px) - var(--mlm-avatar-gap, 0px) - var(--mlm-header-inset, 0px) * 2) * var(--mlm-card-width-ratio, 1)) !important;
+    max-width: calc(100% - var(--mlm-active-ava-w, 0px) - var(--mlm-avatar-gap, 0px) - var(--mlm-header-inset, 0px) * 2) !important;
+}
+
+body.mlm-active.mlm-header-card.mlm-card-custom-w #chat .mes:not(.smallSysMes).mlm-avatar-right .mes_block > .ch_name > .mlm-header-card {
+    margin-left: auto !important;
+    margin-right: 0 !important;
+}
+
+/* Match exact portrait height or custom Glass Panel Height */
+body.mlm-active.mlm-header-card.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mes_block > .ch_name > .mlm-header-card {
     min-height: var(--mlm-floor-card-min-h, calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5))) !important;
 }
 
 @media screen and (max-width: 1000px) {
-    body.mlm-active.mlm-header-card.mlm-ripple-avatar.mlm-wrap-active:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mes_block > .ch_name > .mlm-header-card {
+    body.mlm-active.mlm-header-card.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mes_block > .ch_name > .mlm-header-card {
         min-height: var(--mlm-floor-card-min-h, calc(var(--mlm-ripple-mobile-width, 100px) * var(--mlm-ripple-ratio, 1.5))) !important;
     }
 }
 
-body.mlm-active.mlm-header-card.mlm-ripple-hide-user #chat .mes:not(.smallSysMes)[is_user="true"] .mes_block > .ch_name > .mlm-header-card {
+body.mlm-active.mlm-header-card.mlm-card-custom-h #chat .mes:not(.smallSysMes) .mes_block > .ch_name > .mlm-header-card {
+    height: var(--mlm-floor-card-h, var(--mlm-card-custom-h)) !important;
+    min-height: var(--mlm-floor-card-h, var(--mlm-card-custom-h)) !important;
+}
+
+body.mlm-active.mlm-header-card.mlm-ripple-hide-user:not(.mlm-card-custom-h) #chat .mes:not(.smallSysMes)[is_user="true"] .mes_block > .ch_name > .mlm-header-card {
     min-height: 0 !important;
 }
 
 body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes).mlm-avatar-right .mes_block > .ch_name > .mlm-header-card {
-    margin: 0 0 0 6px !important;
+    margin: 0 0 0 var(--mlm-header-inset, 0px) !important;
+    border-radius: var(--mlm-card-radius, 3px) 0 0 0 !important;
 }
 
 /* ─── Built-in Full-Width Scrolling Hazard Bar (.ch_name::after) ────────────── */
@@ -125,7 +150,7 @@ body.mlm-active.mlm-hazard-bar #chat .mes:not(.smallSysMes) .mes_block > .ch_nam
     left: 0 !important;
     width: 100% !important;
     height: var(--mlm-hazard-height, 6px) !important;
-    margin-top: 6px !important;
+    margin-top: var(--mlm-header-inset, 0px) !important;
     background-image: repeating-linear-gradient(
         -45deg,
         var(--mlm-hazard-color-1, #FFD700),
@@ -192,6 +217,7 @@ body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > 
 
 body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > .flex-container {
     flex: 1 1 auto !important;
+    min-height: 0 !important;
     display: flex !important;
     flex-direction: column !important;
     align-items: flex-start !important;

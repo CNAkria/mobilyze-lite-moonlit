@@ -47,7 +47,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             15,
+    schemaVersion:             16,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -90,15 +90,21 @@ export const DEFAULTS = Object.freeze({
     rippleHideUserAvatar:      false,
     forceUserAvatarLeft:       false,
     textPaddingX:              12,
-    rippleAvatarCorner:        10,
+    rippleAvatarCorner:        0,
+    rippleAvatarGap:           0,
+    headerOuterInset:          0,
     rippleAvatarWidth:         180,
+    rippleAvatarHeight:        0,
     rippleAvatarMobileWidth:   100,
+    rippleAvatarMobileHeight:  0,
     rippleAvatarRatio:         1.5,
 
-    // Module 1: Header Card, Divider Opacity & Hazard Bar
+    // Module 1: Header Card, Width/Height, Divider Opacity & Hazard Bar
     relocateMesMeta:           true,
     headerCardEnabled:         true,
     headerHoverEnabled:        true,
+    headerCardWidth:           100,
+    headerCardHeight:          0,
     cardLeftColor:             '#00ff7d',
     cardRightColor:            '#be5aff',
     cardBgColor:               '#080b14',
@@ -319,6 +325,18 @@ export function getSettings() {
         if (settings.floorNavEnabled === undefined) settings.floorNavEnabled = true;
         if (!settings.fontVaultRepo) settings.fontVaultRepo = DEFAULT_FONT_VAULT_REPO;
         settings.schemaVersion = 15;
+        dirty = true;
+    }
+    if ((settings.schemaVersion ?? 1) < 16) {
+        settings.rippleAvatarGap = 0;
+        settings.headerOuterInset = 0;
+        settings.rippleAvatarCorner = 0;
+        settings.rippleAvatarHeight = 0;
+        settings.rippleAvatarMobileHeight = 0;
+        settings.headerCardWidth = 100;
+        settings.headerCardHeight = 0;
+        settings.rippleMatchCardHeight = true;
+        settings.schemaVersion = 16;
         dirty = true;
     }
 
@@ -598,22 +616,22 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <!-- 模块 2：头像大小与比例 · 盛满玻璃面板 · 八向边缘羽化 -->
+            <!-- 模块 2：头像宽高调节 · 零缝贴合玻璃面板 · 八向边缘羽化 -->
             <details class="mlm-mod-card">
-                <summary>② 头像大小与比例 · 盛满玻璃面板 · 八向羽化</summary>
+                <summary>② 头像宽高调节 · 零缝贴合玻璃面板 · 八向羽化</summary>
                 <div class="mlm-mod-body">
-                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-enabled"><span>启用头像渐隐样式（贴边立绘）</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-enabled"><span>启用头像渐隐样式（零缝隙贴边立绘）</span></label>
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-original"><span>使用原图高清头像</span></label>
                     <label class="checkbox_label flexGap5">
                         <input type="checkbox" id="mlm-ripple-match-card">
-                        <span>自动盛满玻璃面板高度（面板变高时头像自动等高贴底，底部绝不留空）</span>
+                        <span>头像与玻璃面板自动同步等高填满（取消勾选后头像高度与面板高度完全独立）</span>
                     </label>
 
                     <div class="mlm-font-row" style="margin:3px 0;">
                         <span class="mlm-font-label">比例模式</span>
                         <select class="mlm-font-select" id="mlm-ripple-ratio-mode">
-                            <option value="fixed">默认 2:3 竖版立绘比例（1.50 · 可调下方滑条）</option>
-                            <option value="natural_fill">原图自身比例自适应 + 盛满玻璃面板旁（智能限宽）</option>
+                            <option value="fixed">默认 2:3 竖版立绘比例（1.50 · 可调下方宽高）</option>
+                            <option value="natural_fill">原图自身比例自适应 + 贴合玻璃面板高度</option>
                             <option value="square">1:1 正方形头像比例（1.00）</option>
                         </select>
                     </div>
@@ -622,18 +640,22 @@ function injectSettingsPanelHtml() {
                         <div style="display:flex;gap:4px;flex-wrap:wrap;">
                             <button type="button" class="menu_button mlm-avatar-sz-preset" data-mob-w="86" style="padding:2px 7px;font-size:0.78em;">紧凑 86px</button>
                             <button type="button" class="menu_button mlm-avatar-sz-preset" data-mob-w="100" style="padding:2px 7px;font-size:0.78em;">默认 100px</button>
-                            <button type="button" class="menu_button mlm-avatar-sz-preset" data-mob-w="116" style="padding:2px 7px;font-size:0.78em;">偏大 116px</button>
-                            <button type="button" class="menu_button mlm-avatar-sz-preset" data-mob-w="132" style="padding:2px 7px;font-size:0.78em;">巨幅 132px</button>
+                            <button type="button" class="menu_button mlm-avatar-sz-preset" data-mob-w="120" style="padding:2px 7px;font-size:0.78em;">偏大 120px</button>
+                            <button type="button" class="menu_button mlm-avatar-sz-preset" data-mob-w="140" style="padding:2px 7px;font-size:0.78em;">巨幅 140px</button>
                         </div>
-                        <button type="button" class="menu_button" id="mlm-avatar-size-reset-btn" style="padding:2px 8px;font-size:0.78em;border-color:rgba(0,255,135,0.45);">↺ 恢复默认比例与大小</button>
+                        <button type="button" class="menu_button" id="mlm-avatar-size-reset-btn" style="padding:2px 8px;font-size:0.78em;border-color:rgba(0,255,135,0.45);">↺ 恢复默认宽高与零缝贴合</button>
                     </div>
 
-                    ${renderSlider('mlm-ripple-mobile-width', '手机端头像大小（宽度 · 默认 100px）', 60, 200, 2, 'px')}
-                    ${renderSlider('mlm-ripple-width', '电脑端头像大小（宽度 · 默认 180px）', 80, 300, 5, 'px')}
+                    ${renderSlider('mlm-ripple-mobile-width', '手机端头像宽度（默认 100px）', 40, 240, 1, 'px')}
+                    ${renderSlider('mlm-ripple-mobile-height', '手机端头像高度（0=自动填满玻璃面板高度）', 0, 360, 1, 'px')}
+                    ${renderSlider('mlm-ripple-width', '电脑端头像宽度（默认 180px）', 60, 360, 2, 'px')}
+                    ${renderSlider('mlm-ripple-height', '电脑端头像高度（0=自动填满玻璃面板高度）', 0, 480, 2, 'px')}
+                    ${renderSlider('mlm-ripple-gap', '头像与玻璃面板之间缝隙（默认 0px 直接紧贴）', 0, 24, 1, 'px')}
+                    ${renderSlider('mlm-header-outer-inset', '头部顶/外侧/底外边距（默认 0px 贴边零留空）', 0, 16, 1, 'px')}
                     <div id="mlm-ripple-ratio-slider-wrap">
-                        ${renderSlider('mlm-ripple-ratio', '自定义高宽比例（默认 1.50 = 2:3）', 0.75, 2.20, 0.05, '')}
+                        ${renderSlider('mlm-ripple-ratio', '自定义高宽比例（高度=0 时生效，默认 1.50）', 0.75, 2.20, 0.05, '')}
                     </div>
-                    ${renderSlider('mlm-ripple-corner', '头像圆角大小（默认 10px）', 0, 24, 1, 'px')}
+                    ${renderSlider('mlm-ripple-corner', '头像外顶角圆角大小（默认 0px 直角紧贴）', 0, 24, 1, 'px')}
 
                     <div class="mlm-section-title" style="margin:6px 0 2px;">八向边缘羽化与显隐</div>
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-feather"><span>启用边缘羽化渐隐</span></label>
@@ -647,12 +669,17 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <!-- 模块 3：头部卡片框、分割线透明度与警戒条 -->
+            <!-- 模块 3：头部毛玻璃卡片框 · 面板宽高调节 · 分割线与警戒条 -->
             <details class="mlm-mod-card">
-                <summary>③ 头部毛玻璃卡片框 · 分割线透明度 · 警戒条发光</summary>
+                <summary>③ 头部毛玻璃面板宽高 · 分割线透明度 · 警戒条发光</summary>
                 <div class="mlm-mod-body">
-                    <label class="checkbox_label"><input type="checkbox" id="mlm-header-card-enabled"><span>启用头部毛玻璃卡片与横竖细分割线（与左立绘平齐）</span></label>
+                    <label class="checkbox_label"><input type="checkbox" id="mlm-header-card-enabled"><span>启用头部毛玻璃卡片与横竖细分割线（与头像零缝隙平齐）</span></label>
                     <label class="checkbox_label"><input type="checkbox" id="mlm-header-hover-enabled"><span>启用卡片与单元格悬停/点按流光交互</span></label>
+
+                    <div class="mlm-section-title" style="margin:4px 0 2px;">毛玻璃面板宽高调节（独立控制）</div>
+                    ${renderSlider('mlm-card-width', '玻璃面板宽度占比（默认 100% 紧贴头像并填满剩余宽度）', 40, 100, 1, '%')}
+                    ${renderSlider('mlm-card-height', '玻璃面板高度（0=自动随内容与头像填满，>0 锁定像素高）', 0, 360, 1, 'px')}
+
                     <div class="mlm-color-grid">
                         ${renderColorCell('mlm-card-left-color', '左边缘发光色')}
                         ${renderColorCell('mlm-card-right-color', '右边缘发光色')}
@@ -1167,6 +1194,8 @@ const RANGE_BINDINGS = [
     ['#mlm-last-beam-radius',       'lastMesBeamRadius',       0,   24,   'px', 0],
     ['#mlm-last-beam-glow',         'lastMesBeamGlow',         0,   32,   'px', 0],
     ['#mlm-last-beam-glow-alpha',   'lastMesBeamGlowAlpha',    0,   100,  '%',  0],
+    ['#mlm-card-width',             'headerCardWidth',         40,  100,  '%',  0],
+    ['#mlm-card-height',            'headerCardHeight',        0,   360,  'px', 0],
     ['#mlm-card-divider-alpha',     'cardDividerAlpha',        0,   100,  '%',  0],
     ['#mlm-card-outer-alpha',       'cardOuterLineAlpha',      0,   100,  '%',  0],
     ['#mlm-card-bg-alpha',          'cardBgAlpha',             0,   95,   '%',  0],
@@ -1209,12 +1238,16 @@ const RANGE_BINDINGS = [
     ['#mlm-input-backdrop-blur',    'inputBackdropBlur',       0,   40,   'px', 0],
     ['#mlm-input-bg-alpha',         'inputBgAlpha',            0,   96,   '%',  0],
     ['#mlm-input-ph-alpha',         'inputPlaceholderAlpha',   15,  100,  '%',  0],
-    ['#mlm-feather-strength',       'rippleFeatherStrength',   0,   100,  '%',  0],
-    ['#mlm-feather-range',          'rippleFeatherRange',      5,   80,   '%',  0],
-    ['#mlm-ripple-width',           'rippleAvatarWidth',       80,   300,  'px', 0],
-    ['#mlm-ripple-mobile-width',    'rippleAvatarMobileWidth', 60,   200,  'px', 0],
-    ['#mlm-ripple-ratio',           'rippleAvatarRatio',       0.75, 2.2,  '',   2],
-    ['#mlm-ripple-corner',          'rippleAvatarCorner',      0,    24,   'px', 0],
+    ['#mlm-feather-strength',       'rippleFeatherStrength',    0,   100,  '%',  0],
+    ['#mlm-feather-range',          'rippleFeatherRange',       5,   80,   '%',  0],
+    ['#mlm-ripple-width',           'rippleAvatarWidth',        60,  360,  'px', 0],
+    ['#mlm-ripple-height',          'rippleAvatarHeight',       0,   480,  'px', 0],
+    ['#mlm-ripple-mobile-width',    'rippleAvatarMobileWidth',  40,  240,  'px', 0],
+    ['#mlm-ripple-mobile-height',   'rippleAvatarMobileHeight', 0,   360,  'px', 0],
+    ['#mlm-ripple-gap',             'rippleAvatarGap',          0,   24,   'px', 0],
+    ['#mlm-header-outer-inset',     'headerOuterInset',         0,   16,   'px', 0],
+    ['#mlm-ripple-ratio',           'rippleAvatarRatio',        0.75, 2.2, '',   2],
+    ['#mlm-ripple-corner',          'rippleAvatarCorner',       0,   24,   'px', 0],
 ];
 
 const COLOR_BINDINGS = [
@@ -1593,6 +1626,12 @@ function refreshActionVisControls(settings) {
 function formatSpecialRangeLabel(key, val, unit, dec) {
     if (key === 'nameFontSize' && val === 0) return '默认';
     if (key === 'hazardSpeed' && val === 0) return '静止';
+    if ((key === 'rippleAvatarHeight' || key === 'rippleAvatarMobileHeight' || key === 'headerCardHeight') && val === 0) {
+        return '自动填满';
+    }
+    if (key === 'headerCardWidth' && val >= 100) return '100% (贴边填满)';
+    if (key === 'rippleAvatarGap' && val === 0) return '0px (零缝紧贴)';
+    if (key === 'headerOuterInset' && val === 0) return '0px (贴边零留空)';
     if (key === 'modelRowOffset') {
         if (val === 0) return '0% (居中)';
         return (val > 0 ? `+${Math.round(val)}%` : `${Math.round(val)}%`);
@@ -1805,7 +1844,13 @@ function bindSettingsPanelListeners() {
     $('#mlm-avatar-size-reset-btn').on('click', () => {
         const s = getSettings();
         s.rippleAvatarMobileWidth = DEFAULTS.rippleAvatarMobileWidth;
+        s.rippleAvatarMobileHeight = DEFAULTS.rippleAvatarMobileHeight;
         s.rippleAvatarWidth = DEFAULTS.rippleAvatarWidth;
+        s.rippleAvatarHeight = DEFAULTS.rippleAvatarHeight;
+        s.rippleAvatarGap = 0;
+        s.headerOuterInset = 0;
+        s.headerCardWidth = 100;
+        s.headerCardHeight = 0;
         s.rippleAvatarRatio = DEFAULTS.rippleAvatarRatio;
         s.rippleRatioMode = 'fixed';
         s.rippleMatchCardHeight = true;
@@ -1813,7 +1858,7 @@ function bindSettingsPanelListeners() {
         saveSettings();
         syncSettingsDrawerUI();
         notifySync();
-        globalThis.toastr?.success?.('已恢复头像默认大小 (100px) 与 2:3 比例 (1.50)', 'Mobilyze Lite');
+        globalThis.toastr?.success?.('已恢复头像与玻璃面板默认宽高及零缝隙贴合', 'Mobilyze Lite');
     });
 
     for (const [sel, key] of FONT_BINDINGS) {

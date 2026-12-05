@@ -68,10 +68,15 @@ let _rippleEnabled           = true;
 let _matchCardHeight         = true;
 let _ratioMode               = 'fixed'; // 'fixed' | 'natural_fill' | 'square'
 let _avatarDesktopW          = 180;
+let _avatarDesktopH          = 0;
 let _avatarMobileW           = 100;
+let _avatarMobileH           = 0;
 let _avatarRatio             = 1.5;
+let _cardCustomH             = 0;
+let _cardWidthPct            = 100;
 let _cardResizeObserver      = null;
 let _observedCards           = new WeakSet();
+let _fontSyncBound           = false;
 let _hostRefsLoaded          = false;
 let _hostScriptMod           = null;
 let _hostItemizedMod         = null;
@@ -580,7 +585,19 @@ function clearFloorAvatarVars(mes) {
     if (!mes?.style) return;
     mes.style.removeProperty('--mlm-floor-avatar-w');
     mes.style.removeProperty('--mlm-floor-avatar-h');
+    mes.style.removeProperty('--mlm-active-ava-w');
     mes.style.removeProperty('--mlm-floor-card-min-h');
+    mes.style.removeProperty('--mlm-floor-card-h');
+}
+
+function setFloorPxVar(mes, propName, pxVal, threshold = 0.25) {
+    const prevRaw = mes.style.getPropertyValue(propName);
+    const prevNum = parseFloat(prevRaw);
+    if (!Number.isFinite(prevNum) || Math.abs(prevNum - pxVal) >= threshold) {
+        mes.style.setProperty(propName, `${+pxVal.toFixed(2)}px`);
+        return true;
+    }
+    return false;
 }
 
 function ensureCardResizeObserver() {
@@ -601,9 +618,20 @@ function syncAvatarCardAlignment(mes) {
     const hideAvatars = document.body?.classList?.contains('hideChatAvatars');
     const isUser = mes.getAttribute('is_user') === 'true';
     const hideUser = isUser && document.body?.classList?.contains('mlm-ripple-hide-user');
+    const card = _headerCardOn ? mes.querySelector(`:scope > .mes_block > .ch_name > .${HEADER_CARD_CLASS}`) : null;
+    const manualCardH = _cardCustomH > 0 ? _cardCustomH : 0;
 
     if (!_active || !_rippleEnabled || hideAvatars || hideUser) {
-        clearFloorAvatarVars(mes);
+        mes.style.removeProperty('--mlm-floor-avatar-w');
+        mes.style.removeProperty('--mlm-floor-avatar-h');
+        mes.style.setProperty('--mlm-active-ava-w', '0px');
+        if (manualCardH > 0) {
+            setFloorPxVar(mes, '--mlm-floor-card-h', manualCardH);
+            setFloorPxVar(mes, '--mlm-floor-card-min-h', manualCardH);
+        } else {
+            mes.style.removeProperty('--mlm-floor-card-h');
+            mes.style.removeProperty('--mlm-floor-card-min-h');
+        }
         return;
     }
 
@@ -615,11 +643,21 @@ function syncAvatarCardAlignment(mes) {
         });
     }
 
+    if (card) {
+        ensureCardResizeObserver();
+        if (_cardResizeObserver && !_observedCards.has(card)) {
+            card._mlmMesRef = mes;
+            _observedCards.add(card);
+            _cardResizeObserver.observe(card);
+        }
+    }
+
     const isMobile = window.innerWidth <= 1000;
     const baseW = isMobile ? _avatarMobileW : _avatarDesktopW;
+    const manualAvaH = isMobile ? _avatarMobileH : _avatarDesktopH;
     const hasNatural = Boolean(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
     const rawNatRatio = hasNatural ? (img.naturalHeight / img.naturalWidth) : _avatarRatio;
-    const clampedNatRatio = Math.min(2.2, Math.max(0.75, rawNatRatio));
+    const clampedNatRatio = Math.min(2.2, Math.max(0.65, rawNatRatio));
 
     let effectiveRatio = _avatarRatio;
     if (_ratioMode === 'square') {
@@ -628,62 +666,70 @@ function syncAvatarCardAlignment(mes) {
         effectiveRatio = clampedNatRatio;
     }
 
-    const baseH = Math.round(baseW * effectiveRatio);
-    if (_ratioMode === 'natural_fill') {
-        const minHVal = `${baseH}px`;
-        if (mes.style.getPropertyValue('--mlm-floor-card-min-h') !== minHVal) {
-            mes.style.setProperty('--mlm-floor-card-min-h', minHVal);
+    const baseRatioH = Math.round(baseW * effectiveRatio);
+
+    // Step 1: Set non-natural avatar width before measuring card height so text wrap is accurate
+    if (_ratioMode !== 'natural_fill' || !hasNatural) {
+        setFloorPxVar(mes, '--mlm-floor-avatar-w', baseW, 0.5);
+        setFloorPxVar(mes, '--mlm-active-ava-w', baseW, 0.5);
+    }
+
+    // Step 2: Resolve Glass Panel Height & Avatar Height cleanly (supports all 4 auto/manual combinations)
+    let finalH = baseRatioH;
+
+    if (manualCardH > 0 && manualAvaH > 0) {
+        // Both manually specified by user -> respect both strictly
+        setFloorPxVar(mes, '--mlm-floor-card-h', manualCardH);
+        setFloorPxVar(mes, '--mlm-floor-card-min-h', manualCardH);
+        finalH = manualAvaH;
+    } else if (manualCardH > 0) {
+        // Glass panel height manually set, avatar height auto
+        setFloorPxVar(mes, '--mlm-floor-card-h', manualCardH);
+        setFloorPxVar(mes, '--mlm-floor-card-min-h', manualCardH);
+        finalH = _matchCardHeight ? manualCardH : baseRatioH;
+    } else if (manualAvaH > 0) {
+        // Avatar height manually set, glass panel height auto
+        mes.style.removeProperty('--mlm-floor-card-h');
+        if (card && _matchCardHeight) {
+            setFloorPxVar(mes, '--mlm-floor-card-min-h', manualAvaH);
+            const cardRectH = card.getBoundingClientRect().height || card.offsetHeight || 0;
+            finalH = cardRectH > 0 ? Math.max(manualAvaH, cardRectH) : manualAvaH;
+        } else {
+            mes.style.setProperty('--mlm-floor-card-min-h', '0px');
+            finalH = manualAvaH;
         }
     } else {
-        mes.style.removeProperty('--mlm-floor-card-min-h');
-    }
-
-    const card = _headerCardOn ? mes.querySelector(`:scope > .mes_block > .ch_name > .${HEADER_CARD_CLASS}`) : null;
-    if (!card || !_matchCardHeight) {
-        if (_ratioMode === 'natural_fill') {
-            mes.style.setProperty('--mlm-floor-avatar-w', `${Math.round(baseW)}px`);
-            mes.style.setProperty('--mlm-floor-avatar-h', `${baseH}px`);
+        // Both Auto: card grows to at least baseRatioH, and avatar always fills 100.0% of card exact height
+        mes.style.removeProperty('--mlm-floor-card-h');
+        if (card && _matchCardHeight) {
+            setFloorPxVar(mes, '--mlm-floor-card-min-h', baseRatioH);
+            const cardRectH = card.getBoundingClientRect().height || card.offsetHeight || 0;
+            finalH = cardRectH > 0 ? Math.max(baseRatioH, cardRectH) : baseRatioH;
         } else {
-            mes.style.removeProperty('--mlm-floor-avatar-w');
-            mes.style.removeProperty('--mlm-floor-avatar-h');
+            setFloorPxVar(mes, '--mlm-floor-card-min-h', baseRatioH);
+            finalH = baseRatioH;
         }
-        return;
     }
 
-    ensureCardResizeObserver();
-    if (_cardResizeObserver && !_observedCards.has(card)) {
-        card._mlmMesRef = mes;
-        _observedCards.add(card);
-        _cardResizeObserver.observe(card);
-    }
-
-    let cardH = Math.round(card.getBoundingClientRect().height || card.offsetHeight || 0);
-    if (cardH <= 0) return;
-
-    let finalH = Math.max(baseH, cardH);
-
+    // Step 3: Natural aspect-ratio width adaptation when enabled
     if (_ratioMode === 'natural_fill' && hasNatural) {
         const mesW = mes.clientWidth || window.innerWidth || 390;
-        const maxAllowedW = Math.round(Math.min(baseW * 1.32, mesW * (isMobile ? 0.35 : 0.28)));
-        const minAllowedW = Math.round(Math.max(56, baseW * 0.72));
+        const maxAllowedW = Math.round(Math.min(Math.max(baseW * 1.4, 150), mesW * (isMobile ? 0.42 : 0.32)));
+        const minAllowedW = Math.round(Math.max(50, baseW * 0.65));
         const idealW = Math.round(finalH * (img.naturalWidth / img.naturalHeight));
         const targetW = Math.min(maxAllowedW, Math.max(minAllowedW, idealW));
-        const curW = parseInt(mes.style.getPropertyValue('--mlm-floor-avatar-w'), 10);
-        if (!Number.isFinite(curW) || Math.abs(curW - targetW) >= 2) {
-            mes.style.setProperty('--mlm-floor-avatar-w', `${targetW}px`);
-            const cardHAfterW = Math.round(card.getBoundingClientRect().height || card.offsetHeight || cardH);
+        const widthChanged = setFloorPxVar(mes, '--mlm-floor-avatar-w', targetW, 1.5);
+        setFloorPxVar(mes, '--mlm-active-ava-w', targetW, 1.5);
+        if (widthChanged && card && _matchCardHeight && manualCardH === 0) {
+            const cardHAfterW = card.getBoundingClientRect().height || card.offsetHeight || 0;
             if (cardHAfterW > 0) {
-                finalH = Math.max(baseH, cardHAfterW);
+                finalH = Math.max(manualAvaH > 0 ? manualAvaH : baseRatioH, cardHAfterW);
             }
         }
-    } else {
-        mes.style.removeProperty('--mlm-floor-avatar-w');
     }
 
-    const curH = parseInt(mes.style.getPropertyValue('--mlm-floor-avatar-h'), 10);
-    if (!Number.isFinite(curH) || Math.abs(curH - finalH) >= 1) {
-        mes.style.setProperty('--mlm-floor-avatar-h', `${finalH}px`);
-    }
+    // Step 4: Apply exact subpixel avatar height so bottom aligns flush with glass panel & hazard bar
+    setFloorPxVar(mes, '--mlm-floor-avatar-h', finalH, 0.25);
 }
 
 function ensureHostPromptRefs() {
@@ -1168,8 +1214,21 @@ export function activateMesMeta(options = {}) {
     _matchCardHeight       = options.rippleMatchCardHeight !== false;
     _ratioMode             = options.rippleRatioMode || 'fixed';
     _avatarDesktopW        = Number(options.rippleAvatarWidth) || 180;
+    _avatarDesktopH        = Math.max(0, Number(options.rippleAvatarHeight) || 0);
     _avatarMobileW         = Number(options.rippleAvatarMobileWidth) || 100;
+    _avatarMobileH         = Math.max(0, Number(options.rippleAvatarMobileHeight) || 0);
     _avatarRatio           = Number(options.rippleAvatarRatio) || 1.5;
+    _cardCustomH           = Math.max(0, Number(options.headerCardHeight) || 0);
+    _cardWidthPct          = Number(options.headerCardWidth) || 100;
+
+    if (!_fontSyncBound) {
+        _fontSyncBound = true;
+        const onFontReadyResync = () => {
+            if (_active) refreshMesMeta();
+        };
+        document.fonts?.ready?.then(onFontReadyResync).catch(() => {});
+        globalThis.addEventListener?.('mlm:vault-font-loaded', onFontReadyResync);
+    }
 
     if (_active) {
         syncHiddenActionsStylesheet();

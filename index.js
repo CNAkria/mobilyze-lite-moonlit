@@ -33,6 +33,8 @@ const CLASS_RIPPLE_FEATHER = 'mlm-ripple-feather';
 const CLASS_RIPPLE_NO_USER = 'mlm-ripple-hide-user';
 const CLASS_HEADER_CARD    = 'mlm-header-card';
 const CLASS_HEADER_HOVER   = 'mlm-header-hover';
+const CLASS_CARD_CUSTOM_W  = 'mlm-card-custom-w';
+const CLASS_CARD_CUSTOM_H  = 'mlm-card-custom-h';
 const CLASS_HAZARD_BAR     = 'mlm-hazard-bar';
 const CLASS_HIDE_NATIVE_Q  = 'mlm-hide-native-model-q';
 const CLASS_BUILTIN_TYPING = 'mlm-builtin-typing';
@@ -69,6 +71,8 @@ const ALL_MANAGED_CLASSES = [
     CLASS_RIPPLE_NO_USER,
     CLASS_HEADER_CARD,
     CLASS_HEADER_HOVER,
+    CLASS_CARD_CUSTOM_W,
+    CLASS_CARD_CUSTOM_H,
     CLASS_HAZARD_BAR,
     CLASS_HIDE_NATIVE_Q,
     CLASS_BUILTIN_TYPING,
@@ -135,12 +139,16 @@ function syncCssVariables(settings) {
     const rootStyle = document.documentElement.style;
 
     // Portrait & Layout
-    const width = clampNumber(settings.rippleAvatarWidth, 80, 300, DEFAULTS.rippleAvatarWidth);
-    const mobileWidth = clampNumber(settings.rippleAvatarMobileWidth, 60, 200, DEFAULTS.rippleAvatarMobileWidth);
+    const width = clampNumber(settings.rippleAvatarWidth, 60, 360, DEFAULTS.rippleAvatarWidth);
+    const mobileWidth = clampNumber(settings.rippleAvatarMobileWidth, 40, 240, DEFAULTS.rippleAvatarMobileWidth);
     const ratio = settings.rippleRatioMode === 'square'
         ? 1.0
         : clampNumber(settings.rippleAvatarRatio, 0.75, 2.2, DEFAULTS.rippleAvatarRatio);
     const corner = clampNumber(settings.rippleAvatarCorner, 0, 24, DEFAULTS.rippleAvatarCorner);
+    const avaGap = clampNumber(settings.rippleAvatarGap, 0, 24, DEFAULTS.rippleAvatarGap);
+    const hdrInset = clampNumber(settings.headerOuterInset, 0, 16, DEFAULTS.headerOuterInset);
+    const cardWidthPct = clampNumber(settings.headerCardWidth, 40, 100, DEFAULTS.headerCardWidth);
+    const cardHeightPx = clampNumber(settings.headerCardHeight, 0, 360, DEFAULTS.headerCardHeight);
     const padX = clampNumber(settings.textPaddingX, 0, 32, DEFAULTS.textPaddingX);
     const strength = clampNumber(settings.rippleFeatherStrength, 0, 100, DEFAULTS.rippleFeatherStrength);
     const rangePct = clampNumber(settings.rippleFeatherRange, 5, 80, DEFAULTS.rippleFeatherRange);
@@ -150,6 +158,11 @@ function syncCssVariables(settings) {
     rootStyle.setProperty('--mlm-ripple-mobile-width', `${mobileWidth}px`);
     rootStyle.setProperty('--mlm-ripple-ratio', String(ratio));
     rootStyle.setProperty('--mlm-ripple-corner', `${corner}px`);
+    rootStyle.setProperty('--mlm-avatar-gap', `${avaGap}px`);
+    rootStyle.setProperty('--mlm-header-inset', `${hdrInset}px`);
+    rootStyle.setProperty('--mlm-card-width-ratio', (cardWidthPct / 100).toFixed(4));
+    if (cardHeightPx > 0) rootStyle.setProperty('--mlm-card-custom-h', `${cardHeightPx}px`);
+    else rootStyle.removeProperty('--mlm-card-custom-h');
     rootStyle.setProperty('--mlm-text-padding-x', `${padX}px`);
 
     applyMaskSet(rootStyle, 'bot', {
@@ -353,6 +366,8 @@ function computeExpectedBodyClasses(settings) {
         [CLASS_RIPPLE_NO_USER]: hideUserOn,
         [CLASS_HEADER_CARD]:    layoutOn && !!settings.headerCardEnabled,
         [CLASS_HEADER_HOVER]:   layoutOn && !!settings.headerCardEnabled && !!settings.headerHoverEnabled,
+        [CLASS_CARD_CUSTOM_W]:  layoutOn && !!settings.headerCardEnabled && clampNumber(settings.headerCardWidth, 40, 100, 100) < 100,
+        [CLASS_CARD_CUSTOM_H]:  layoutOn && !!settings.headerCardEnabled && clampNumber(settings.headerCardHeight, 0, 360, 0) > 0,
         [CLASS_HAZARD_BAR]:     layoutOn && !!settings.hazardBarEnabled,
         [CLASS_HIDE_NATIVE_Q]:  layoutOn && !!settings.hideNativeQuestionIcon,
         [CLASS_BUILTIN_TYPING]: layoutOn && !!settings.builtinTypingEnabled,
@@ -425,12 +440,16 @@ function syncModules(settings) {
             modelPreferNativeExtra:  !!settings.modelPreferNativeExtra,
             userShowPromptTokens:    settings.userShowPromptTokens !== false,
             userPromptTokenFormat:   settings.userPromptTokenFormat || 'arrow_full',
-            rippleAvatarEnabled:     rippleOn,
-            rippleMatchCardHeight:   settings.rippleMatchCardHeight !== false,
-            rippleRatioMode:         settings.rippleRatioMode || 'fixed',
-            rippleAvatarWidth:       clampNumber(settings.rippleAvatarWidth, 80, 300, DEFAULTS.rippleAvatarWidth),
-            rippleAvatarMobileWidth: clampNumber(settings.rippleAvatarMobileWidth, 60, 200, DEFAULTS.rippleAvatarMobileWidth),
-            rippleAvatarRatio:       clampNumber(settings.rippleAvatarRatio, 0.75, 2.2, DEFAULTS.rippleAvatarRatio),
+            rippleAvatarEnabled:      rippleOn,
+            rippleMatchCardHeight:    settings.rippleMatchCardHeight !== false,
+            rippleRatioMode:          settings.rippleRatioMode || 'fixed',
+            rippleAvatarWidth:        clampNumber(settings.rippleAvatarWidth, 60, 360, DEFAULTS.rippleAvatarWidth),
+            rippleAvatarHeight:       clampNumber(settings.rippleAvatarHeight, 0, 480, DEFAULTS.rippleAvatarHeight),
+            rippleAvatarMobileWidth:  clampNumber(settings.rippleAvatarMobileWidth, 40, 240, DEFAULTS.rippleAvatarMobileWidth),
+            rippleAvatarMobileHeight: clampNumber(settings.rippleAvatarMobileHeight, 0, 360, DEFAULTS.rippleAvatarMobileHeight),
+            rippleAvatarRatio:        clampNumber(settings.rippleAvatarRatio, 0.75, 2.2, DEFAULTS.rippleAvatarRatio),
+            headerCardWidth:          clampNumber(settings.headerCardWidth, 40, 100, DEFAULTS.headerCardWidth),
+            headerCardHeight:         clampNumber(settings.headerCardHeight, 0, 360, DEFAULTS.headerCardHeight),
         });
     } else {
         deactivateMesMeta();

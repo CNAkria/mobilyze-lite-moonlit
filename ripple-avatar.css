@@ -8,7 +8,10 @@
     --mlm-ripple-width: 180px;
     --mlm-ripple-mobile-width: 100px;
     --mlm-ripple-ratio: 1.5;
-    --mlm-ripple-corner: 10px;
+    --mlm-ripple-corner: 0px;
+    --mlm-avatar-gap: 0px;
+    --mlm-header-inset: 0px;
+    --mlm-card-width-ratio: 1;
 
     --mlm-bot-mask-top: linear-gradient(#000, #000);
     --mlm-bot-mask-bottom: linear-gradient(to top, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 1) 35%);
@@ -31,14 +34,14 @@ body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) {
 }
 
 body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mes_block > .ch_name {
-    padding-top: 6px;
+    padding-top: var(--mlm-header-inset, 0px);
 }
 
 body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mesAvatarWrapper {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
+    gap: 0;
     position: relative;
     z-index: 2;
 }
@@ -47,19 +50,19 @@ body.mlm-ripple-avatar:not(.mlm-wrap-active):not(.hideChatAvatars) #chat .mes:no
     float: none !important;
     flex-shrink: 0;
     align-self: flex-start;
-    margin: 6px 10px 0 6px !important;
+    margin: var(--mlm-header-inset, 0px) var(--mlm-avatar-gap, 0px) 0 var(--mlm-header-inset, 0px) !important;
     padding: 0 !important;
 }
 
 body.mlm-ripple-avatar.mlm-wrap-active:not(.hideChatAvatars) #chat .mes:not(.smallSysMes):not(.mlm-avatar-right) .mesAvatarWrapper {
     float: left !important;
-    margin: 6px 8px 4px 6px !important;
+    margin: var(--mlm-header-inset, 0px) var(--mlm-avatar-gap, 0px) 0 var(--mlm-header-inset, 0px) !important;
     padding: 0 !important;
 }
 
 body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes).mlm-avatar-right .mesAvatarWrapper {
     float: right !important;
-    margin: 6px 6px 4px 8px !important;
+    margin: var(--mlm-header-inset, 0px) var(--mlm-header-inset, 0px) 0 var(--mlm-avatar-gap, 0px) !important;
     padding: 0 !important;
 }
 
@@ -83,7 +86,7 @@ body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mesAv
     outline: none !important;
     box-shadow: none !important;
     background: transparent !important;
-    border-radius: var(--mlm-ripple-corner, 10px) !important;
+    border-radius: var(--mlm-ripple-corner, 0px) !important;
     overflow: hidden !important;
 }
 
@@ -100,9 +103,27 @@ body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mesAv
     border: 0 !important;
     outline: none !important;
     box-shadow: none !important;
-    border-radius: var(--mlm-ripple-corner, 10px) !important;
+    border-radius: inherit !important;
     margin: 0 !important;
     padding: 0 !important;
+}
+
+/* Keep panel-facing and hazard-bar-facing avatar edges razor-flush (0px corner notch) when header card is ON */
+body.mlm-active.mlm-header-card.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes):not(.mlm-avatar-right) .mesAvatarWrapper .avatar {
+    border-radius: var(--mlm-ripple-corner, 0px) 0 0 0 !important;
+}
+
+body.mlm-active.mlm-header-card.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes).mlm-avatar-right .mesAvatarWrapper .avatar {
+    border-radius: 0 var(--mlm-ripple-corner, 0px) 0 0 !important;
+}
+
+/* Match outer top corner of flush avatar inside .last_mes so rounded glowing frame wraps cleanly without corner poke-out */
+body.mlm-active.mlm-last-mes-beam.mlm-header-card.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes.last_mes:not(.smallSysMes):not(.mlm-avatar-right) .mesAvatarWrapper .avatar {
+    border-radius: max(var(--mlm-ripple-corner, 0px), var(--mlm-last-beam-radius, 10px)) 0 0 0 !important;
+}
+
+body.mlm-active.mlm-last-mes-beam.mlm-header-card.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes.last_mes:not(.smallSysMes).mlm-avatar-right .mesAvatarWrapper .avatar {
+    border-radius: 0 max(var(--mlm-ripple-corner, 0px), var(--mlm-last-beam-radius, 10px)) 0 0 !important;
 }
 
 /* ─── Configurable 4-Edge Feather Mask: Bot ("你") vs User ("我") ──────────── */
