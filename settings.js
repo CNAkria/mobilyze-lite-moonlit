@@ -1166,6 +1166,9 @@ function injectSettingsPanelHtml() {
                 <summary>⑪ Luker 实时思考与完成系统通知栏（已修复后台保活）</summary>
                 <div class="mlm-mod-body">
                     <div id="mlm-notifier-bridge-status" style="font-size:0.79em;padding:5px 8px;border-radius:6px;background:rgba(8,14,26,0.55);border:1px solid rgba(148,163,184,0.22);color:#cbd5e1;">正在检测 LukerAndroid 通知桥接...</div>
+                    <div style="font-size:0.76em;padding:5px 8px;border-radius:6px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);color:#bae6fd;line-height:1.45;">
+                        防止小米/澎湃将思考通知与「Luker 本地服务正在后台运行」合并：在手机 <b>设置 → 应用管理 → Luker → 通知管理</b> 中，仅关闭<b>「后台运行服务」</b>通道，保留<b>「消息进度」</b>与<b>「消息提醒」</b>（不影响后台保活）。通知栏自动沿用模块 ⑦ 的思考文案并采用 <code>◇ 卡名 / 时间（秒），状态</code> 双行排布。
+                    </div>
                     <div id="mlm-notifier-conflict-box" style="display:none;font-size:0.78em;padding:6px 8px;border-radius:6px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.42);color:#fde68a;line-height:1.45;">
                         检测到旧版独立扩展 <b>luker-live-notifier</b> 仍在启用。建议直接卸载旧版扩展，由本模块统一接管，避免双插件同时抢写系统通知栏。
                     </div>

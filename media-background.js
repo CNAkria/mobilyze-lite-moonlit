@@ -17,6 +17,8 @@ const MODULE_NAME      = 'st_universal_media_background';
 const ROOT_ID          = 'st-umb-root';
 const CHAT_META_KEY    = 'st_umb_binding';
 const BRIDGE_SYNC_URL  = '/user/files/umb_bridge_sync.json';
+const DEFAULT_AGY_HOST = 'http://192.168.10.20:17965';
+const MAX_CACHE_BYTES  = 45 * 1024 * 1024;
 
 const VIDEO_EXTS = new Set([
     'mp4', 'm4v', 'webm', 'ogv', 'ogg', 'mov', 'qt', 'mkv', 'avi', '3gp', '3g2', 'ts', 'm2ts', 'mts', 'flv', 'wmv',
@@ -51,6 +53,7 @@ const DEFAULT_UMB_SETTINGS = Object.freeze({
     activeItemId:     '',
     uploadToServer:   false,
     autoAgySync:      true,
+    agyBridgeUrl:     DEFAULT_AGY_HOST,
     lastAgyBridgeRev: 0,
     visuals:          { ...DEFAULT_VISUALS },
     items:            [],
@@ -84,6 +87,9 @@ let _winBlurred        = false;
 let _renderToken       = 0;
 let _uiContainer       = null;
 let _boundEvents       = [];
+let _agyPollTimer      = null;
+let _agyPollFails      = 0;
+let _agySyncInflight   = false;
 
 function getCtx() {
     return globalThis.SillyTavern?.getContext?.() || null;
@@ -667,22 +673,100 @@ export async function addUrlBackground(rawUrl, forcedKind = 'auto') {
     setStatus(`已添加并应用：${item.name}`);
 }
 
-export async function syncFromAntigravityBridge(silent = false) {
-    if (hasLegacyUmbConflict()) return false;
-    try {
-        const res = await fetch(`${BRIDGE_SYNC_URL}?t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) {
-            if (!silent) setStatus('尚未检测到反重力推送记录（可在反重力工作台点击「同步反重力 + 酒馆」）。');
-            return false;
-        }
-        const data = await res.json();
-        if (!data || data.schema !== 'st-umb-bridge-v1') return false;
+function normalizeAgyBridgeBase(raw) {
+    const cleaned = String(raw || '').trim().replace(/\/+$/, '');
+    if (!cleaned) return '';
+    if (/^https?:\/\//i.test(cleaned)) return cleaned.replace(/\/bridge\/sync\.json$/i, '');
+    return `http://${cleaned}`.replace(/\/bridge\/sync\.json$/i, '');
+}
 
+async function fetchJsonWithTimeout(url, timeoutMs = 3500) {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+        const res = await fetch(url, { cache: 'no-store', mode: 'cors', signal: ctrl?.signal });
+        if (!res.ok) return null;
+        return await res.json();
+    } catch {
+        return null;
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
+async function cacheRemoteMediaToIdb(mediaUrl, fallbackMime, itemId) {
+    const store = getBlobStore();
+    if (!store || !/^https?:\/\//i.test(String(mediaUrl || ''))) return '';
+    try {
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
+        let res;
+        try {
+            res = await fetch(mediaUrl, { cache: 'no-store', mode: 'cors', signal: ctrl?.signal });
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
+        if (!res || !res.ok) return '';
+        const cl = Number(res.headers.get('content-length') || 0);
+        if (cl > MAX_CACHE_BYTES) return '';
+        const rawBlob = await res.blob();
+        if (!rawBlob || rawBlob.size === 0 || rawBlob.size > MAX_CACHE_BYTES) return '';
+        const mime = rawBlob.type || fallbackMime || 'application/octet-stream';
+        const typedBlob = new Blob([rawBlob], { type: mime });
+        const blobKey = `blob_${itemId}`;
+        await store.setItem(blobKey, typedBlob);
+        return blobKey;
+    } catch {
+        return '';
+    }
+}
+
+export async function syncFromAntigravityBridge(silent = false) {
+    if (hasLegacyUmbConflict() || _agySyncInflight) return false;
+    _agySyncInflight = true;
+    try {
         const s = getUmbSettings();
-        if (silent && Number(data.rev || 0) <= Number(s.lastAgyBridgeRev || 0)) {
+        const lanBase = normalizeAgyBridgeBase(s.agyBridgeUrl || DEFAULT_AGY_HOST);
+        let data = null;
+        let sourceKind = '';
+
+        // 1. Try PC Antigravity LAN Bridge first (works directly on phone Luker over Wi-Fi)
+        if (lanBase) {
+            data = await fetchJsonWithTimeout(`${lanBase}/bridge/sync.json?t=${Date.now()}`, silent ? 2800 : 4500);
+            if (data && data.schema === 'st-umb-bridge-v1') {
+                sourceKind = 'lan';
+            } else {
+                data = null;
+            }
+        }
+
+        // 2. Fallback to local SillyTavern /user/files/umb_bridge_sync.json (PC localhost mode)
+        if (!data) {
+            const localData = await fetchJsonWithTimeout(`${BRIDGE_SYNC_URL}?t=${Date.now()}`, 2200);
+            if (localData && localData.schema === 'st-umb-bridge-v1') {
+                data = localData;
+                sourceKind = 'local';
+            }
+        }
+
+        if (!data) {
+            _agyPollFails++;
+            if (!silent) {
+                setStatus(
+                    lanBase
+                        ? `未连接到电脑反重力 (${lanBase})，请确认电脑与手机在同一 Wi-Fi 且电脑已打开反重力。`
+                        : '尚未检测到反重力推送记录（请填写电脑反重力局域网地址并在工作台点同步）。',
+                );
+            }
             return false;
         }
-        s.lastAgyBridgeRev = Number(data.rev || Date.now());
+
+        _agyPollFails = 0;
+        const incomingRev = Number(data.rev || 0);
+        if (silent && incomingRev > 0 && incomingRev <= Number(s.lastAgyBridgeRev || 0)) {
+            return false;
+        }
+        s.lastAgyBridgeRev = incomingRev || Date.now();
 
         if (!data.enabled || !data.mediaUrl) {
             s.enabled = false;
@@ -701,23 +785,54 @@ export async function syncFromAntigravityBridge(silent = false) {
             }
         }
 
-        let item = s.items.find((x) => x.url === data.mediaUrl);
-        if (!item) {
-            item = {
-                id: `umb_agy_${Date.now()}`,
-                name: `[反重力] ${data.originalName || data.mediaUrl.split('/').pop()}`,
-                mediaType: data.mediaType === 'video' ? 'video' : 'image',
-                subType: data.subType || '',
-                mimeType: data.mimeType || '',
-                ext: extractExt(data.mediaUrl),
-                storage: 'server',
-                url: data.mediaUrl,
-                blobKey: '',
-                addedAt: new Date().toISOString(),
-            };
-            s.items.unshift(item);
-        } else {
-            item.mediaType = data.mediaType === 'video' ? 'video' : 'image';
+        const displayName = `[反重力] ${data.originalName || data.mediaUrl.split('/').pop()}`;
+        const existing = s.items.find((x) =>
+            (x.agyOriginalName && data.originalName && x.agyOriginalName === data.originalName)
+            || x.url === data.mediaUrl,
+        );
+
+        let item = existing;
+        const needDownload = !item || item.agyRev !== incomingRev || (!item.blobKey && sourceKind === 'lan');
+
+        if (needDownload) {
+            const itemId = item?.id || `umb_agy_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+            let cachedBlobKey = item?.blobKey || '';
+            if (sourceKind === 'lan') {
+                if (!silent) setStatus(`正在从电脑反重力下载并离线缓存：${data.originalName || '壁纸'}...`);
+                const downloadedKey = await cacheRemoteMediaToIdb(data.mediaUrl, data.mimeType, itemId);
+                if (downloadedKey) cachedBlobKey = downloadedKey;
+            }
+            if (!item) {
+                item = {
+                    id: itemId,
+                    name: displayName,
+                    mediaType: data.mediaType === 'video' ? 'video' : 'image',
+                    subType: data.subType || '',
+                    mimeType: data.mimeType || '',
+                    ext: extractExt(data.originalName || data.mediaUrl),
+                    storage: cachedBlobKey ? 'idb+agy' : 'server',
+                    url: data.mediaUrl,
+                    blobKey: cachedBlobKey,
+                    agyOriginalName: data.originalName || '',
+                    agyRev: incomingRev,
+                    addedAt: new Date().toISOString(),
+                };
+                s.items.unshift(item);
+            } else {
+                item.name = displayName;
+                item.mediaType = data.mediaType === 'video' ? 'video' : 'image';
+                item.subType = data.subType || item.subType;
+                item.mimeType = data.mimeType || item.mimeType;
+                item.url = data.mediaUrl;
+                if (cachedBlobKey) {
+                    item.blobKey = cachedBlobKey;
+                    item.storage = 'idb+agy';
+                }
+                item.agyOriginalName = data.originalName || item.agyOriginalName || '';
+                item.agyRev = incomingRev;
+            }
+            // Force re-mount when blob/rev updated
+            _activeResolvedKey = '';
         }
 
         s.enabled = true;
@@ -726,12 +841,44 @@ export async function syncFromAntigravityBridge(silent = false) {
         syncMediaBackgroundControls();
         renderGallery();
         await renderActiveBackground();
-        setStatus(`已同步反重力背景：${item.name}`);
+        setStatus(
+            item.blobKey
+                ? `已从电脑反重力同步并离线缓存至本机：${data.originalName || item.name}`
+                : `已从反重力同步背景：${data.originalName || item.name}`,
+        );
         return true;
     } catch {
-        if (!silent) setStatus('读取反重力同步文件失败。');
+        if (!silent) setStatus('读取反重力同步源失败。');
         return false;
+    } finally {
+        _agySyncInflight = false;
     }
+}
+
+function stopAgyBridgePoll() {
+    if (_agyPollTimer !== null) {
+        clearTimeout(_agyPollTimer);
+        _agyPollTimer = null;
+    }
+}
+
+function scheduleAgyBridgePoll() {
+    stopAgyBridgePoll();
+    if (!_mounted || hasLegacyUmbConflict()) return;
+    const s = getUmbSettings();
+    if (!s.autoAgySync) return;
+    // Fast 6s poll while PC LAN bridge is online & app foreground; back off to 60s when away from home Wi-Fi
+    const delayMs = (document.hidden || _winBlurred)
+        ? 45000
+        : (_agyPollFails >= 2 ? 60000 : 6000);
+    _agyPollTimer = setTimeout(async () => {
+        _agyPollTimer = null;
+        if (!_mounted || hasLegacyUmbConflict()) return;
+        if (getUmbSettings().autoAgySync && !document.hidden) {
+            await syncFromAntigravityBridge(true);
+        }
+        scheduleAgyBridgePoll();
+    }, delayMs);
 }
 
 function renderGallery() {
@@ -828,6 +975,11 @@ export function syncMediaBackgroundControls() {
     const fitSel = document.getElementById('mlm_umb_fit_select');
     if (fitSel) fitSel.value = v.fit || 'cover';
 
+    const agyUrlInp = document.getElementById('mlm_umb_agy_url');
+    if (agyUrlInp && document.activeElement !== agyUrlInp) {
+        agyUrlInp.value = s.agyBridgeUrl ?? DEFAULT_AGY_HOST;
+    }
+
     for (const spec of SLIDER_SPECS) {
         const inp = document.getElementById(`mlm_umb_sl_${spec.key}`);
         const lbl = document.getElementById(`mlm_umb_val_${spec.key}`);
@@ -884,8 +1036,13 @@ export function mountMediaBackgroundSettings(containerEl) {
                     </label>
                     <label class="checkbox_label" for="mlm_umb_auto_agy_sync">
                         <input id="mlm_umb_auto_agy_sync" type="checkbox" />
-                        <span>激活时自动接收反重力推送</span>
+                        <span>同 Wi-Fi 自动接收电脑反重力推送并离线缓存</span>
                     </label>
+                </div>
+
+                <div class="mlm-umb-row">
+                    <input id="mlm_umb_agy_url" class="text_pole" style="flex:1 1 170px;" type="text" placeholder="电脑反重力局域网地址，如 http://192.168.10.20:17965" />
+                    <button id="mlm_umb_agy_sync_now" class="menu_button mlm-umb-mini-btn" type="button" style="border-color:rgba(56,189,248,0.5);">同步电脑壁纸</button>
                 </div>
 
                 <div class="mlm-umb-row">
@@ -996,6 +1153,30 @@ export function mountMediaBackgroundSettings(containerEl) {
     document.getElementById('mlm_umb_auto_agy_sync')?.addEventListener('change', (e) => {
         getUmbSettings().autoAgySync = e.target.checked;
         saveUmbSettings();
+        if (e.target.checked) {
+            _agyPollFails = 0;
+            scheduleAgyBridgePoll();
+        } else {
+            stopAgyBridgePoll();
+        }
+    });
+    document.getElementById('mlm_umb_agy_url')?.addEventListener('change', (e) => {
+        const s = getUmbSettings();
+        s.agyBridgeUrl = normalizeAgyBridgeBase(e.target.value);
+        e.target.value = s.agyBridgeUrl;
+        _agyPollFails = 0;
+        saveUmbSettings();
+    });
+    document.getElementById('mlm_umb_agy_sync_now')?.addEventListener('click', () => {
+        const inp = document.getElementById('mlm_umb_agy_url');
+        if (inp) {
+            const s = getUmbSettings();
+            s.agyBridgeUrl = normalizeAgyBridgeBase(inp.value);
+            inp.value = s.agyBridgeUrl;
+            saveUmbSettings();
+        }
+        _agyPollFails = 0;
+        void syncFromAntigravityBridge(false);
     });
     document.getElementById('mlm_umb_fit_select')?.addEventListener('change', (e) => {
         getUmbSettings().visuals.fit = e.target.value;
@@ -1181,7 +1362,9 @@ function onWindowFocus() {
     _winBlurred = false;
     syncVideoPlayback();
     if (_mounted && !hasLegacyUmbConflict() && getUmbSettings().autoAgySync) {
+        _agyPollFails = 0;
         void syncFromAntigravityBridge(true);
+        scheduleAgyBridgePoll();
     }
 }
 
@@ -1196,6 +1379,7 @@ export function activateMediaBackground() {
     }
     if (_mounted) {
         void renderActiveBackground();
+        scheduleAgyBridgePoll();
         return;
     }
     _mounted = true;
@@ -1214,6 +1398,7 @@ export function activateMediaBackground() {
 
     if (getUmbSettings().autoAgySync) {
         void syncFromAntigravityBridge(true);
+        scheduleAgyBridgePoll();
     }
     void renderActiveBackground();
     log(MODULE, 'Fused Universal Media Background runtime activated');
@@ -1222,6 +1407,7 @@ export function activateMediaBackground() {
 export function deactivateMediaBackground() {
     if (!_mounted) return;
     _mounted = false;
+    stopAgyBridgePoll();
     for (const { eventSource, evName, fn } of _boundEvents) {
         try {
             eventSource.removeListener?.(evName, fn);

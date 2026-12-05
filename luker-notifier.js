@@ -20,6 +20,7 @@ import { log, warn } from './logger.js';
 const MODULE            = 'luker-notifier';
 const QUEUE_STATE_EVENT = 'luker_reply_queue:state_changed';
 const BADGE_ID          = 'mlm-notifier-badge';
+const MORPH_GLYPHS      = Object.freeze(['◇', '□', '○', '◆']);
 
 const INLINE_THINK_OPEN_RE   = /<(think|thought|thinking|antThinking)\b[^>]*>/i;
 const INLINE_THINK_CLOSED_RE = /<(think|thought|thinking|antThinking)\b[^>]*>([\s\S]*?)<\/\1>/gi;
@@ -32,6 +33,7 @@ let _reassertTimers  = [];
 let _webProgressNote = null;
 let _lastPushSig     = '';
 let _lastPushAt      = 0;
+let _morphStep       = 0;
 let _isTrulyBg       = false;
 let _boundEvents     = [];
 let _domCleanups     = [];
@@ -45,6 +47,7 @@ let _opts = {
     alertOnError:       true,
     alertInForeground:  false,
     showFloatingBadge:  false,
+    thinkingText:       '正在思考...',
 };
 
 const _gen = {
@@ -95,6 +98,22 @@ function getQueueBridgeSnapshot() {
         if (snap && typeof snap === 'object') return snap;
     } catch {}
     return null;
+}
+
+function nextMorphGlyph() {
+    const g = MORPH_GLYPHS[_morphStep % MORPH_GLYPHS.length];
+    _morphStep = (_morphStep + 1) % MORPH_GLYPHS.length;
+    return g;
+}
+
+function resolveThinkingPhrase() {
+    const raw = String(_opts.thinkingText || '').trim();
+    if (!raw) return '正在思考...';
+    const stripped = raw
+        .replace(/\{\{\s*(?:char|user|model|time)\s*\}\}/gi, '')
+        .replace(/^[\s·•:：\-—|]+/, '')
+        .trim();
+    return stripped || '正在思考...';
 }
 
 function formatCompactSec(sec) {
@@ -340,12 +359,14 @@ function tickUpdate(force = false) {
         const { prefix, suffix } = buildQueueDecorators(qSnap);
         const speaker = _gen.speakerName || resolveSpeakerName();
         const totalSec = Math.max(1, Math.floor((now - (_gen.genStartMs || now)) / 1000));
+        const glyph = nextMorphGlyph();
+        const thinkPhrase = resolveThinkingPhrase();
 
         if (!_gen.hasAnyToken) {
             if (_opts.firstTokenOnly) return;
             pushProgressNotification(
-                `${prefix}${speaker} · 等待首字响应 ${formatCompactSec(totalSec)}`,
-                `请求已发出 ${formatDetailedSec(totalSec)} · 等待模型响应${suffix}`,
+                `${glyph} ${prefix}${speaker}`,
+                `时间（${formatCompactSec(totalSec)}），${thinkPhrase} · 等待首字${suffix}`,
                 force,
             );
             return;
@@ -354,10 +375,10 @@ function tickUpdate(force = false) {
         if (_gen.bodyChars === 0) {
             const thinkBase = _gen.thinkingStartMs || _gen.firstTokenMs || _gen.genStartMs || now;
             const thinkSec = Math.max(1, Math.floor((now - thinkBase) / 1000));
-            const cotInfo = _gen.reasoningChars > 0 ? ` ｜ 思维链 ${_gen.reasoningChars} 字` : '';
+            const cotInfo = _gen.reasoningChars > 0 ? ` · 思维链 ${_gen.reasoningChars}字` : '';
             pushProgressNotification(
-                `${prefix}${speaker} · 正在思考 ${formatCompactSec(thinkSec)}`,
-                `已思考 ${formatDetailedSec(thinkSec)}${cotInfo} · 总耗时 ${totalSec}s${suffix}`,
+                `${glyph} ${prefix}${speaker}`,
+                `时间（${formatCompactSec(thinkSec)}），${thinkPhrase}${cotInfo}${suffix}`,
                 force,
             );
             return;
@@ -367,14 +388,14 @@ function tickUpdate(force = false) {
         const streamSec = Math.max(1, Math.floor((now - streamBase) / 1000));
         if (_gen.frozenThinkSec > 0) {
             pushProgressNotification(
-                `${prefix}${speaker} · 正在输出正文 ${formatCompactSec(totalSec)}`,
-                `思考 ${_gen.frozenThinkSec}s ｜ 正文已出 ${_gen.bodyChars} 字${suffix}`,
+                `${glyph} ${prefix}${speaker}`,
+                `时间（${formatCompactSec(totalSec)}），正在输出正文 · 已出 ${_gen.bodyChars}字（思考 ${_gen.frozenThinkSec}s）${suffix}`,
                 force,
             );
         } else {
             pushProgressNotification(
-                `${prefix}${speaker} · 正在回复 ${formatCompactSec(streamSec)}`,
-                `已输出 ${formatDetailedSec(streamSec)} ｜ 正文已出 ${_gen.bodyChars} 字${suffix}`,
+                `${glyph} ${prefix}${speaker}`,
+                `时间（${formatCompactSec(streamSec)}），正在回复 · 已出 ${_gen.bodyChars}字${suffix}`,
                 force,
             );
         }
@@ -384,16 +405,17 @@ function tickUpdate(force = false) {
     if (qSnap && (qSnap.status === 'cooldown' || qSnap.status === 'retrying')) {
         const { prefix } = buildQueueDecorators(qSnap);
         const remain = Math.max(0, Math.ceil(Number(qSnap.cooldownRemainingSec) || 0));
+        const glyph = nextMorphGlyph();
         if (qSnap.status === 'cooldown') {
             pushProgressNotification(
-                `${prefix}本层通过 · ${remain}s 后发下一层`,
-                `冷却中（剩余待发 ${qSnap.pendingCount} 层）`,
+                `${glyph} ${prefix}本层通过 · 等待下一层`,
+                `时间（${remain}s），冷却中（剩余待发 ${qSnap.pendingCount} 层）`,
                 force,
             );
         } else {
             pushProgressNotification(
-                `${prefix}异常准备重试 · ${remain}s`,
-                `原因：${qSnap.lastErrorReason || '回复异常'}（第 ${qSnap.currentAttempt}/${qSnap.maxRetries} 次）`,
+                `${glyph} ${prefix}异常准备重试`,
+                `时间（${remain}s），${qSnap.lastErrorReason || '回复异常'}（第 ${qSnap.currentAttempt}/${qSnap.maxRetries} 次）`,
                 force,
             );
         }
@@ -430,9 +452,10 @@ function scheduleAntiWipeReassert() {
     if (!_gen.inProgress && !queueHolding) return;
 
     clearReassertTimers();
-    // Luker Android forceWebViewVisibleRunnable fires at ~1000ms after onPause/onStop,
-    // triggering power-user.js to clear ID 12002; re-assert right after 1150ms.
-    for (const delayMs of [120, 1180]) {
+    // Luker power-user.js writes static "Message generation is in progress..." on blur,
+    // and forceWebViewVisibleRunnable fires at ~1000ms after onPause/onStop wiping ID 12002.
+    // Re-assert right after both windows so our live morphing card always takes precedence.
+    for (const delayMs of [80, 280, 1180]) {
         const id = globalThis.setTimeout(() => {
             if (_active && (_gen.inProgress || queueHolding)) {
                 tickUpdate(true);
@@ -546,8 +569,8 @@ function onGenEnded() {
 
     if (failedNoReply && _opts.alertOnError) {
         pushLukerAlertNotification(
-            `${speaker} · 生成异常中断`,
-            `耗时 ${totalSec}s 后未产出有效正文（可能遭遇 502、空回或仅出思维链）`,
+            `⚠ ${speaker}`,
+            `时间（${formatCompactSec(totalSec)}），生成异常中断（可能遭遇 502、空回或仅出思维链）`,
         );
     } else if (!failedNoReply && _opts.alertOnComplete) {
         const preview = cleanMes
@@ -557,10 +580,10 @@ function onGenEnded() {
             .replace(/\s+/g, ' ')
             .trim()
             .slice(0, 72);
-        const thinkNote = thinkSec > 0 ? `思考 ${thinkSec}s · ` : '';
+        const thinkNote = thinkSec > 0 ? `（思考 ${thinkSec}s）` : '';
         pushLukerAlertNotification(
-            `${speaker} · 回复已完成（${formatCompactSec(totalSec)}）`,
-            `${thinkNote}${preview || `总耗时 ${totalSec}s，已生成新回复`}`,
+            `✦ ${speaker}`,
+            `时间（${formatCompactSec(totalSec)}），回复已完成${thinkNote}${preview ? ` · ${preview}` : ''}`,
         );
     }
 }
@@ -608,11 +631,14 @@ export function runLukerNotifierTest() {
     _opts.enabled = true;
     _opts.backgroundOnly = false;
 
+    const speaker = resolveSpeakerName();
+    const thinkPhrase = resolveThinkingPhrase();
     const pushStep = () => {
         if (step <= 3) {
+            const g = MORPH_GLYPHS[(step - 1) % MORPH_GLYPHS.length];
             pushProgressNotification(
-                `Moonlit · 正在思考 ${step}s（测试通知）`,
-                `已思考 ${step} 秒 ｜ 思维链 ${step * 140} 字 · 下拉通知栏查看实时更新`,
+                `${g} ${speaker}`,
+                `时间（${step}s），${thinkPhrase} · 思维链 ${step * 140}字（测试）`,
                 true,
             );
             step += 1;
@@ -620,8 +646,8 @@ export function runLukerNotifierTest() {
             globalThis.clearInterval(_testTimer);
             _testTimer = null;
             pushLukerAlertNotification(
-                'Moonlit · 回复完成测试提醒',
-                '已通过 Luker 原生桥接发送完成提醒（后台保活不会拦截）',
+                `✦ ${speaker}`,
+                '时间（3s），回复已完成（测试提醒 · 后台保活不会拦截）',
                 true,
             );
             _opts.backgroundOnly = prevBgOnly;

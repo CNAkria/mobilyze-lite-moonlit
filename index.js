@@ -525,6 +525,7 @@ function syncModules(settings) {
             alertOnError:       settings.notifierAlertError !== false,
             alertInForeground:  !!settings.notifierAlertForeground,
             showFloatingBadge:  !!settings.notifierFloatingBadge,
+            thinkingText:       settings.typingCustomText || '正在思考...',
         });
     } else {
         deactivateLukerNotifier();
