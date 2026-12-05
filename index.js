@@ -14,7 +14,9 @@ import { activateAvatarEnhancer, deactivateAvatarEnhancer }                     
 import { activateMesMeta, deactivateMesMeta }                                                                              from './mes-meta.js';
 import { activateTypingIndicator, deactivateTypingIndicator }                                                              from './typing-indicator.js';
 import { activateInputBar, deactivateInputBar }                                                                            from './input-bar.js';
-import { initFontManager, resolveFontValueToCss, isFontStoreHydrated }                                                     from './font-manager.js';
+import { activateFloorNavigator, deactivateFloorNavigator }                                                                from './floor-navigator.js';
+import { closeFontGalleryModal }                                                                                           from './font-gallery.js';
+import { initFontManager, resolveFontValueToCss, isFontStoreHydrated, setActiveFontVaultRepo }                             from './font-manager.js';
 import { initModelBadges, isModelIconStoreHydrated }                                                                       from './model-badge.js';
 
 const MODULE               = 'core';
@@ -44,6 +46,7 @@ const CLASS_INPUT_BLUR     = 'mlm-input-blur-on';
 const CLASS_INPUT_FOCUS    = 'mlm-input-focus-only';
 const CLASS_PH_STYLE       = 'mlm-placeholder-style';
 const CLASS_FUSE_WAND      = 'mlm-fuse-wand';
+const CLASS_FLOOR_NAV      = 'mlm-floor-nav-on';
 const CLASS_FONT_NAME      = 'mlm-font-name-on';
 const CLASS_FONT_TIMESTAMP = 'mlm-font-timestamp-on';
 const CLASS_FONT_META      = 'mlm-font-meta-on';
@@ -79,6 +82,7 @@ const ALL_MANAGED_CLASSES = [
     CLASS_INPUT_FOCUS,
     CLASS_PH_STYLE,
     CLASS_FUSE_WAND,
+    CLASS_FLOOR_NAV,
     CLASS_FONT_NAME,
     CLASS_FONT_TIMESTAMP,
     CLASS_FONT_META,
@@ -309,7 +313,9 @@ function syncCssVariables(settings) {
     rootStyle.setProperty('--mlm-placeholder-color', settings.inputPlaceholderColor || DEFAULTS.inputPlaceholderColor);
     rootStyle.setProperty('--mlm-placeholder-alpha', String(phAlpha));
 
-    // Per-Module Typography
+    // Per-Module Typography & Cloud Font Vault Repo
+    const repoSlug = settings.fontVaultRepo || '';
+    setActiveFontVaultRepo(repoSlug);
     const fontPairs = [
         ['--mlm-font-name',        settings.fontName],
         ['--mlm-font-timestamp',   settings.fontTimestamp],
@@ -320,13 +326,14 @@ function syncCssVariables(settings) {
         ['--mlm-font-placeholder', settings.fontPlaceholder],
     ];
     for (const [cssVar, rawVal] of fontPairs) {
-        const resolved = resolveFontValueToCss(rawVal);
+        const resolved = resolveFontValueToCss(rawVal, repoSlug);
         if (resolved) rootStyle.setProperty(cssVar, resolved);
         else rootStyle.removeProperty(cssVar);
     }
 }
 
 function computeExpectedBodyClasses(settings) {
+    const repoSlug   = settings.fontVaultRepo || '';
     const layoutOn   = !_disabledByHook && !!settings.enabled && !(settings.disableOnWideScreens && isWideViewport());
     const rippleOn   = !_disabledByHook && !!settings.enabled && !!settings.rippleAvatarEnabled;
     const featherOn  = rippleOn && !!settings.rippleFeatherEnabled;
@@ -359,13 +366,14 @@ function computeExpectedBodyClasses(settings) {
         [CLASS_INPUT_FOCUS]:    layoutOn && !!settings.inputFocusOnly,
         [CLASS_PH_STYLE]:       layoutOn && !!settings.inputPlaceholderStyleEnabled,
         [CLASS_FUSE_WAND]:      layoutOn && !!settings.leftFuseWandEnabled,
-        [CLASS_FONT_NAME]:      layoutOn && !!resolveFontValueToCss(settings.fontName),
-        [CLASS_FONT_TIMESTAMP]: layoutOn && !!resolveFontValueToCss(settings.fontTimestamp),
-        [CLASS_FONT_META]:      layoutOn && !!resolveFontValueToCss(settings.fontMeta),
-        [CLASS_FONT_MODEL]:     layoutOn && !!resolveFontValueToCss(settings.fontModel),
-        [CLASS_FONT_TYPING]:    layoutOn && !!resolveFontValueToCss(settings.fontTyping),
-        [CLASS_FONT_BODY]:      layoutOn && !!resolveFontValueToCss(settings.fontBody),
-        [CLASS_FONT_PH]:        layoutOn && !!resolveFontValueToCss(settings.fontPlaceholder),
+        [CLASS_FLOOR_NAV]:      layoutOn && settings.floorNavEnabled !== false,
+        [CLASS_FONT_NAME]:      layoutOn && !!resolveFontValueToCss(settings.fontName, repoSlug),
+        [CLASS_FONT_TIMESTAMP]: layoutOn && !!resolveFontValueToCss(settings.fontTimestamp, repoSlug),
+        [CLASS_FONT_META]:      layoutOn && !!resolveFontValueToCss(settings.fontMeta, repoSlug),
+        [CLASS_FONT_MODEL]:     layoutOn && !!resolveFontValueToCss(settings.fontModel, repoSlug),
+        [CLASS_FONT_TYPING]:    layoutOn && !!resolveFontValueToCss(settings.fontTyping, repoSlug),
+        [CLASS_FONT_BODY]:      layoutOn && !!resolveFontValueToCss(settings.fontBody, repoSlug),
+        [CLASS_FONT_PH]:        layoutOn && !!resolveFontValueToCss(settings.fontPlaceholder, repoSlug),
     };
 }
 
@@ -461,6 +469,12 @@ function syncModules(settings) {
         activateAvatarZoom(!desktop);
     } else {
         deactivateAvatarZoom();
+    }
+
+    if (active && settings.floorNavEnabled !== false) {
+        activateFloorNavigator();
+    } else {
+        deactivateFloorNavigator();
     }
 }
 
@@ -647,6 +661,8 @@ export function onDisable() {
     deactivateTypingIndicator();
     deactivateInputBar();
     deactivateAvatarZoom();
+    deactivateFloorNavigator();
+    closeFontGalleryModal();
 }
 
 export function onClean() {

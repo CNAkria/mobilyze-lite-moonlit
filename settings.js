@@ -9,7 +9,18 @@
 'use strict';
 
 import { log } from './logger.js';
-import { BUILTIN_FONTS, getCustomFonts, importLocalFontFiles, removeCustomFont } from './font-manager.js';
+import { DEFAULT_FONT_VAULT_REPO, CURATED_CJK_WEBFONTS } from './font-vault-catalog.js';
+import {
+    BUILTIN_FONTS,
+    getVaultFonts,
+    getVaultFontById,
+    normalizeFontVaultRepo,
+    getCustomFonts,
+    importLocalFontFiles,
+    removeCustomFont,
+} from './font-manager.js';
+import { configureFontGallery, openFontGalleryModal } from './font-gallery.js';
+import { openFloorNavigator } from './floor-navigator.js';
 import {
     BUILTIN_MODEL_ICONS,
     DEFAULT_MODEL_PRESETS,
@@ -36,7 +47,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             14,
+    schemaVersion:             15,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -138,6 +149,7 @@ export const DEFAULTS = Object.freeze({
     actionsGlowSize:           6,
 
     fontMeta:                  '',
+    floorNavEnabled:           true,
     userShowPromptTokens:      true,
     userPromptTokenFormat:     'arrow_full',
     metaSize3Col:              20,
@@ -188,11 +200,13 @@ export const DEFAULTS = Object.freeze({
     scanColor1:                '#00ff87',
     scanColor2:                '#be5aff',
 
-    // Module 8: Message Body Spacing, Line-Height & Optional Global Override
+    // Module 8: Message Body Spacing, Line-Height, Git Cloud Font Vault & Optional Global Override
     bodySpacingEnabled:        true,
     bodyLineHeight:            1.62,
     bodyParaGap:               1.35,
     fontBody:                  '',
+    fontVaultRepo:             DEFAULT_FONT_VAULT_REPO,
+    starredVaultFonts:         Object.freeze([]),
     bodyStyleEnabled:          false,
     bodyFontSize:              16,
     bodyColor:                 '#fafffc',
@@ -241,6 +255,7 @@ export function getSettings() {
             ...DEFAULTS,
             hiddenActionKeys: [],
             customModelIcons: [],
+            starredVaultFonts: [],
             modelPresets: DEFAULT_MODEL_PRESETS.map(p => ({ ...p })),
             typingPresets: DEFAULT_TYPING_PRESETS.map(p => ({ ...p })),
         };
@@ -252,6 +267,7 @@ export function getSettings() {
             ...DEFAULTS,
             hiddenActionKeys: [],
             customModelIcons: [],
+            starredVaultFonts: [],
             modelPresets: DEFAULT_MODEL_PRESETS.map(p => ({ ...p })),
             typingPresets: DEFAULT_TYPING_PRESETS.map(p => ({ ...p })),
         };
@@ -299,6 +315,13 @@ export function getSettings() {
         dirty = true;
     }
 
+    if ((settings.schemaVersion ?? 1) < 15) {
+        if (settings.floorNavEnabled === undefined) settings.floorNavEnabled = true;
+        if (!settings.fontVaultRepo) settings.fontVaultRepo = DEFAULT_FONT_VAULT_REPO;
+        settings.schemaVersion = 15;
+        dirty = true;
+    }
+
     for (const [key, defaultVal] of Object.entries(DEFAULTS)) {
         if (settings[key] === undefined) {
             settings[key] = Array.isArray(defaultVal)
@@ -311,6 +334,9 @@ export function getSettings() {
     }
     if (!Array.isArray(settings.customModelIcons)) {
         settings.customModelIcons = [];
+    }
+    if (!Array.isArray(settings.starredVaultFonts)) {
+        settings.starredVaultFonts = [];
     }
     if (!Array.isArray(settings.modelPresets)) {
         settings.modelPresets = DEFAULT_MODEL_PRESETS.map(p => ({ ...p }));
@@ -341,38 +367,65 @@ function escapeHtml(raw) {
         .replace(/"/g, '&quot;');
 }
 
-function buildFontOptionsHtml(currentVal = '') {
+function buildFontOptionsHtml(currentVal = '', starredList = []) {
     const custom = getCustomFonts();
-    const groups = [
-        { key: 'default', title: '默认' },
-        { key: 'custom',  title: '本地导入字库' },
-        { key: 'bundled', title: '插件内置离线字库 (13款)' },
-        { key: 'webfont', title: '在线中文字库（按需加载）' },
-        { key: 'system',  title: '系统通用字体栈' },
-    ];
-
     const parts = [];
-    for (const g of groups) {
-        if (g.key === 'default') {
-            const def = BUILTIN_FONTS.find(x => x.group === 'default');
-            if (def) parts.push(`<option value="">${escapeHtml(def.label)}</option>`);
-            continue;
+
+    // 1. Default
+    const def = BUILTIN_FONTS.find(x => x.group === 'default');
+    if (def) parts.push(`<option value="">${escapeHtml(def.label)}</option>`);
+
+    // 2. Currently selected / Starred Git Cloud Vault fonts + 7 CJK Git Vault fonts
+    const vaultPinIds = new Set();
+    if (String(currentVal).startsWith('GIT:')) vaultPinIds.add(currentVal);
+    if (Array.isArray(starredList)) {
+        for (const sid of starredList) {
+            if (String(sid).startsWith('GIT:')) vaultPinIds.add(sid);
         }
-        if (g.key === 'custom') {
-            const items = [...custom];
-            if (String(currentVal).startsWith('USR:') && !items.some(c => c.id === currentVal)) {
-                items.unshift({ id: currentVal, name: currentVal.slice(4) });
-            }
-            if (!items.length) continue;
-            const opts = items.map(c => `<option value="${escapeHtml(c.id)}">[自导入] ${escapeHtml(c.name)}</option>`).join('');
-            parts.push(`<optgroup label="${g.title}">${opts}</optgroup>`);
-            continue;
-        }
-        const list = BUILTIN_FONTS.filter(x => x.group === g.key);
-        if (!list.length) continue;
-        const opts = list.map(f => `<option value="${escapeHtml(f.value)}">${escapeHtml(f.label)}</option>`).join('');
-        parts.push(`<optgroup label="${g.title}">${opts}</optgroup>`);
     }
+    for (const vf of getVaultFonts()) {
+        if (vf.hasCjk) vaultPinIds.add(vf.id);
+    }
+    if (vaultPinIds.size > 0) {
+        const vOpts = [];
+        for (const vid of vaultPinIds) {
+            const entry = getVaultFontById(vid);
+            const label = entry ? `[Git字库] ${entry.name}${entry.hasCjk ? ' (汉字)' : ''}` : `[Git字库] ${vid}`;
+            vOpts.push(`<option value="${escapeHtml(vid)}">${escapeHtml(label)}</option>`);
+        }
+        parts.push(`<optgroup label="Git 云端字库 (点右侧[✦字库]看全231款实时预览)">${vOpts.join('')}</optgroup>`);
+    }
+
+    // 3. Local imported custom fonts
+    const customItems = [...custom];
+    if (String(currentVal).startsWith('USR:') && !customItems.some(c => c.id === currentVal)) {
+        customItems.unshift({ id: currentVal, name: currentVal.slice(4) });
+    }
+    if (customItems.length) {
+        const opts = customItems.map(c => `<option value="${escapeHtml(c.id)}">[自导入] ${escapeHtml(c.name)}</option>`).join('');
+        parts.push(`<optgroup label="本地导入字库">${opts}</optgroup>`);
+    }
+
+    // 4. Bundled offline fonts (13)
+    const bundled = BUILTIN_FONTS.filter(x => x.group === 'bundled');
+    if (bundled.length) {
+        const opts = bundled.map(f => `<option value="${escapeHtml(f.value)}">${escapeHtml(f.label)}</option>`).join('');
+        parts.push(`<optgroup label="插件内置离线字库 (13款秒开)">${opts}</optgroup>`);
+    }
+
+    // 5. Curated Full-CJK Sliced WebFonts (10)
+    if (CURATED_CJK_WEBFONTS.length) {
+        const opts = CURATED_CJK_WEBFONTS.map(wf => `<option value="${escapeHtml(wf.id)}">${escapeHtml(wf.name)}</option>`).join('');
+        parts.push(`<optgroup label="中文精选在线全字库 (10款按需分片)">${opts}</optgroup>`);
+    }
+
+    // 6. System generic stacks
+    const sys = BUILTIN_FONTS.filter(x => x.group === 'system');
+    if (sys.length) {
+        const opts = sys.map(f => `<option value="${escapeHtml(f.value)}">${escapeHtml(f.label)}</option>`).join('');
+        parts.push(`<optgroup label="系统通用字体栈">${opts}</optgroup>`);
+    }
+
     return parts.join('');
 }
 
@@ -443,7 +496,10 @@ function renderFontRow(selectId, label) {
     return `
             <div class="mlm-font-row" style="margin:3px 0;">
                 <span class="mlm-font-label">${label}</span>
-                <select class="mlm-font-select" id="${selectId}"></select>
+                <div class="mlm-font-row-ctrl">
+                    <select class="mlm-font-select" id="${selectId}"></select>
+                    <button type="button" class="menu_button mlm-open-font-gallery-btn" data-target-select="${selectId}" title="打开可视化 Git 字体仓库预览点选">✦ 字库</button>
+                </div>
             </div>`;
 }
 
@@ -679,7 +735,14 @@ function injectSettingsPanelHtml() {
                     ${renderSlider('mlm-actions-idle-glow-size', '图标常态发光半径', 0, 14, 0.5, 'px')}
                     ${renderSlider('mlm-actions-glow-size', '图标悬停发光半径', 0, 20, 0.5, 'px')}
 
-                    <div class="mlm-section-title" style="margin:6px 0 2px;">底部统计数字（AI: #楼层/耗时/Token · 用户: #楼层/总上传Token/单条Token）</div>
+                    <div class="mlm-section-title" style="margin:6px 0 2px;">底部统计数字与 #楼层点击预览直跳面板</div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0;">
+                        <label class="checkbox_label" style="margin:0;flex:1 1 200px;">
+                            <input type="checkbox" id="mlm-floor-nav-enabled">
+                            <span>点击 #楼层 号展开楼层内容预览与快速跳转面板</span>
+                        </label>
+                        <button type="button" class="menu_button" id="mlm-open-floor-nav-btn" style="padding:2px 9px;font-size:0.8em;border-color:rgba(0,229,255,0.45);white-space:nowrap;">⌖ 打开楼层面板</button>
+                    </div>
                     <label class="checkbox_label">
                         <input type="checkbox" id="mlm-user-show-prompt-tokens">
                         <span>用户栏变为三等分 · 中间格显示本轮发送总上下文 Token（关则恢复二等分）</span>
@@ -866,10 +929,21 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <!-- 模块 8：消息正文排版（1.62行高 / 1.35em段距）与本地字库导入 -->
+            <!-- 模块 8：消息正文排版（1.62行高 / 1.35em段距）与 Git 云端可视化字库 -->
             <details class="mlm-mod-card">
-                <summary>⑧ 消息正文行高段距 &amp; 本地字体文件导入</summary>
+                <summary>⑧ 消息正文排版 &amp; Git 云端可视化字体库 (257款)</summary>
                 <div class="mlm-mod-body">
+                    <button type="button" class="menu_button mlm-vault-banner-btn" id="mlm-open-vault-gallery-main">
+                        <span>✦ 打开可视化 Git 字体仓库画廊（231 款云端 + 10 款中文全字库 + 13 款离线）</span>
+                    </button>
+                    <div class="mlm-font-row" style="margin:2px 0 5px;">
+                        <span class="mlm-font-label">Git 字库源</span>
+                        <div class="mlm-font-row-ctrl">
+                            <input type="text" class="mlm-text-input" id="mlm-font-vault-repo" placeholder="CNAkria/moonlit-font-vault">
+                            <button type="button" class="menu_button" id="mlm-font-vault-repo-reset" style="padding:2px 8px;font-size:0.78em;white-space:nowrap;">↺ 默认源</button>
+                        </div>
+                    </div>
+
                     <label class="checkbox_label"><input type="checkbox" id="mlm-body-spacing-enabled"><span>启用正文舒适行高与段落间距微调（默认 1.62 行高 + 1.35em 段距）</span></label>
                     ${renderSlider('mlm-body-line-height', '正文行高 (Line Height)', 1.20, 2.20, 0.02, '')}
                     ${renderSlider('mlm-body-para-gap', '段落空行间距 (Paragraph Gap)', 0.20, 2.50, 0.05, 'em')}
@@ -1024,6 +1098,7 @@ const BOOL_BINDINGS = [
     ['#mlm-hazard-glow-enabled',      'hazardGlowEnabled'],
     ['#mlm-hide-actions-row',         'hideAllActionsRow'],
     ['#mlm-actions-style-enabled',    'actionsStyleEnabled'],
+    ['#mlm-floor-nav-enabled',        'floorNavEnabled'],
     ['#mlm-user-show-prompt-tokens',  'userShowPromptTokens'],
     ['#mlm-builtin-typing-enabled',   'builtinTypingEnabled'],
     ['#mlm-typing-show-elapsed',      'typingShowElapsed'],
@@ -1411,11 +1486,16 @@ function renderLobePickerGrid(settings) {
 }
 
 function refreshFontSelectsAndChips(settings) {
+    const repoInp = document.getElementById('mlm-font-vault-repo');
+    if (repoInp && document.activeElement !== repoInp) {
+        repoInp.value = settings.fontVaultRepo || DEFAULT_FONT_VAULT_REPO;
+    }
+
     for (const [selector, key] of FONT_BINDINGS) {
         const el = document.querySelector(selector);
         if (!el) continue;
         const curVal = settings[key] || '';
-        el.innerHTML = buildFontOptionsHtml(curVal);
+        el.innerHTML = buildFontOptionsHtml(curVal, settings.starredVaultFonts);
         el.value = curVal;
     }
 
@@ -1917,10 +1997,43 @@ function bindSettingsPanelListeners() {
         });
     }
 
+    // Visual Cloud Git Font Vault Gallery & Floor Navigator Triggers
+    $('#mlm-settings .mlm-open-font-gallery-btn').on('click', function () {
+        const targetSelect = this.dataset.targetSelect || 'mlm-font-timestamp';
+        openFontGalleryModal(targetSelect);
+    });
+
+    $('#mlm-open-vault-gallery-main').on('click', () => {
+        openFontGalleryModal('fontBody');
+    });
+
+    $('#mlm-font-vault-repo').on('change', function () {
+        const s = getSettings();
+        s.fontVaultRepo = normalizeFontVaultRepo(this.value);
+        this.value = s.fontVaultRepo;
+        saveSettings();
+        notifySync();
+    });
+
+    $('#mlm-font-vault-repo-reset').on('click', () => {
+        const s = getSettings();
+        s.fontVaultRepo = DEFAULT_FONT_VAULT_REPO;
+        saveSettings();
+        syncSettingsDrawerUI();
+        notifySync();
+        globalThis.toastr?.success?.(`已恢复默认 Git 字体仓库：${DEFAULT_FONT_VAULT_REPO}`, 'Mobilyze Lite');
+    });
+
+    $('#mlm-open-floor-nav-btn').on('click', () => {
+        openFloorNavigator(-1);
+    });
+
     $('#mlm-ripple-reset').on('click', () => {
         const s = getSettings();
         const keepModelPresets = s.modelPresets;
         const keepCustomModelIcons = s.customModelIcons;
+        const keepStarredVaultFonts = s.starredVaultFonts;
+        const keepFontVaultRepo = s.fontVaultRepo;
         const keepTypingPresets = s.typingPresets;
         const keepModelName = s.modelCustomName;
         const keepModelIcon = s.modelIconId;
@@ -1930,6 +2043,8 @@ function bindSettingsPanelListeners() {
                 || k === 'schemaVersion'
                 || k === 'modelPresets'
                 || k === 'customModelIcons'
+                || k === 'starredVaultFonts'
+                || k === 'fontVaultRepo'
                 || k === 'typingPresets'
                 || k === 'modelCustomName'
                 || k === 'modelIconId'
@@ -1942,6 +2057,8 @@ function bindSettingsPanelListeners() {
         }
         s.modelPresets = keepModelPresets;
         s.customModelIcons = keepCustomModelIcons;
+        s.starredVaultFonts = keepStarredVaultFonts;
+        s.fontVaultRepo = keepFontVaultRepo || DEFAULT_FONT_VAULT_REPO;
         s.typingPresets = keepTypingPresets;
         s.modelCustomName = keepModelName;
         s.modelIconId = keepModelIcon;
@@ -1977,6 +2094,24 @@ export function ensureSettingsPanel() {
 
 export function initSettings(onToggle, onDebugToggle, onSync) {
     _callbacks = { onToggle, onDebugToggle, onSync };
+    configureFontGallery({
+        getSettings,
+        saveSettings,
+        onApplyFont: (slotKey, fontId) => {
+            const s = getSettings();
+            if (slotKey === '__ALL_HUD__') {
+                s.fontName = fontId;
+                s.fontTimestamp = fontId;
+                s.fontMeta = fontId;
+                s.fontModel = fontId;
+            } else if (slotKey) {
+                s[slotKey] = fontId;
+            }
+            saveSettings();
+            syncSettingsDrawerUI();
+            if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
+        },
+    });
     getSettings();
 
     if (ensureSettingsPanel()) return;

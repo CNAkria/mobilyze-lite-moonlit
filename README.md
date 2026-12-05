@@ -1,20 +1,25 @@
-# Mobilyze Lite · 头像渐隐与模块化视觉中心 (`mobilyze-lite-moonlit` v1.2.4)
+# Mobilyze Lite · 头像渐隐与模块化视觉中心 (`mobilyze-lite-moonlit` v1.3.0)
 
-面向手机端 **Luker (Android)** 与桌面端 **SillyTavern** 的轻量立绘羽化、绿紫双辉毛玻璃消息头卡片、外框流光输入栏、融合磁贴菜单、内置输入提示器与 AI 模型徽章扩展。
+面向手机端 **Luker (Android)** 与桌面端 **SillyTavern** 的轻量立绘羽化、绿紫双辉毛玻璃消息头卡片、云端可视化 Git 字体仓库、点击 `#楼层` 内容预览与直跳面板、外框流光输入栏、融合磁贴菜单、内置输入提示器与 AI 模型徽章扩展。
 
-## v1.2.4 更新要点
+## v1.3.0 更新要点
 
-- **尾楼发光外框防遮挡还原（对标原版 CSS【18】/【23】视觉关系）**：
-  - 保持 `.last_mes` 外层 `width: 100%` 零外边距紧贴屏幕两侧与输入框上沿，同时在楼层内部恢复头像与毛玻璃头部卡的 `6px` 顶边与外侧内衬边距，使尾楼圆角发光外框完整包在头像与头部卡外侧，不再被贴角头像或头部绿紫辉光遮盖。
-  - 将 `.last_mes::before` 提升至 `z-index: 12` 并在尾楼内缩进警戒条两端，强化内向 `inset` 辉光，确保四边流光清晰完整。
-- **自上传模型图标跨 Luker 重启永久保存（[model-badge.js](file:///C:/Users/a1722/.gemini/antigravity/scratch/moonlit-avatar-port/mobilyze-lite-moonlit/model-badge.js)）**：
-  - 修复手机端 Luker 重启后动态端口或 WebView `IndexedDB` 清理导致自传模型图标消失的问题：自传图标（SVG / GIF 原样无损、超大图自动压缩）现直接持久化至服务端磁盘 `extensionSettings.mobilyze_moonlit.customModelIcons`（`settings.json`），并同步内嵌进快捷预设且在恢复默认参数时完整保留。
-- **头像大小档位、原图比例自适应盛满玻璃面板与一键恢复默认比例（模块 `②`）**：
-  - 默认开启「自动盛满玻璃面板高度」：当长角色名或多行模型栏使右侧/左侧毛玻璃面板增高时，头像自动同步等高贴底，彻底消除头像下方的断层留空。
-  - 新增「比例模式」切换（默认 `2:3 (1.50)` 立绘比例 / **按原图自身比例自适应 + 盛满玻璃面板旁** / `1:1` 正方形比例）、手机端大小快捷档位（`86px / 100px / 116px / 132px`）以及模块 `②` 内置的「↺ 恢复默认比例与大小」一键复位按钮（升级 `v1.2.4` 自动将误调的高宽比复位至默认 `1.50`）。
+- **接入云端 Git 字体仓库 + 可视化字体预览画廊（`https://github.com/CNAkria/moonlit-font-vault`）**：
+  - 集成 **231 款云端 Git 字库** + **10 款中文全字库分片 WebFont** + **13 款内置离线字库** + **3 款系统栈**（共 **257 款**），支持多镜像自动降级加载（`jsDelivr CDN` -> `GitHub Pages` -> `GitHub Raw`）与本地 `IndexedDB` 二进制离线缓存；字体配置项以 `GIT:fv_...` ID 存入 `extensionSettings` 磁盘配置，重启 Luker 永不丢失。
+  - 每个模块的字体选择行旁均新增 **`[✦ 字库]`** 快捷按钮（模块 `⑧` 同步提供主入口与自定义 Git 仓库源输入框），点击展开全屏暗黑毛玻璃可视化字体画廊：支持实时编辑预览句、分类筛选（全部 / ★收藏 / 支持中文 / 科幻机甲 / 暗黑哥特 / 像素终端 / 漫画波普 / 西文艺术 / 内置离线）、关键词搜索、视口按需并发加载与一键跨模块套用。
+- **点击 `#楼层` 号展开楼层内容预览与快速直跳面板（[floor-navigator.js](file:///C:/Users/a1722/.gemini/antigravity/scratch/moonlit-avatar-port/mobilyze-lite-moonlit/floor-navigator.js)）**：
+  - 点击聊天区内任意楼层左下角的 `#楼层` 号（如 `#18`、`#19`、`#125`），即可展开 **楼层预览与快速跳转面板**（可在模块 `⑤` 开关或手动呼出）。
+  - 自动读取 `SillyTavern.getContext().chat` 全量历史楼层，默认以清爽 3 行摘要预览每层正文（自动剥除 `<thinking>`、`<style>` 与 HTML 外壳标签）；点击单层右下角 **`展开全文 ▾ / 收起全文 ▴`** 可在面板内就地阅读完整楼层内容。
+  - 支持输入 `#楼层号` 回车直跳、台词关键词过滤、`全部 / 仅看我 / 仅看AI` 筛选、`正序 / 倒序` 与 `⇈ 顶楼 #0` / `⇊ 尾楼` 快捷按钮；若目标早年楼层尚未挂载进当前 `#chat` DOM，自动调用宿主 `showMoreMessages()` 补齐历史后平滑滚动直达并高亮脉冲提示。
 
 ## 安装与更新地址（Luker / SillyTavern 扩展）
 
 ```text
 https://github.com/CNAkria/mobilyze-lite-moonlit
+```
+
+配套云端 Git 字体仓库：
+
+```text
+https://github.com/CNAkria/moonlit-font-vault
 ```

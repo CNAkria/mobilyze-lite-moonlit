@@ -1,0 +1,424 @@
+/**
+ * @file mobilyze-lite-moonlit/floor-navigator.css
+ * @description Styles for clickable #楼层 (.mesIDDisplay), #mlm-floor-nav-panel,
+ *              collapsed/expanded floor content cards, and target floor jump highlight pulse.
+ */
+
+body.mlm-active.mlm-floor-nav-on #chat .mes .mesIDDisplay {
+    cursor: pointer !important;
+    user-select: none !important;
+    -webkit-tap-highlight-color: transparent;
+    border-radius: 4px;
+    transition: transform 0.14s ease, background 0.16s ease, filter 0.16s ease !important;
+}
+
+body.mlm-active.mlm-floor-nav-on #chat .mes .mesIDDisplay:is(:hover, :active) {
+    background: rgba(0, 229, 255, 0.16) !important;
+    transform: scale(1.05);
+}
+
+@keyframes mlm-floor-jump-pulse {
+    0% {
+        box-shadow:
+            0 0 0 2px rgba(0, 229, 255, 0.95),
+            0 0 24px rgba(0, 255, 135, 0.65),
+            inset 0 0 18px rgba(0, 229, 255, 0.28);
+    }
+    70% {
+        box-shadow:
+            0 0 0 1.5px rgba(0, 255, 135, 0.72),
+            0 0 16px rgba(190, 90, 255, 0.45),
+            inset 0 0 10px rgba(0, 255, 135, 0.14);
+    }
+    100% {
+        box-shadow: none;
+    }
+}
+
+#chat .mes.mlm-floor-jump-flash {
+    border-radius: 10px !important;
+    animation: mlm-floor-jump-pulse 1.65s ease-out forwards !important;
+}
+
+#mlm-floor-nav-panel {
+    display: none;
+    z-index: 30008;
+    background: rgba(3, 6, 14, 0.7);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    align-items: center;
+    justify-content: center;
+    padding: max(8px, env(safe-area-inset-top, 8px)) 8px max(8px, env(safe-area-inset-bottom, 8px));
+    box-sizing: border-box;
+}
+
+#mlm-floor-nav-panel.open {
+    display: flex;
+}
+
+#mlm-floor-nav-panel .mlm-fn-sheet {
+    width: min(680px, 100%);
+    height: min(84vh, 100%);
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 11px 11px 9px;
+    box-sizing: border-box;
+    border-radius: 12px;
+    background: rgba(9, 13, 24, 0.95);
+    border: 1px solid rgba(0, 229, 255, 0.38);
+    box-shadow:
+        0 18px 48px rgba(0, 0, 0, 0.78),
+        0 0 22px rgba(0, 229, 255, 0.15),
+        inset 0 0 0 1px rgba(190, 90, 255, 0.18);
+    color: #f1f5f9;
+    overflow: hidden;
+}
+
+#mlm-floor-nav-panel .mlm-fn-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+#mlm-floor-nav-panel .mlm-fn-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+#mlm-floor-nav-panel .mlm-fn-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    background: linear-gradient(90deg, #38bdf8, #6ee7b7, #c4b5fd);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    white-space: nowrap;
+}
+
+#mlm-floor-nav-panel .mlm-fn-badge {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(0, 229, 255, 0.14);
+    border: 1px solid rgba(0, 229, 255, 0.34);
+    color: #a5f3fc;
+    white-space: nowrap;
+}
+
+#mlm-floor-nav-panel .mlm-fn-close {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    font-size: 14px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+#mlm-floor-nav-panel .mlm-fn-search-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+#mlm-floor-nav-panel .mlm-fn-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 32px;
+    padding: 3px 9px;
+    border-radius: 7px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(15, 23, 42, 0.88);
+    color: #f8fafc;
+    font-size: 12.5px;
+    outline: none;
+}
+
+#mlm-floor-nav-panel .mlm-fn-input:focus {
+    border-color: rgba(0, 229, 255, 0.72);
+}
+
+#mlm-floor-nav-panel .mlm-fn-direct-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 7px;
+    border: 1px solid rgba(0, 229, 255, 0.52);
+    background: linear-gradient(135deg, rgba(0, 229, 255, 0.2), rgba(0, 255, 135, 0.16));
+    color: #e0f2fe;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+#mlm-floor-nav-panel .mlm-fn-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+}
+
+#mlm-floor-nav-panel .mlm-fn-filters,
+#mlm-floor-nav-panel .mlm-fn-quick-jumps {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+#mlm-floor-nav-panel .mlm-fn-filter-chip,
+#mlm-floor-nav-panel .mlm-fn-chip-btn {
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(15, 23, 42, 0.78);
+    color: #cbd5e1;
+    font-size: 11.5px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+#mlm-floor-nav-panel .mlm-fn-filter-chip.active {
+    border-color: rgba(0, 229, 255, 0.8);
+    background: rgba(0, 229, 255, 0.18);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+#mlm-floor-nav-panel .mlm-fn-quick-jumps .mlm-fn-chip-btn {
+    border-color: rgba(190, 90, 255, 0.35);
+    color: #e9d5ff;
+}
+
+#mlm-floor-nav-panel .mlm-fn-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 2px 2px 6px;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+
+#mlm-floor-nav-panel .mlm-fn-list::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+}
+
+#mlm-floor-nav-panel .mlm-fn-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 10px 8px 12px;
+    border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-left: 3px solid rgba(168, 85, 247, 0.72);
+    background: rgba(15, 23, 42, 0.68);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+    content-visibility: auto;
+    contain-intrinsic-size: 86px;
+}
+
+#mlm-floor-nav-panel .mlm-fn-item.role-user {
+    border-left-color: rgba(0, 255, 135, 0.8);
+}
+
+#mlm-floor-nav-panel .mlm-fn-item:hover {
+    border-color: rgba(0, 229, 255, 0.5);
+    background: rgba(20, 30, 52, 0.86);
+}
+
+#mlm-floor-nav-panel .mlm-fn-item.is-current {
+    border-color: rgba(0, 229, 255, 0.85);
+    background: linear-gradient(135deg, rgba(0, 229, 255, 0.13), rgba(168, 85, 247, 0.11));
+    box-shadow: 0 0 12px rgba(0, 229, 255, 0.18);
+}
+
+#mlm-floor-nav-panel .mlm-fn-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+}
+
+#mlm-floor-nav-panel .mlm-fn-item-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+#mlm-floor-nav-panel .mlm-fn-id {
+    font-family: "Noto Sans Mono", Consolas, monospace;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #00e5ff;
+    white-space: nowrap;
+}
+
+#mlm-floor-nav-panel .mlm-fn-role {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+
+#mlm-floor-nav-panel .mlm-fn-role.user {
+    background: rgba(0, 255, 135, 0.16);
+    color: #6ee7b7;
+    border: 1px solid rgba(0, 255, 135, 0.32);
+}
+
+#mlm-floor-nav-panel .mlm-fn-role.bot {
+    background: rgba(168, 85, 247, 0.18);
+    color: #d8b4fe;
+    border: 1px solid rgba(168, 85, 247, 0.35);
+}
+
+#mlm-floor-nav-panel .mlm-fn-role.system {
+    background: rgba(148, 163, 184, 0.2);
+    color: #cbd5e1;
+}
+
+#mlm-floor-nav-panel .mlm-fn-speaker {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #f8fafc;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#mlm-floor-nav-panel .mlm-fn-item-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+#mlm-floor-nav-panel .mlm-fn-unmounted {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(245, 158, 11, 0.16);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: #fcd34d;
+}
+
+#mlm-floor-nav-panel .mlm-fn-tok {
+    font-family: "Noto Sans Mono", Consolas, monospace;
+    font-size: 11px;
+    color: #86efac;
+}
+
+#mlm-floor-nav-panel .mlm-fn-date {
+    font-size: 10.5px;
+    color: #94a3b8;
+    max-width: 115px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 440px) {
+    #mlm-floor-nav-panel .mlm-fn-date {
+        display: none;
+    }
+}
+
+#mlm-floor-nav-panel .mlm-fn-go-pill {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: rgba(0, 229, 255, 0.14);
+    color: #67e8f9;
+    white-space: nowrap;
+}
+
+#mlm-floor-nav-panel .mlm-fn-body {
+    font-size: 12.5px;
+    line-height: 1.48;
+    color: #cbd5e1;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+#mlm-floor-nav-panel .mlm-fn-item.is-expanded .mlm-fn-body {
+    display: block;
+    -webkit-line-clamp: unset;
+    white-space: pre-wrap;
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: rgba(8, 11, 20, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    color: #f1f5f9;
+    cursor: text;
+}
+
+#mlm-floor-nav-panel .mlm-fn-item-foot {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 1px;
+}
+
+#mlm-floor-nav-panel .mlm-fn-expand-btn {
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(30, 41, 59, 0.65);
+    color: #bae6fd;
+    font-size: 11px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+#mlm-floor-nav-panel .mlm-fn-expand-btn:hover {
+    border-color: rgba(0, 229, 255, 0.6);
+    background: rgba(14, 116, 144, 0.32);
+    color: #ffffff;
+}
+
+#mlm-floor-nav-panel .mlm-fn-empty {
+    text-align: center;
+    padding: 28px 12px;
+    font-size: 12.5px;
+    color: #94a3b8;
+}
+
+#mlm-floor-nav-panel .mlm-fn-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 6px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    font-size: 11px;
+    color: #94a3b8;
+    flex-shrink: 0;
+}
