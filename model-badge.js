@@ -13,6 +13,8 @@ import { LOBEHUB_NPM_VERSION, LOBEHUB_SQUARE_ICONS } from './lobehub-catalog.js'
 const MODULE    = 'model-badge';
 const IDB_NAME  = 'mlm_model_icons_v1';
 const IDB_STORE = 'icons';
+const LS_KEY    = 'mlm_model_icons_backup_v1';
+const EXT_NAME  = 'mobilyze_moonlit';
 
 function svgToDataUri(svgMarkup) {
     return 'data:image/svg+xml;utf8,' + encodeURIComponent(svgMarkup.trim());
@@ -202,6 +204,11 @@ function openIconDb(timeoutMs = 3500) {
 }
 
 export async function initModelBadges() {
+    // 1. Synchronous primary hydration from host settings.json (extensionSettings.mobilyze_moonlit.customModelIcons) + localStorage
+    hydrateIconsSyncFromHostAndStorage();
+
+    // 2. Secondary merge from IndexedDB (migrating any older session icons into settings.json automatically)
+    let migratedFromIdb = false;
     try {
         const db = await openIconDb();
         const records = await new Promise((resolve, reject) => {
@@ -219,15 +226,21 @@ export async function initModelBadges() {
                 mime: r.mime || '',
                 dataUrl: r.dataUrl,
             }));
-        // Merge with any in-session icons without dropping existing records
-        const mergedMap = new Map();
-        for (const item of loaded) mergedMap.set(item.id, item);
-        for (const item of _customIcons) {
-            if (!mergedMap.has(item.id)) mergedMap.set(item.id, item);
+        const existingIds = new Set(_customIcons.map(x => x.id));
+        for (const item of loaded) {
+            if (!existingIds.has(item.id)) {
+                _customIcons.push(item);
+                existingIds.add(item.id);
+                if (String(item.id).startsWith('ICO:')) {
+                    migratedFromIdb = true;
+                }
+            }
         }
-        _customIcons = Array.from(mergedMap.values());
         _iconsHydrated = true;
-        log(MODULE, 'Loaded custom model icons from IndexedDB', { count: _customIcons.length });
+        if (migratedFromIdb) {
+            persistIconsToHostAndLocal();
+        }
+        log(MODULE, 'Hydrated custom model icons (settings.json + IDB)', { count: _customIcons.length });
     } catch (err) {
         if (!/timeout/i.test(String(err?.message || ''))) {
             _iconsHydrated = true;
@@ -236,7 +249,103 @@ export async function initModelBadges() {
     return getCustomModelIcons();
 }
 
+function getHostExtensionBucket() {
+    const ctx = globalThis.SillyTavern?.getContext?.();
+    if (!ctx?.extensionSettings) return null;
+    if (!ctx.extensionSettings[EXT_NAME] || typeof ctx.extensionSettings[EXT_NAME] !== 'object') {
+        return null;
+    }
+    return { ctx, bucket: ctx.extensionSettings[EXT_NAME] };
+}
+
+function hydrateIconsSyncFromHostAndStorage() {
+    const byId = new Map();
+    for (const item of _customIcons) {
+        if (item?.id && item?.dataUrl) byId.set(item.id, item);
+    }
+
+    const host = getHostExtensionBucket();
+    if (host?.bucket) {
+        const savedArr = Array.isArray(host.bucket.customModelIcons) ? host.bucket.customModelIcons : [];
+        for (const r of savedArr) {
+            if (r?.id && typeof r.dataUrl === 'string' && r.dataUrl.startsWith('data:')) {
+                byId.set(r.id, {
+                    id: r.id,
+                    name: r.name || 'Custom Icon',
+                    fileName: r.fileName || '',
+                    mime: r.mime || '',
+                    dataUrl: r.dataUrl,
+                });
+            }
+        }
+        // Also recover any custom icon embedded inside saved modelPresets
+        const presets = Array.isArray(host.bucket.modelPresets) ? host.bucket.modelPresets : [];
+        for (const p of presets) {
+            if (p?.iconId && String(p.iconId).startsWith('ICO:') && typeof p.iconDataUrl === 'string' && p.iconDataUrl.startsWith('data:') && !byId.has(p.iconId)) {
+                byId.set(p.iconId, {
+                    id: p.iconId,
+                    name: p.name || p.iconId.slice(4),
+                    fileName: '',
+                    mime: '',
+                    dataUrl: p.iconDataUrl,
+                });
+            }
+        }
+    }
+
+    try {
+        const rawLs = globalThis.localStorage?.getItem?.(LS_KEY);
+        if (rawLs) {
+            const parsed = JSON.parse(rawLs);
+            if (Array.isArray(parsed)) {
+                for (const r of parsed) {
+                    if (r?.id && typeof r.dataUrl === 'string' && r.dataUrl.startsWith('data:') && !byId.has(r.id)) {
+                        byId.set(r.id, {
+                            id: r.id,
+                            name: r.name || 'Custom Icon',
+                            fileName: r.fileName || '',
+                            mime: r.mime || '',
+                            dataUrl: r.dataUrl,
+                        });
+                    }
+                }
+            }
+        }
+    } catch {
+        // ignore localStorage restrictions
+    }
+
+    _customIcons = Array.from(byId.values());
+}
+
+function persistIconsToHostAndLocal() {
+    const serializable = _customIcons
+        .filter(x => x?.id && typeof x.dataUrl === 'string' && x.dataUrl.startsWith('data:'))
+        .map(x => ({
+            id: x.id,
+            name: x.name || 'Custom Icon',
+            fileName: x.fileName || '',
+            mime: x.mime || '',
+            dataUrl: x.dataUrl,
+        }));
+
+    // Primary persistence: Luker / SillyTavern server-side settings.json (survives app restarts & dynamic ports)
+    const host = getHostExtensionBucket();
+    if (host?.bucket) {
+        host.bucket.customModelIcons = serializable;
+        host.ctx.saveSettingsDebounced?.();
+    }
+
+    // Secondary backup: localStorage
+    try {
+        globalThis.localStorage?.setItem?.(LS_KEY, JSON.stringify(serializable));
+    } catch {
+        // ignore quota errors
+    }
+}
+
 export function getCustomModelIcons() {
+    hydrateIconsSyncFromHostAndStorage();
     return [..._customIcons];
 }
 
@@ -249,9 +358,56 @@ function readFileAsDataUrl(file) {
     });
 }
 
+function compactOversizedIconDataUrl(dataUrl, mime = '') {
+    // Keep SVG, GIF (potentially animated), and reasonably compact images (<= 92KB base64) 100% lossless
+    if (
+        !dataUrl
+        || dataUrl.length <= 92000
+        || /svg|gif/i.test(mime)
+        || /^data:image\/(svg|gif)/i.test(dataUrl)
+        || typeof document === 'undefined'
+    ) {
+        return Promise.resolve(dataUrl);
+    }
+
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+            try {
+                const maxSide = 128;
+                const w = img.naturalWidth || maxSide;
+                const h = img.naturalHeight || maxSide;
+                const scale = Math.min(1, maxSide / Math.max(w, h));
+                const cw = Math.max(1, Math.round(w * scale));
+                const ch = Math.max(1, Math.round(h * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = cw;
+                canvas.height = ch;
+                const g = canvas.getContext('2d');
+                if (!g) {
+                    resolve(dataUrl);
+                    return;
+                }
+                g.clearRect(0, 0, cw, ch);
+                g.drawImage(img, 0, 0, cw, ch);
+                let out = canvas.toDataURL('image/webp', 0.92);
+                if (!out || !out.startsWith('data:image/webp')) {
+                    out = canvas.toDataURL('image/png');
+                }
+                resolve(out && out.length < dataUrl.length ? out : dataUrl);
+            } catch {
+                resolve(dataUrl);
+            }
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+    });
+}
+
 export async function importCustomModelIconFiles(fileList) {
+    hydrateIconsSyncFromHostAndStorage();
     const files = Array.from(fileList || []).filter(f => /\.(svg|png|gif|webp|jpe?g|avif)$/i.test(f.name) || /^image\//i.test(f.type));
-    if (!files.length) return getCustomModelIcons();
+    if (!files.length) return { icons: getCustomModelIcons(), lastAddedId: '' };
 
     let db = null;
     try {
@@ -265,8 +421,9 @@ export async function importCustomModelIconFiles(fileList) {
         try {
             const rawBase = file.name.replace(/\.[A-Za-z0-9]+$/, '').trim() || 'ModelIcon';
             const safeId = 'ICO:' + rawBase.replace(/[^A-Za-z0-9_\u4e00-\u9fa5-]+/g, '_') + '_' + Date.now().toString(36).slice(-4);
-            const dataUrl = await readFileAsDataUrl(file);
-            if (!dataUrl.startsWith('data:')) continue;
+            const rawDataUrl = await readFileAsDataUrl(file);
+            if (!rawDataUrl.startsWith('data:')) continue;
+            const dataUrl = await compactOversizedIconDataUrl(rawDataUrl, file.type || '');
 
             const record = {
                 id: safeId,
@@ -286,10 +443,11 @@ export async function importCustomModelIconFiles(fileList) {
                         req.onerror = () => reject(req.error);
                     });
                 } catch {
-                    // Keep in-memory session icon even if IDB write is blocked
+                    // Primary persistence is settings.json below
                 }
             }
 
+            _customIcons = _customIcons.filter(x => x.id !== record.id);
             _customIcons.push({
                 id: record.id,
                 name: record.name,
@@ -303,12 +461,14 @@ export async function importCustomModelIconFiles(fileList) {
         }
     }
 
+    persistIconsToHostAndLocal();
     return { icons: getCustomModelIcons(), lastAddedId };
 }
 
 export async function removeCustomModelIcon(id) {
+    hydrateIconsSyncFromHostAndStorage();
     try {
-        const db = await openIconDb();
+        const db = await openIconDb(1200);
         await new Promise((resolve, reject) => {
             const tx = db.transaction(IDB_STORE, 'readwrite');
             const req = tx.objectStore(IDB_STORE).delete(id);
@@ -319,6 +479,7 @@ export async function removeCustomModelIcon(id) {
         // ignore
     }
     _customIcons = _customIcons.filter(x => x.id !== id);
+    persistIconsToHostAndLocal();
     return getCustomModelIcons();
 }
 
@@ -421,6 +582,7 @@ export async function ensureLobeIconCached(slug) {
                     req.onerror = () => reject(req.error);
                 });
             } catch {}
+            _customIcons = _customIcons.filter(x => x.id !== record.id);
             _customIcons.push({
                 id: record.id,
                 name: record.name,
@@ -428,6 +590,7 @@ export async function ensureLobeIconCached(slug) {
                 mime: record.mime,
                 dataUrl: record.dataUrl,
             });
+            persistIconsToHostAndLocal();
             return id;
         } catch {}
     }
@@ -437,6 +600,9 @@ export async function ensureLobeIconCached(slug) {
 export function resolveModelIconSpec(iconId) {
     const target = String(iconId || 'builtin:gemini-4color').trim();
     if (target.startsWith('ICO:') || target.startsWith('lobe:')) {
+        if (!_customIcons.some(x => x.id === target)) {
+            hydrateIconsSyncFromHostAndStorage();
+        }
         const cached = _customIcons.find(x => x.id === target);
         if (cached) {
             return {

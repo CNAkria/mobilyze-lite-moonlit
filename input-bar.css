@@ -157,9 +157,17 @@ body.mlm-active.mlm-last-mes-beam.mlm-last-beam-gen-only:is([data-mlm-input-stat
     border: none !important;
     border-radius: var(--mlm-last-beam-radius, 10px) !important;
     box-shadow: var(--mlm-last-beam-shadow,
-        0 0 14px rgba(255, 255, 255, 0.18),
-        inset 0 0 8px rgba(255, 255, 255, 0.08)
+        0 0 14px rgba(255, 255, 255, 0.24),
+        inset 0 0 10px rgba(255, 255, 255, 0.16)
     ) !important;
+}
+
+/* Inset hazard bar by border width inside .last_mes so yellow/black stripes never cut across the glowing frame */
+body.mlm-active.mlm-last-mes-beam.mlm-hazard-bar:not(.mlm-last-beam-gen-only) #chat .mes.last_mes .mes_block > .ch_name::after,
+body.mlm-active.mlm-last-mes-beam.mlm-hazard-bar.mlm-last-beam-gen-only:is([data-mlm-input-state="generating"], [data-mlm-generating="true"]) #chat .mes.last_mes .mes_block > .ch_name::after {
+    margin-left: var(--mlm-last-beam-width, 1.5px) !important;
+    margin-right: var(--mlm-last-beam-width, 1.5px) !important;
+    width: auto !important;
 }
 
 body.mlm-active.mlm-last-mes-beam:not(.mlm-last-beam-gen-only) #chat .mes.last_mes::before,
@@ -168,14 +176,14 @@ body.mlm-active.mlm-last-mes-beam.mlm-last-beam-gen-only:is([data-mlm-input-stat
     position: absolute !important;
     inset: 0 !important;
     border-radius: var(--mlm-last-beam-radius, 10px) !important;
-    padding: var(--mlm-last-beam-width, 1px) !important;
+    padding: var(--mlm-last-beam-width, 1.5px) !important;
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
     -webkit-mask-composite: xor;
     mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
     mask-composite: exclude;
     pointer-events: none !important;
-    opacity: 0.96 !important;
-    z-index: 4 !important;
+    opacity: 0.98 !important;
+    z-index: 12 !important;
 }
 
 /* Mode 1 (Default): Classic 【18】 Diagonal Sweeping Single-Color Light Beam */
@@ -183,11 +191,11 @@ body.mlm-active.mlm-last-mes-beam:not([data-mlm-last-fx]) #chat .mes.last_mes::b
 body.mlm-active.mlm-last-mes-beam[data-mlm-last-fx="beam_sweep"] #chat .mes.last_mes::before {
     background: linear-gradient(
         130deg,
-        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 26%, transparent) 0%,
-        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 26%, transparent) 32%,
+        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 34%, transparent) 0%,
+        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 34%, transparent) 30%,
         var(--mlm-last-beam-color, #ffffff) 50%,
-        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 26%, transparent) 68%,
-        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 26%, transparent) 100%
+        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 34%, transparent) 70%,
+        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 34%, transparent) 100%
     ) !important;
     background-size: 250% 250% !important;
     animation: mlm-last-mes-beam var(--mlm-last-beam-speed, 3s) linear infinite !important;

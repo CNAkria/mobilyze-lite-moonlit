@@ -64,6 +64,14 @@ let _modelPreferNative   = false;
 
 let _userShowPromptTokens    = true;
 let _userPromptTokenFormat   = 'arrow_full'; // 'arrow_full' | 'plain_full' | 'arrow_k'
+let _rippleEnabled           = true;
+let _matchCardHeight         = true;
+let _ratioMode               = 'fixed'; // 'fixed' | 'natural_fill' | 'square'
+let _avatarDesktopW          = 180;
+let _avatarMobileW           = 100;
+let _avatarRatio             = 1.5;
+let _cardResizeObserver      = null;
+let _observedCards           = new WeakSet();
 let _hostRefsLoaded          = false;
 let _hostScriptMod           = null;
 let _hostItemizedMod         = null;
@@ -533,11 +541,15 @@ function processSingleMessage(mes) {
 
     if (!_relocateEnabled) {
         restoreStatsForMessage(mes);
+        syncAvatarCardAlignment(mes);
         return;
     }
 
     const metaRow = getOrCreateMetaRow(hostContainer);
-    if (!metaRow) return;
+    if (!metaRow) {
+        syncAvatarCardAlignment(mes);
+        return;
+    }
 
     // Relocate stats from wrapper into metaRow ahead of any live diamond or 4th model cell
     const statsInWrapper = wrapper.querySelectorAll(`:scope > ${STAT_SELECTOR}`);
@@ -561,6 +573,117 @@ function processSingleMessage(mes) {
     syncUserPromptTokensCell(mes, metaRow, isUser);
 
     syncModelBadgeCell(mes, hostContainer, metaRow);
+    syncAvatarCardAlignment(mes);
+}
+
+function clearFloorAvatarVars(mes) {
+    if (!mes?.style) return;
+    mes.style.removeProperty('--mlm-floor-avatar-w');
+    mes.style.removeProperty('--mlm-floor-avatar-h');
+    mes.style.removeProperty('--mlm-floor-card-min-h');
+}
+
+function ensureCardResizeObserver() {
+    if (_cardResizeObserver || typeof ResizeObserver === 'undefined') return;
+    _cardResizeObserver = new ResizeObserver((entries) => {
+        if (!_active) return;
+        for (const entry of entries) {
+            const mes = entry.target?._mlmMesRef || entry.target?.closest?.('.mes');
+            if (mes && mes.isConnected) {
+                syncAvatarCardAlignment(mes);
+            }
+        }
+    });
+}
+
+function syncAvatarCardAlignment(mes) {
+    if (!mes || mes.classList.contains('smallSysMes')) return;
+    const hideAvatars = document.body?.classList?.contains('hideChatAvatars');
+    const isUser = mes.getAttribute('is_user') === 'true';
+    const hideUser = isUser && document.body?.classList?.contains('mlm-ripple-hide-user');
+
+    if (!_active || !_rippleEnabled || hideAvatars || hideUser) {
+        clearFloorAvatarVars(mes);
+        return;
+    }
+
+    const img = mes.querySelector(':scope > .mesAvatarWrapper .avatar img');
+    if (img && !img.dataset.mlmDimLoadBound) {
+        img.dataset.mlmDimLoadBound = '1';
+        img.addEventListener('load', () => {
+            if (_active && mes.isConnected) syncAvatarCardAlignment(mes);
+        });
+    }
+
+    const isMobile = window.innerWidth <= 1000;
+    const baseW = isMobile ? _avatarMobileW : _avatarDesktopW;
+    const hasNatural = Boolean(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
+    const rawNatRatio = hasNatural ? (img.naturalHeight / img.naturalWidth) : _avatarRatio;
+    const clampedNatRatio = Math.min(2.2, Math.max(0.75, rawNatRatio));
+
+    let effectiveRatio = _avatarRatio;
+    if (_ratioMode === 'square') {
+        effectiveRatio = 1.0;
+    } else if (_ratioMode === 'natural_fill') {
+        effectiveRatio = clampedNatRatio;
+    }
+
+    const baseH = Math.round(baseW * effectiveRatio);
+    if (_ratioMode === 'natural_fill') {
+        const minHVal = `${baseH}px`;
+        if (mes.style.getPropertyValue('--mlm-floor-card-min-h') !== minHVal) {
+            mes.style.setProperty('--mlm-floor-card-min-h', minHVal);
+        }
+    } else {
+        mes.style.removeProperty('--mlm-floor-card-min-h');
+    }
+
+    const card = _headerCardOn ? mes.querySelector(`:scope > .mes_block > .ch_name > .${HEADER_CARD_CLASS}`) : null;
+    if (!card || !_matchCardHeight) {
+        if (_ratioMode === 'natural_fill') {
+            mes.style.setProperty('--mlm-floor-avatar-w', `${Math.round(baseW)}px`);
+            mes.style.setProperty('--mlm-floor-avatar-h', `${baseH}px`);
+        } else {
+            mes.style.removeProperty('--mlm-floor-avatar-w');
+            mes.style.removeProperty('--mlm-floor-avatar-h');
+        }
+        return;
+    }
+
+    ensureCardResizeObserver();
+    if (_cardResizeObserver && !_observedCards.has(card)) {
+        card._mlmMesRef = mes;
+        _observedCards.add(card);
+        _cardResizeObserver.observe(card);
+    }
+
+    let cardH = Math.round(card.getBoundingClientRect().height || card.offsetHeight || 0);
+    if (cardH <= 0) return;
+
+    let finalH = Math.max(baseH, cardH);
+
+    if (_ratioMode === 'natural_fill' && hasNatural) {
+        const mesW = mes.clientWidth || window.innerWidth || 390;
+        const maxAllowedW = Math.round(Math.min(baseW * 1.32, mesW * (isMobile ? 0.35 : 0.28)));
+        const minAllowedW = Math.round(Math.max(56, baseW * 0.72));
+        const idealW = Math.round(finalH * (img.naturalWidth / img.naturalHeight));
+        const targetW = Math.min(maxAllowedW, Math.max(minAllowedW, idealW));
+        const curW = parseInt(mes.style.getPropertyValue('--mlm-floor-avatar-w'), 10);
+        if (!Number.isFinite(curW) || Math.abs(curW - targetW) >= 2) {
+            mes.style.setProperty('--mlm-floor-avatar-w', `${targetW}px`);
+            const cardHAfterW = Math.round(card.getBoundingClientRect().height || card.offsetHeight || cardH);
+            if (cardHAfterW > 0) {
+                finalH = Math.max(baseH, cardHAfterW);
+            }
+        }
+    } else {
+        mes.style.removeProperty('--mlm-floor-avatar-w');
+    }
+
+    const curH = parseInt(mes.style.getPropertyValue('--mlm-floor-avatar-h'), 10);
+    if (!Number.isFinite(curH) || Math.abs(curH - finalH) >= 1) {
+        mes.style.setProperty('--mlm-floor-avatar-h', `${finalH}px`);
+    }
 }
 
 function ensureHostPromptRefs() {
@@ -1041,6 +1164,13 @@ export function activateMesMeta(options = {}) {
     _userShowPromptTokens  = options.userShowPromptTokens !== false;
     _userPromptTokenFormat = options.userPromptTokenFormat || 'arrow_full';
 
+    _rippleEnabled         = options.rippleAvatarEnabled !== false;
+    _matchCardHeight       = options.rippleMatchCardHeight !== false;
+    _ratioMode             = options.rippleRatioMode || 'fixed';
+    _avatarDesktopW        = Number(options.rippleAvatarWidth) || 180;
+    _avatarMobileW         = Number(options.rippleAvatarMobileWidth) || 100;
+    _avatarRatio           = Number(options.rippleAvatarRatio) || 1.5;
+
     if (_active) {
         syncHiddenActionsStylesheet();
         bindHostEvents();
@@ -1074,6 +1204,11 @@ export function deactivateMesMeta() {
         _domWatchObserver.disconnect();
         _domWatchObserver = null;
     }
+    if (_cardResizeObserver) {
+        _cardResizeObserver.disconnect();
+        _cardResizeObserver = null;
+    }
+    _observedCards = new WeakSet();
     _observedChat = null;
     unbindHostEvents();
     document.getElementById(ACT_STYLE_TAG_ID)?.remove();
@@ -1083,6 +1218,7 @@ export function deactivateMesMeta() {
         const prevCardFlag = _headerCardOn;
         _headerCardOn = false;
         chat.querySelectorAll('.mes').forEach((mes) => {
+            clearFloorAvatarVars(mes);
             mes.querySelectorAll(`.${EMPTY_ACT_ROW_CLASS}`).forEach(r => r.classList.remove(EMPTY_ACT_ROW_CLASS));
             restoreStatsForMessage(mes);
             mes.classList.remove(RIGHT_CLASS);

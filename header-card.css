@@ -43,21 +43,24 @@ body.mlm-active.mlm-hide-native-model-q #chat .mes .fa-circle-question.timestamp
     display: none !important;
 }
 
-/* ─── Flush Top & Bottom Alignment Between Floated Portrait and Header Card ─── */
+/* ─── Flush Top & Bottom Alignment Between Floated Portrait and Header Card ─── *
+ * Preserves 6px inner top & outer-side cushion inside .mes so .last_mes's rounded *
+ * glowing border wraps cleanly around both the portrait and the glass header card *
+ * without ever being covered by the portrait or drowned out by card outer glow.   */
 
 body.mlm-active.mlm-header-card.mlm-ripple-avatar.mlm-wrap-active:not(.hideChatAvatars) #chat .mes:not(.smallSysMes):not(.mlm-avatar-right) .mesAvatarWrapper {
-    margin: 0 8px 0 0 !important;
+    margin: 6px 8px 0 6px !important;
 }
 
 body.mlm-active.mlm-header-card.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes).mlm-avatar-right .mesAvatarWrapper {
-    margin: 0 0 0 8px !important;
+    margin: 6px 6px 0 8px !important;
 }
 
 body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mes_block > .ch_name {
     position: relative !important;
     display: block !important;
     width: 100% !important;
-    padding: 0 !important;
+    padding: 6px 0 0 0 !important;
     margin: 0 0 10px 0 !important;
     background: transparent !important;
     border: none !important;
@@ -95,12 +98,12 @@ body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mes_block > .ch_na
 
 /* Match exact portrait height so bottom of .mlm-header-card is 100% parallel/flush with bottom of left/right portrait */
 body.mlm-active.mlm-header-card.mlm-ripple-avatar.mlm-wrap-active:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mes_block > .ch_name > .mlm-header-card {
-    min-height: calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5)) !important;
+    min-height: var(--mlm-floor-card-min-h, calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5))) !important;
 }
 
 @media screen and (max-width: 1000px) {
     body.mlm-active.mlm-header-card.mlm-ripple-avatar.mlm-wrap-active:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mes_block > .ch_name > .mlm-header-card {
-        min-height: calc(var(--mlm-ripple-mobile-width, 100px) * var(--mlm-ripple-ratio, 1.5)) !important;
+        min-height: var(--mlm-floor-card-min-h, calc(var(--mlm-ripple-mobile-width, 100px) * var(--mlm-ripple-ratio, 1.5))) !important;
     }
 }
 

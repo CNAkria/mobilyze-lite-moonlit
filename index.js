@@ -133,8 +133,10 @@ function syncCssVariables(settings) {
     // Portrait & Layout
     const width = clampNumber(settings.rippleAvatarWidth, 80, 300, DEFAULTS.rippleAvatarWidth);
     const mobileWidth = clampNumber(settings.rippleAvatarMobileWidth, 60, 200, DEFAULTS.rippleAvatarMobileWidth);
-    const ratio = clampNumber(settings.rippleAvatarRatio, 1.0, 2.0, DEFAULTS.rippleAvatarRatio);
-    const corner = clampNumber(settings.rippleAvatarCorner, 0, 20, DEFAULTS.rippleAvatarCorner);
+    const ratio = settings.rippleRatioMode === 'square'
+        ? 1.0
+        : clampNumber(settings.rippleAvatarRatio, 0.75, 2.2, DEFAULTS.rippleAvatarRatio);
+    const corner = clampNumber(settings.rippleAvatarCorner, 0, 24, DEFAULTS.rippleAvatarCorner);
     const padX = clampNumber(settings.textPaddingX, 0, 32, DEFAULTS.textPaddingX);
     const strength = clampNumber(settings.rippleFeatherStrength, 0, 100, DEFAULTS.rippleFeatherStrength);
     const rangePct = clampNumber(settings.rippleFeatherRange, 5, 80, DEFAULTS.rippleFeatherRange);
@@ -278,9 +280,9 @@ function syncCssVariables(settings) {
         const useDualGlow = (lastMode === 'dual_sweep' || lastMode === 'conic_chase' || lastMode === 'dual_breathe' || lastMode === 'static_neon');
         const g1 = lastMode === 'janitor_oklch' ? hexToRgba('#a855f7', lastGlowAlpha) : hexToRgba(lastColor1, lastGlowAlpha);
         const g2 = lastMode === 'janitor_oklch'
-            ? hexToRgba('#22d3ee', +(lastGlowAlpha * 0.55).toFixed(2))
-            : hexToRgba(useDualGlow ? lastColor2 : lastColor1, +(lastGlowAlpha * 0.55).toFixed(2));
-        rootStyle.setProperty('--mlm-last-beam-shadow', `0 0 ${lastGlowSz}px ${g1}, inset 0 0 ${(lastGlowSz * 0.72).toFixed(1)}px ${g2}`);
+            ? hexToRgba('#22d3ee', +(lastGlowAlpha * 0.68).toFixed(2))
+            : hexToRgba(useDualGlow ? lastColor2 : lastColor1, +(lastGlowAlpha * 0.68).toFixed(2));
+        rootStyle.setProperty('--mlm-last-beam-shadow', `0 0 ${lastGlowSz}px ${g1}, inset 0 0 ${Math.max(8, +(lastGlowSz * 0.9).toFixed(1))}px ${g2}`);
     } else {
         rootStyle.setProperty('--mlm-last-beam-shadow', 'none');
     }
@@ -401,20 +403,26 @@ function syncModules(settings) {
 
     if (active && (rippleOn || settings.relocateMesMeta || settings.headerCardEnabled || settings.hideAllActionsRow || (Array.isArray(settings.hiddenActionKeys) && settings.hiddenActionKeys.length > 0))) {
         activateMesMeta({
-            relocateEnabled:        !!settings.relocateMesMeta,
-            headerCardEnabled:      !!settings.headerCardEnabled,
-            liveMetaMotionEnabled:  !!settings.liveMetaMotionEnabled,
-            forceUserAvatarLeft:    !!settings.forceUserAvatarLeft,
-            hideAllActionsRow:      !!settings.hideAllActionsRow,
-            hiddenActionKeys:       settings.hiddenActionKeys,
-            modelBadgeEnabled:      !!settings.modelBadgeEnabled,
-            modelCustomName:        settings.modelCustomName,
-            modelIconId:            settings.modelIconId,
-            modelBadgeDisplay:      settings.modelBadgeDisplay,
-            modelGridMode:          settings.modelGridMode,
-            modelPreferNativeExtra: !!settings.modelPreferNativeExtra,
-            userShowPromptTokens:   settings.userShowPromptTokens !== false,
-            userPromptTokenFormat:  settings.userPromptTokenFormat || 'arrow_full',
+            relocateEnabled:         !!settings.relocateMesMeta,
+            headerCardEnabled:       !!settings.headerCardEnabled,
+            liveMetaMotionEnabled:   !!settings.liveMetaMotionEnabled,
+            forceUserAvatarLeft:     !!settings.forceUserAvatarLeft,
+            hideAllActionsRow:       !!settings.hideAllActionsRow,
+            hiddenActionKeys:        settings.hiddenActionKeys,
+            modelBadgeEnabled:       !!settings.modelBadgeEnabled,
+            modelCustomName:         settings.modelCustomName,
+            modelIconId:             settings.modelIconId,
+            modelBadgeDisplay:       settings.modelBadgeDisplay,
+            modelGridMode:           settings.modelGridMode,
+            modelPreferNativeExtra:  !!settings.modelPreferNativeExtra,
+            userShowPromptTokens:    settings.userShowPromptTokens !== false,
+            userPromptTokenFormat:   settings.userPromptTokenFormat || 'arrow_full',
+            rippleAvatarEnabled:     rippleOn,
+            rippleMatchCardHeight:   settings.rippleMatchCardHeight !== false,
+            rippleRatioMode:         settings.rippleRatioMode || 'fixed',
+            rippleAvatarWidth:       clampNumber(settings.rippleAvatarWidth, 80, 300, DEFAULTS.rippleAvatarWidth),
+            rippleAvatarMobileWidth: clampNumber(settings.rippleAvatarMobileWidth, 60, 200, DEFAULTS.rippleAvatarMobileWidth),
+            rippleAvatarRatio:       clampNumber(settings.rippleAvatarRatio, 0.75, 2.2, DEFAULTS.rippleAvatarRatio),
         });
     } else {
         deactivateMesMeta();

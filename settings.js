@@ -36,7 +36,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             13,
+    schemaVersion:             14,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -52,17 +52,19 @@ export const DEFAULTS = Object.freeze({
     lastMesOnlyGenerating:     false,
     lastMesBeamColor:          '#ffffff',
     lastMesBeamColor2:         '#be5aff',
-    lastMesBeamWidth:          1,
+    lastMesBeamWidth:          1.5,
     lastMesBeamSpeed:          3,
     lastMesBeamRadius:         10,
     lastMesBeamGlow:           14,
-    lastMesBeamGlowAlpha:      36,
+    lastMesBeamGlowAlpha:      42,
     avatarZoomDesktop:         true,
     avatarZoomMobile:          true,
 
-    // Portrait & 8-way Feathering
+    // Portrait, Panel-Height Auto-Fill & 8-way Feathering
     rippleAvatarEnabled:       true,
     rippleUseOriginalAvatar:   true,
+    rippleMatchCardHeight:     true,
+    rippleRatioMode:           'fixed', // 'fixed' | 'natural_fill' | 'square'
     rippleFeatherEnabled:      true,
     rippleFeatherStrength:     100,
     rippleFeatherRange:        35,
@@ -160,6 +162,7 @@ export const DEFAULTS = Object.freeze({
     modelRowOffset:            0,
     modelPreferNativeExtra:    false,
     modelPresets:              DEFAULT_MODEL_PRESETS,
+    customModelIcons:          Object.freeze([]),
     fontModel:                 '',
     modelIconSize:             15,
     modelFontSize:             11,
@@ -237,6 +240,7 @@ export function getSettings() {
         return {
             ...DEFAULTS,
             hiddenActionKeys: [],
+            customModelIcons: [],
             modelPresets: DEFAULT_MODEL_PRESETS.map(p => ({ ...p })),
             typingPresets: DEFAULT_TYPING_PRESETS.map(p => ({ ...p })),
         };
@@ -247,6 +251,7 @@ export function getSettings() {
         ctx.extensionSettings[EXT_NAME] = {
             ...DEFAULTS,
             hiddenActionKeys: [],
+            customModelIcons: [],
             modelPresets: DEFAULT_MODEL_PRESETS.map(p => ({ ...p })),
             typingPresets: DEFAULT_TYPING_PRESETS.map(p => ({ ...p })),
         };
@@ -283,6 +288,16 @@ export function getSettings() {
         settings.schemaVersion = 13;
         dirty = true;
     }
+    if ((settings.schemaVersion ?? 1) < 14) {
+        settings.rippleAvatarRatio = 1.5;
+        settings.rippleMatchCardHeight = true;
+        if (!settings.rippleRatioMode) settings.rippleRatioMode = 'fixed';
+        if (!Number.isFinite(Number(settings.lastMesBeamWidth)) || Number(settings.lastMesBeamWidth) < 1.2) {
+            settings.lastMesBeamWidth = 1.5;
+        }
+        settings.schemaVersion = 14;
+        dirty = true;
+    }
 
     for (const [key, defaultVal] of Object.entries(DEFAULTS)) {
         if (settings[key] === undefined) {
@@ -293,6 +308,9 @@ export function getSettings() {
     }
     if (!Array.isArray(settings.hiddenActionKeys)) {
         settings.hiddenActionKeys = [];
+    }
+    if (!Array.isArray(settings.customModelIcons)) {
+        settings.customModelIcons = [];
     }
     if (!Array.isArray(settings.modelPresets)) {
         settings.modelPresets = DEFAULT_MODEL_PRESETS.map(p => ({ ...p }));
@@ -524,14 +542,45 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <!-- 模块 2：贴边立绘 (2:3) · 八向边缘羽化 -->
+            <!-- 模块 2：头像大小与比例 · 盛满玻璃面板 · 八向边缘羽化 -->
             <details class="mlm-mod-card">
-                <summary>② 贴边立绘 (2:3) · 八向边缘羽化</summary>
+                <summary>② 头像大小与比例 · 盛满玻璃面板 · 八向羽化</summary>
                 <div class="mlm-mod-body">
-                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-enabled"><span>启用头像渐隐样式（2:3 贴边立绘）</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-enabled"><span>启用头像渐隐样式（贴边立绘）</span></label>
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-original"><span>使用原图高清头像</span></label>
-                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-feather"><span>启用边缘羽化渐隐</span></label>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-ripple-match-card">
+                        <span>自动盛满玻璃面板高度（面板变高时头像自动等高贴底，底部绝不留空）</span>
+                    </label>
 
+                    <div class="mlm-font-row" style="margin:3px 0;">
+                        <span class="mlm-font-label">比例模式</span>
+                        <select class="mlm-font-select" id="mlm-ripple-ratio-mode">
+                            <option value="fixed">默认 2:3 竖版立绘比例（1.50 · 可调下方滑条）</option>
+                            <option value="natural_fill">原图自身比例自适应 + 盛满玻璃面板旁（智能限宽）</option>
+                            <option value="square">1:1 正方形头像比例（1.00）</option>
+                        </select>
+                    </div>
+
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;margin:2px 0;">
+                        <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                            <button type="button" class="menu_button mlm-avatar-sz-preset" data-mob-w="86" style="padding:2px 7px;font-size:0.78em;">紧凑 86px</button>
+                            <button type="button" class="menu_button mlm-avatar-sz-preset" data-mob-w="100" style="padding:2px 7px;font-size:0.78em;">默认 100px</button>
+                            <button type="button" class="menu_button mlm-avatar-sz-preset" data-mob-w="116" style="padding:2px 7px;font-size:0.78em;">偏大 116px</button>
+                            <button type="button" class="menu_button mlm-avatar-sz-preset" data-mob-w="132" style="padding:2px 7px;font-size:0.78em;">巨幅 132px</button>
+                        </div>
+                        <button type="button" class="menu_button" id="mlm-avatar-size-reset-btn" style="padding:2px 8px;font-size:0.78em;border-color:rgba(0,255,135,0.45);">↺ 恢复默认比例与大小</button>
+                    </div>
+
+                    ${renderSlider('mlm-ripple-mobile-width', '手机端头像大小（宽度 · 默认 100px）', 60, 200, 2, 'px')}
+                    ${renderSlider('mlm-ripple-width', '电脑端头像大小（宽度 · 默认 180px）', 80, 300, 5, 'px')}
+                    <div id="mlm-ripple-ratio-slider-wrap">
+                        ${renderSlider('mlm-ripple-ratio', '自定义高宽比例（默认 1.50 = 2:3）', 0.75, 2.20, 0.05, '')}
+                    </div>
+                    ${renderSlider('mlm-ripple-corner', '头像圆角大小（默认 10px）', 0, 24, 1, 'px')}
+
+                    <div class="mlm-section-title" style="margin:6px 0 2px;">八向边缘羽化与显隐</div>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-feather"><span>启用边缘羽化渐隐</span></label>
                     ${renderSlider('mlm-feather-strength', '羽化强度', 0, 100, 1, '%')}
                     ${renderSlider('mlm-feather-range', '羽化范围', 5, 80, 1, '%')}
 
@@ -539,11 +588,6 @@ function injectSettingsPanelHtml() {
                     ${renderDirectionGrid('mlm-feather-user', 'mlm.settings.label_feather_user_dirs', '用户头像羽化方向（我）')}
 
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-ripple-hide-user"><span>隐藏用户消息头像</span></label>
-
-                    ${renderSlider('mlm-ripple-width', '桌面端头像宽度', 80, 300, 5, 'px')}
-                    ${renderSlider('mlm-ripple-mobile-width', '移动端头像宽度', 60, 200, 5, 'px')}
-                    ${renderSlider('mlm-ripple-ratio', '头像高宽比例', 1.0, 2.0, 0.05, '')}
-                    ${renderSlider('mlm-ripple-corner', '头像圆角', 0, 20, 1, 'px')}
                 </div>
             </details>
 
@@ -997,6 +1041,7 @@ const BOOL_BINDINGS = [
     ['#mlm-hide-lowfreq-opts',        'hideLowFreqOptions'],
     ['#mlm-ripple-enabled',           'rippleAvatarEnabled'],
     ['#mlm-ripple-original',          'rippleUseOriginalAvatar'],
+    ['#mlm-ripple-match-card',        'rippleMatchCardHeight'],
     ['#mlm-ripple-feather',           'rippleFeatherEnabled'],
     ['#mlm-ripple-hide-user',         'rippleHideUserAvatar'],
     ['#mlm-avatarzoom-desktop',       'avatarZoomDesktop'],
@@ -1091,10 +1136,10 @@ const RANGE_BINDINGS = [
     ['#mlm-input-ph-alpha',         'inputPlaceholderAlpha',   15,  100,  '%',  0],
     ['#mlm-feather-strength',       'rippleFeatherStrength',   0,   100,  '%',  0],
     ['#mlm-feather-range',          'rippleFeatherRange',      5,   80,   '%',  0],
-    ['#mlm-ripple-width',           'rippleAvatarWidth',       80,  300,  'px', 0],
-    ['#mlm-ripple-mobile-width',    'rippleAvatarMobileWidth', 60,  200,  'px', 0],
-    ['#mlm-ripple-ratio',           'rippleAvatarRatio',       1.0, 2.0,  '',   2],
-    ['#mlm-ripple-corner',          'rippleAvatarCorner',      0,   20,   'px', 0],
+    ['#mlm-ripple-width',           'rippleAvatarWidth',       80,   300,  'px', 0],
+    ['#mlm-ripple-mobile-width',    'rippleAvatarMobileWidth', 60,   200,  'px', 0],
+    ['#mlm-ripple-ratio',           'rippleAvatarRatio',       0.75, 2.2,  '',   2],
+    ['#mlm-ripple-corner',          'rippleAvatarCorner',      0,    24,   'px', 0],
 ];
 
 const COLOR_BINDINGS = [
@@ -1505,6 +1550,15 @@ export function syncSettingsDrawerUI() {
     const promptTokFmtSel = document.getElementById('mlm-user-prompt-token-format');
     if (promptTokFmtSel) promptTokFmtSel.value = settings.userPromptTokenFormat || 'arrow_full';
 
+    const ratioModeSel = document.getElementById('mlm-ripple-ratio-mode');
+    if (ratioModeSel) ratioModeSel.value = settings.rippleRatioMode || 'fixed';
+
+    const ratioSliderWrap = document.getElementById('mlm-ripple-ratio-slider-wrap');
+    if (ratioSliderWrap) {
+        const isFixed = (settings.rippleRatioMode || 'fixed') === 'fixed';
+        ratioSliderWrap.style.opacity = isFixed ? '1' : '0.48';
+    }
+
     const offsetWrap = document.getElementById('mlm-model-row-offset-wrap');
     if (offsetWrap) {
         offsetWrap.style.opacity = (settings.modelGridMode === 'separate_row') ? '1' : '0.62';
@@ -1649,6 +1703,39 @@ function bindSettingsPanelListeners() {
         notifySync();
     });
 
+    $('#mlm-ripple-ratio-mode').on('change', function () {
+        const s = getSettings();
+        s.rippleRatioMode = this.value || 'fixed';
+        saveSettings();
+        syncSettingsDrawerUI();
+        notifySync();
+    });
+
+    $('#mlm-settings .mlm-avatar-sz-preset').on('click', function () {
+        const mobW = Number(this.dataset.mobW);
+        if (!Number.isFinite(mobW)) return;
+        const s = getSettings();
+        s.rippleAvatarMobileWidth = mobW;
+        s.rippleAvatarWidth = Math.round(mobW * 1.8);
+        saveSettings();
+        syncSettingsDrawerUI();
+        notifySync();
+    });
+
+    $('#mlm-avatar-size-reset-btn').on('click', () => {
+        const s = getSettings();
+        s.rippleAvatarMobileWidth = DEFAULTS.rippleAvatarMobileWidth;
+        s.rippleAvatarWidth = DEFAULTS.rippleAvatarWidth;
+        s.rippleAvatarRatio = DEFAULTS.rippleAvatarRatio;
+        s.rippleRatioMode = 'fixed';
+        s.rippleMatchCardHeight = true;
+        s.rippleAvatarCorner = DEFAULTS.rippleAvatarCorner;
+        saveSettings();
+        syncSettingsDrawerUI();
+        notifySync();
+        globalThis.toastr?.success?.('已恢复头像默认大小 (100px) 与 2:3 比例 (1.50)', 'Mobilyze Lite');
+    });
+
     for (const [sel, key] of FONT_BINDINGS) {
         $(sel).on('change', function () {
             const s = getSettings();
@@ -1776,13 +1863,23 @@ function bindSettingsPanelListeners() {
         const s = getSettings();
         const label = String(s.modelCustomName ?? '').trim();
         s.modelPresets = Array.isArray(s.modelPresets) ? s.modelPresets : [];
-        const existing = s.modelPresets.find(p => p.name === label && p.iconId === s.modelIconId);
+        const iconId = s.modelIconId || 'builtin:gemini-4color';
+        const customHit = String(iconId).startsWith('ICO:')
+            ? getCustomModelIcons().find(c => c.id === iconId)
+            : null;
+        const existing = s.modelPresets.find(p => p.name === label && p.iconId === iconId);
         if (!existing) {
-            s.modelPresets.push({
+            const entry = {
                 id: 'preset-' + Date.now().toString(36),
                 name: label,
-                iconId: s.modelIconId || 'builtin:gemini-4color',
-            });
+                iconId,
+            };
+            if (customHit?.dataUrl) {
+                entry.iconDataUrl = customHit.dataUrl;
+            }
+            s.modelPresets.push(entry);
+        } else if (customHit?.dataUrl && !existing.iconDataUrl) {
+            existing.iconDataUrl = customHit.dataUrl;
         }
         saveSettings();
         syncSettingsDrawerUI();
@@ -1823,6 +1920,7 @@ function bindSettingsPanelListeners() {
     $('#mlm-ripple-reset').on('click', () => {
         const s = getSettings();
         const keepModelPresets = s.modelPresets;
+        const keepCustomModelIcons = s.customModelIcons;
         const keepTypingPresets = s.typingPresets;
         const keepModelName = s.modelCustomName;
         const keepModelIcon = s.modelIconId;
@@ -1831,6 +1929,7 @@ function bindSettingsPanelListeners() {
                 k === 'enabled'
                 || k === 'schemaVersion'
                 || k === 'modelPresets'
+                || k === 'customModelIcons'
                 || k === 'typingPresets'
                 || k === 'modelCustomName'
                 || k === 'modelIconId'
@@ -1842,6 +1941,7 @@ function bindSettingsPanelListeners() {
                 : defVal;
         }
         s.modelPresets = keepModelPresets;
+        s.customModelIcons = keepCustomModelIcons;
         s.typingPresets = keepTypingPresets;
         s.modelCustomName = keepModelName;
         s.modelIconId = keepModelIcon;

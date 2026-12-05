@@ -55,7 +55,7 @@ body.mlm-active.mlm-wrap-active #chat .mes .mes_block {
 
 body.mlm-active.mlm-wrap-active #chat .mes:not(.mlm-avatar-right) .mesAvatarWrapper {
     float:          left !important;
-    margin:         0 10px 10px 10px !important;
+    margin:         6px 10px 10px 6px !important;
     padding-bottom: 10px;
     position:       relative;
     z-index:        2;
@@ -63,7 +63,7 @@ body.mlm-active.mlm-wrap-active #chat .mes:not(.mlm-avatar-right) .mesAvatarWrap
 
 body.mlm-active.mlm-wrap-active:not(.mlm-force-left) #chat .mes.mlm-avatar-right .mesAvatarWrapper {
     float:          right !important;
-    margin:         0 10px 10px 10px !important;
+    margin:         6px 6px 10px 10px !important;
     padding-bottom: 10px;
     position:       relative;
     z-index:        2;

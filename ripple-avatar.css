@@ -47,19 +47,19 @@ body.mlm-ripple-avatar:not(.mlm-wrap-active):not(.hideChatAvatars) #chat .mes:no
     float: none !important;
     flex-shrink: 0;
     align-self: flex-start;
-    margin: 0 10px 0 0 !important;
+    margin: 6px 10px 0 6px !important;
     padding: 0 !important;
 }
 
 body.mlm-ripple-avatar.mlm-wrap-active:not(.hideChatAvatars) #chat .mes:not(.smallSysMes):not(.mlm-avatar-right) .mesAvatarWrapper {
     float: left !important;
-    margin: 0 8px 4px 0 !important;
+    margin: 6px 8px 4px 6px !important;
     padding: 0 !important;
 }
 
 body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes).mlm-avatar-right .mesAvatarWrapper {
     float: right !important;
-    margin: 0 0 4px 8px !important;
+    margin: 6px 6px 4px 8px !important;
     padding: 0 !important;
 }
 
@@ -71,10 +71,10 @@ body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mesAv
     align-items: center;
     flex: unset !important;
     aspect-ratio: auto !important;
-    width: var(--mlm-ripple-width, 180px) !important;
-    height: calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5)) !important;
-    min-width: var(--mlm-ripple-width, 180px) !important;
-    min-height: calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5)) !important;
+    width: var(--mlm-floor-avatar-w, var(--mlm-ripple-width, 180px)) !important;
+    height: var(--mlm-floor-avatar-h, calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5))) !important;
+    min-width: var(--mlm-floor-avatar-w, var(--mlm-ripple-width, 180px)) !important;
+    min-height: var(--mlm-floor-avatar-h, calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5))) !important;
     max-width: none !important;
     max-height: none !important;
     margin: 0 !important;
@@ -89,10 +89,10 @@ body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mesAv
 
 body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mesAvatarWrapper .avatar img {
     display: block !important;
-    width: var(--mlm-ripple-width, 180px) !important;
-    height: calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5)) !important;
-    min-width: var(--mlm-ripple-width, 180px) !important;
-    min-height: calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5)) !important;
+    width: var(--mlm-floor-avatar-w, var(--mlm-ripple-width, 180px)) !important;
+    height: var(--mlm-floor-avatar-h, calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5))) !important;
+    min-width: var(--mlm-floor-avatar-w, var(--mlm-ripple-width, 180px)) !important;
+    min-height: var(--mlm-floor-avatar-h, calc(var(--mlm-ripple-width, 180px) * var(--mlm-ripple-ratio, 1.5))) !important;
     max-width: none !important;
     max-height: none !important;
     object-fit: cover !important;
@@ -208,10 +208,10 @@ body.mlm-ripple-avatar.mlm-ripple-hide-user #chat .mes[is_user="true"] .mesAvata
 @media screen and (max-width: 1000px) {
     body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mesAvatarWrapper .avatar,
     body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mesAvatarWrapper .avatar img {
-        width: var(--mlm-ripple-mobile-width, 100px) !important;
-        height: calc(var(--mlm-ripple-mobile-width, 100px) * var(--mlm-ripple-ratio, 1.5)) !important;
-        min-width: var(--mlm-ripple-mobile-width, 100px) !important;
-        min-height: calc(var(--mlm-ripple-mobile-width, 100px) * var(--mlm-ripple-ratio, 1.5)) !important;
+        width: var(--mlm-floor-avatar-w, var(--mlm-ripple-mobile-width, 100px)) !important;
+        height: var(--mlm-floor-avatar-h, calc(var(--mlm-ripple-mobile-width, 100px) * var(--mlm-ripple-ratio, 1.5))) !important;
+        min-width: var(--mlm-floor-avatar-w, var(--mlm-ripple-mobile-width, 100px)) !important;
+        min-height: var(--mlm-floor-avatar-h, calc(var(--mlm-ripple-mobile-width, 100px) * var(--mlm-ripple-ratio, 1.5))) !important;
     }
 }
 
