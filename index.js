@@ -15,6 +15,9 @@ import { activateMesMeta, deactivateMesMeta }                                   
 import { activateTypingIndicator, deactivateTypingIndicator }                                                              from './typing-indicator.js';
 import { activateInputBar, deactivateInputBar }                                                                            from './input-bar.js';
 import { activateFloorNavigator, deactivateFloorNavigator }                                                                from './floor-navigator.js';
+import { activateSmoothCaret, deactivateSmoothCaret }                                                                      from './smooth-caret.js';
+import { activateLukerNotifier, deactivateLukerNotifier }                                                                  from './luker-notifier.js';
+import { activateMediaBackground, deactivateMediaBackground }                                                              from './media-background.js';
 import { closeFontGalleryModal }                                                                                           from './font-gallery.js';
 import { initFontManager, resolveFontValueToCss, isFontStoreHydrated, setActiveFontVaultRepo }                             from './font-manager.js';
 import { initModelBadges, isModelIconStoreHydrated }                                                                       from './model-badge.js';
@@ -326,6 +329,16 @@ function syncCssVariables(settings) {
     rootStyle.setProperty('--mlm-placeholder-color', settings.inputPlaceholderColor || DEFAULTS.inputPlaceholderColor);
     rootStyle.setProperty('--mlm-placeholder-alpha', String(phAlpha));
 
+    // Smooth Gliding Typing Caret (Obsidian Prism-inspired)
+    const caretColor = settings.smoothCaretColor || DEFAULTS.smoothCaretColor;
+    const caretGlow  = clampNumber(settings.smoothCaretGlow, 0, 18, DEFAULTS.smoothCaretGlow);
+    const caretW     = clampNumber(settings.smoothCaretWidth, 1.5, 5, DEFAULTS.smoothCaretWidth);
+    const caretMs    = clampNumber(settings.smoothCaretSpeed, 20, 160, DEFAULTS.smoothCaretSpeed);
+    rootStyle.setProperty('--mlm-caret-color', caretColor);
+    rootStyle.setProperty('--mlm-caret-glow', `${caretGlow}px`);
+    rootStyle.setProperty('--mlm-caret-width', `${caretW}px`);
+    rootStyle.setProperty('--mlm-caret-speed', `${caretMs}ms`);
+
     // Per-Module Typography & Cloud Font Vault Repo
     const repoSlug = settings.fontVaultRepo || '';
     setActiveFontVaultRepo(repoSlug);
@@ -485,7 +498,7 @@ function syncModules(settings) {
     const desktop = isWideViewport();
     const zoomOn = active && (desktop ? !!settings.avatarZoomDesktop : !!settings.avatarZoomMobile);
     if (zoomOn) {
-        activateAvatarZoom(!desktop);
+        activateAvatarZoom(!desktop, !!settings.avatarZoomCloseOutside);
     } else {
         deactivateAvatarZoom();
     }
@@ -494,6 +507,33 @@ function syncModules(settings) {
         activateFloorNavigator();
     } else {
         deactivateFloorNavigator();
+    }
+
+    if (active && settings.smoothCaretEnabled !== false) {
+        activateSmoothCaret();
+    } else {
+        deactivateSmoothCaret();
+    }
+
+    if (active && settings.notifierEnabled !== false) {
+        activateLukerNotifier({
+            enabled:            true,
+            firstTokenOnly:     !!settings.notifierFirstTokenOnly,
+            refreshIntervalSec: clampNumber(settings.notifierRefreshSec, 1, 10, DEFAULTS.notifierRefreshSec),
+            backgroundOnly:     !!settings.notifierBgOnly,
+            alertOnComplete:    settings.notifierAlertComplete !== false,
+            alertOnError:       settings.notifierAlertError !== false,
+            alertInForeground:  !!settings.notifierAlertForeground,
+            showFloatingBadge:  !!settings.notifierFloatingBadge,
+        });
+    } else {
+        deactivateLukerNotifier();
+    }
+
+    if (active) {
+        activateMediaBackground();
+    } else {
+        deactivateMediaBackground();
     }
 }
 
@@ -645,7 +685,7 @@ async function bootstrap() {
         syncSettingsDrawerUI();
         syncAll();
     }
-    log(MODULE, 'Extension v1.1.0 modular visual engine initialized');
+    log(MODULE, 'Extension v1.4.0 modular visual engine initialized');
 }
 
 export function onEnable() {
@@ -671,6 +711,7 @@ export function onDisable() {
         try {
             document.body.classList.remove(...ALL_MANAGED_CLASSES);
             delete document.body.dataset.mlmInputFx;
+            delete document.body.dataset.mlmLastFx;
         } finally {
             _isSyncingBody = false;
         }
@@ -681,6 +722,9 @@ export function onDisable() {
     deactivateInputBar();
     deactivateAvatarZoom();
     deactivateFloorNavigator();
+    deactivateSmoothCaret();
+    deactivateLukerNotifier();
+    deactivateMediaBackground();
     closeFontGalleryModal();
 }
 

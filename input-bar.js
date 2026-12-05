@@ -11,6 +11,7 @@
 'use strict';
 
 import { log } from './logger.js';
+import { openFloorNavigator } from './floor-navigator.js';
 
 const MODULE      = 'input-bar';
 const MENU_ID     = 'mlm-unified-menu';
@@ -387,7 +388,17 @@ function renderUnifiedMenuContent() {
     }
 
     const wandItems = collectWandItems();
-    const { visible: optItems, hiddenCount } = collectSessionOptionItems();
+    const { visible: rawOptItems, hiddenCount } = collectSessionOptionItems();
+    const optItems = [
+        {
+            id: '__mlm_floor_nav__',
+            label: '楼层预览直跳',
+            iconHtml: '<i class="fa-solid fa-layer-group"></i>',
+            onClick: () => openFloorNavigator(-1),
+            isDanger: false,
+        },
+        ...rawOptItems,
+    ];
 
     menu.innerHTML = `
         <div class="mlm-um-header">
@@ -437,7 +448,8 @@ function renderUnifiedMenuContent() {
                 btn.addEventListener('click', (ev) => {
                     ev.stopPropagation();
                     closeUnifiedMenu();
-                    item.sourceEl?.click?.();
+                    if (typeof item.onClick === 'function') item.onClick();
+                    else item.sourceEl?.click?.();
                 });
                 wandGrid.appendChild(btn);
             }
@@ -459,7 +471,8 @@ function renderUnifiedMenuContent() {
                 btn.addEventListener('click', (ev) => {
                     ev.stopPropagation();
                     closeUnifiedMenu();
-                    item.sourceEl?.click?.();
+                    if (typeof item.onClick === 'function') item.onClick();
+                    else item.sourceEl?.click?.();
                 });
                 optsGrid.appendChild(btn);
             }
@@ -537,6 +550,14 @@ function bindDomAndHostEvents() {
         }
         const menu = document.getElementById(MENU_ID);
         if (menu?.classList?.contains('open') && !ev.target?.closest?.(`#${MENU_ID}`)) {
+            closeUnifiedMenu();
+        }
+    }, true);
+
+    addDomListener(document, 'keydown', (ev) => {
+        if (ev.key !== 'Escape') return;
+        const menu = document.getElementById(MENU_ID);
+        if (menu?.classList?.contains('open')) {
             closeUnifiedMenu();
         }
     }, true);

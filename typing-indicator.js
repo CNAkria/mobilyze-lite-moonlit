@@ -230,18 +230,27 @@ function startElapsedTickerIfNeeded() {
     stopElapsedTicker();
     const needsTick = _options.showElapsed || /\{\{\s*time\s*\}\}/i.test(String(_options.customText || ''));
     if (!needsTick) return;
-    _tickerId = setInterval(() => {
+    const scheduleNext = () => {
         if ((!_isGenerating && !_previewForced) || !_active) {
-            stopElapsedTicker();
+            _tickerId = null;
             return;
         }
-        syncIndicatorDom();
-    }, 200);
+        const delay = document.hidden ? 1000 : 220;
+        _tickerId = setTimeout(() => {
+            if ((!_isGenerating && !_previewForced) || !_active) {
+                _tickerId = null;
+                return;
+            }
+            syncIndicatorDom();
+            scheduleNext();
+        }, delay);
+    };
+    scheduleNext();
 }
 
 function stopElapsedTicker() {
     if (_tickerId !== null) {
-        clearInterval(_tickerId);
+        clearTimeout(_tickerId);
         _tickerId = null;
     }
 }

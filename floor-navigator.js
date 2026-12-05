@@ -12,16 +12,64 @@
 
 import { log, warn } from './logger.js';
 
-const MODULE   = 'floor-nav';
-const PANEL_ID = 'mlm-floor-nav-panel';
+const MODULE          = 'floor-nav';
+const PANEL_ID        = 'mlm-floor-nav-panel';
+const BOOKMARK_LS_KEY = 'mlm_floor_bookmarks_v1';
 
-let _active      = false;
-let _roleFilter  = 'all'; // 'all' | 'user' | 'bot'
-let _sortDesc    = false;
-let _searchQuery = '';
+let _active          = false;
+let _roleFilter      = 'all'; // 'all' | 'user' | 'bot' | 'starred'
+let _sortDesc        = false;
+let _searchQuery     = '';
 let _currentAnchorId = -1;
-let _expandedSet = new Set();
-let _clickBound  = null;
+let _expandedSet     = new Set();
+let _clickBound      = null;
+let _escBound        = null;
+
+function getBookmarkChatKey() {
+    const ctx = globalThis.SillyTavern?.getContext?.() ?? null;
+    const key = String(ctx?.chatId || ctx?.name2 || 'default').trim();
+    return key || 'default';
+}
+
+function loadBookmarkSet() {
+    try {
+        const raw = globalThis.localStorage?.getItem(BOOKMARK_LS_KEY);
+        const map = raw ? JSON.parse(raw) : {};
+        const arr = Array.isArray(map?.[getBookmarkChatKey()]) ? map[getBookmarkChatKey()] : [];
+        return new Set(arr.map(Number).filter(Number.isFinite));
+    } catch {
+        return new Set();
+    }
+}
+
+function saveBookmarkSet(set) {
+    try {
+        const raw = globalThis.localStorage?.getItem(BOOKMARK_LS_KEY);
+        const map = raw ? JSON.parse(raw) : {};
+        const key = getBookmarkChatKey();
+        const arr = Array.from(set).sort((a, b) => a - b);
+        if (arr.length > 0) map[key] = arr;
+        else delete map[key];
+        globalThis.localStorage?.setItem(BOOKMARK_LS_KEY, JSON.stringify(map));
+    } catch {
+        // Ignore storage quota errors
+    }
+}
+
+function toggleFloorBookmark(floorId) {
+    const id = Number(floorId);
+    if (!Number.isFinite(id)) return false;
+    const set = loadBookmarkSet();
+    let nowStarred = false;
+    if (set.has(id)) {
+        set.delete(id);
+    } else {
+        set.add(id);
+        nowStarred = true;
+    }
+    saveBookmarkSet(set);
+    return nowStarred;
+}
 
 function applyLukerSafeOverlayBox(el) {
     if (!el || !document.body) return;
@@ -232,7 +280,14 @@ export async function jumpToFloor(targetId) {
         if (chatEl) {
             const chatRect = chatEl.getBoundingClientRect();
             const topHolder = document.getElementById('top-settings-holder') || document.getElementById('top-bar');
-            const holderBottom = topHolder ? topHolder.getBoundingClientRect().bottom : 0;
+            let holderBottom = 0;
+            if (topHolder) {
+                const topStyle = globalThis.getComputedStyle(topHolder);
+                const topRect = topHolder.getBoundingClientRect();
+                if (topStyle.display !== 'none' && topStyle.visibility !== 'hidden' && topRect.height > 0 && topRect.top >= -5) {
+                    holderBottom = topRect.bottom;
+                }
+            }
             const visibleTopEdge = (holderBottom > chatRect.top && holderBottom < chatRect.bottom - 80)
                 ? holderBottom
                 : chatRect.top;
@@ -272,12 +327,18 @@ function renderFloorList() {
     const allFloors = collectAllFloors();
     const totalCount = allFloors.length;
     const maxFloorId = totalCount > 0 ? allFloors[totalCount - 1].id : 0;
+    const bookmarkSet = loadBookmarkSet();
 
     const summaryEl = document.getElementById('mlm-fn-summary-badge');
     if (summaryEl) {
         summaryEl.textContent = _currentAnchorId >= 0
             ? `共 ${totalCount} 层 · 当前 #${_currentAnchorId}`
             : `共 ${totalCount} 层`;
+    }
+
+    const starChip = panel.querySelector('.mlm-fn-filter-chip[data-role="starred"]');
+    if (starChip) {
+        starChip.textContent = bookmarkSet.size > 0 ? `★ 书签 (${bookmarkSet.size})` : '★ 书签';
     }
 
     const botJumpBtn = document.getElementById('mlm-fn-jump-bottom');
@@ -303,6 +364,7 @@ function renderFloorList() {
     let filtered = allFloors.filter((f) => {
         if (_roleFilter === 'user' && f.role !== 'user') return false;
         if (_roleFilter === 'bot' && f.role !== 'bot') return false;
+        if (_roleFilter === 'starred' && !bookmarkSet.has(f.id)) return false;
         if (!qLower) return true;
         if (exactNum !== null && String(f.id).includes(String(exactNum))) return true;
         return (
@@ -318,7 +380,7 @@ function renderFloorList() {
 
     listEl.innerHTML = '';
     if (!filtered.length) {
-        listEl.innerHTML = `<div class="mlm-fn-empty">未找到匹配的楼层，请尝试调整筛选或搜索词。</div>`;
+        listEl.innerHTML = `<div class="mlm-fn-empty">${_roleFilter === 'starred' ? '当前对话尚未收藏任何楼层书签，点击任意楼层卡片上的 ☆ 即可标记重要节点。' : '未找到匹配的楼层，请尝试调整筛选或搜索词。'}</div>`;
         return;
     }
 
@@ -326,11 +388,13 @@ function renderFloorList() {
     for (const f of filtered) {
         const isCurrent = f.id === _currentAnchorId;
         const isExpanded = _expandedSet.has(f.id);
+        const isStarred = bookmarkSet.has(f.id);
 
         const card = document.createElement('div');
         card.className = `mlm-fn-item role-${f.role}`
             + (isCurrent ? ' is-current' : '')
-            + (isExpanded ? ' is-expanded' : '');
+            + (isExpanded ? ' is-expanded' : '')
+            + (isStarred ? ' is-starred' : '');
         card.dataset.mesid = String(f.id);
 
         const roleLabel = f.role === 'user' ? '我' : (f.role === 'system' ? '系统' : 'AI');
@@ -341,6 +405,7 @@ function renderFloorList() {
         card.innerHTML = `
             <div class="mlm-fn-item-head">
                 <div class="mlm-fn-item-left">
+                    <button type="button" class="mlm-fn-star-btn ${isStarred ? 'starred' : ''}" title="标记 / 取消剧情书签">${isStarred ? '★' : '☆'}</button>
                     <span class="mlm-fn-id">#${f.id}</span>
                     <span class="mlm-fn-role ${f.role}">${roleLabel}</span>
                     <span class="mlm-fn-speaker"></span>
@@ -365,6 +430,22 @@ function renderFloorList() {
 
         const bodyEl = card.querySelector('.mlm-fn-body');
         bodyEl.textContent = f.fullText;
+
+        const starBtn = card.querySelector('.mlm-fn-star-btn');
+        if (starBtn) {
+            starBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                const nowStar = toggleFloorBookmark(f.id);
+                starBtn.classList.toggle('starred', nowStar);
+                starBtn.textContent = nowStar ? '★' : '☆';
+                card.classList.toggle('is-starred', nowStar);
+                const updatedCount = loadBookmarkSet().size;
+                if (starChip) starChip.textContent = updatedCount > 0 ? `★ 书签 (${updatedCount})` : '★ 书签';
+                if (_roleFilter === 'starred' && !nowStar) {
+                    renderFloorList();
+                }
+            });
+        }
 
         const expBtn = card.querySelector('.mlm-fn-expand-btn');
         if (expBtn) {
@@ -436,6 +517,7 @@ export function openFloorNavigator(anchorMesId = -1) {
                         <button type="button" class="mlm-fn-filter-chip active" data-role="all">全部</button>
                         <button type="button" class="mlm-fn-filter-chip" data-role="user">仅看我</button>
                         <button type="button" class="mlm-fn-filter-chip" data-role="bot">仅看AI</button>
+                        <button type="button" class="mlm-fn-filter-chip" data-role="starred">★ 书签</button>
                         <button type="button" class="mlm-fn-chip-btn" id="mlm-fn-sort-btn">正序 ↑</button>
                     </div>
                     <div class="mlm-fn-quick-jumps">
@@ -542,6 +624,15 @@ export function activateFloorNavigator() {
     };
 
     document.addEventListener('click', _clickBound, true);
+
+    _escBound = (ev) => {
+        if (ev.key !== 'Escape') return;
+        const panel = document.getElementById(PANEL_ID);
+        if (panel?.classList?.contains('open')) {
+            closeFloorNavigator();
+        }
+    };
+    document.addEventListener('keydown', _escBound, true);
     log(MODULE, 'Clickable #楼层 floor navigator activated');
 }
 
@@ -550,6 +641,10 @@ export function deactivateFloorNavigator() {
     if (_clickBound) {
         document.removeEventListener('click', _clickBound, true);
         _clickBound = null;
+    }
+    if (_escBound) {
+        document.removeEventListener('keydown', _escBound, true);
+        _escBound = null;
     }
     closeFloorNavigator();
 }

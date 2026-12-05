@@ -18,9 +18,21 @@ import {
     getCustomFonts,
     importLocalFontFiles,
     removeCustomFont,
+    getVaultCacheStats,
+    clearUnusedVaultFontCache,
 } from './font-manager.js';
 import { configureFontGallery, openFontGalleryModal } from './font-gallery.js';
 import { openFloorNavigator } from './floor-navigator.js';
+import {
+    runLukerNotifierTest,
+    hasLukerAndroidProgressBridge,
+    hasLukerAndroidAlertBridge,
+    hasLegacyNotifierConflict,
+} from './luker-notifier.js';
+import {
+    mountMediaBackgroundSettings,
+    syncMediaBackgroundControls,
+} from './media-background.js';
 import {
     BUILTIN_MODEL_ICONS,
     DEFAULT_MODEL_PRESETS,
@@ -47,7 +59,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             16,
+    schemaVersion:             17,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -70,6 +82,7 @@ export const DEFAULTS = Object.freeze({
     lastMesBeamGlowAlpha:      42,
     avatarZoomDesktop:         true,
     avatarZoomMobile:          true,
+    avatarZoomCloseOutside:    false,
 
     // Portrait, Panel-Height Auto-Fill & 8-way Feathering
     rippleAvatarEnabled:       true,
@@ -245,6 +258,23 @@ export const DEFAULTS = Object.freeze({
     leftFuseWandEnabled:       true,
     hideLowFreqOptions:        true,
     rightToolbarMode:          'smart',
+
+    // Smooth Gliding Typing Caret (Obsidian Prism-inspired)
+    smoothCaretEnabled:        true,
+    smoothCaretColor:          '#00ff91',
+    smoothCaretGlow:           8,
+    smoothCaretWidth:          2.5,
+    smoothCaretSpeed:          65,
+
+    // Module 11: Fused Luker Live Thinking & Completion System Notifier
+    notifierEnabled:           true,
+    notifierFirstTokenOnly:    false,
+    notifierRefreshSec:        2,
+    notifierBgOnly:            false,
+    notifierAlertComplete:     true,
+    notifierAlertError:        true,
+    notifierAlertForeground:   false,
+    notifierFloatingBadge:     false,
 });
 
 let _panelObserver = null;
@@ -337,6 +367,13 @@ export function getSettings() {
         settings.headerCardHeight = 0;
         settings.rippleMatchCardHeight = true;
         settings.schemaVersion = 16;
+        dirty = true;
+    }
+    if ((settings.schemaVersion ?? 1) < 17) {
+        if (settings.avatarZoomCloseOutside === undefined) settings.avatarZoomCloseOutside = false;
+        if (settings.smoothCaretEnabled === undefined) settings.smoothCaretEnabled = true;
+        if (settings.notifierEnabled === undefined) settings.notifierEnabled = true;
+        settings.schemaVersion = 17;
         dirty = true;
     }
 
@@ -993,6 +1030,10 @@ function injectSettingsPanelHtml() {
                         </button>
                     </div>
                     <div class="mlm-font-chips" id="mlm-custom-font-chips"></div>
+                    <div class="mlm-reset-row" style="justify-content:space-between;align-items:center;margin-top:4px;gap:6px;flex-wrap:wrap;">
+                        <span id="mlm-vault-cache-stats" style="font-size:0.78em;opacity:0.78;">离线字库缓存：读取中...</span>
+                        <button type="button" class="menu_button" id="mlm-vault-cache-clear-btn" style="padding:2px 8px;font-size:0.78em;white-space:nowrap;">清理未使用字库缓存</button>
+                    </div>
                 </div>
             </details>
 
@@ -1076,15 +1117,40 @@ function injectSettingsPanelHtml() {
                         <input type="checkbox" id="mlm-input-replace-typing-mirror">
                         <span>生成时将输入提示器内置替换输入框原位显示（与模块 ⑦ 同步，点按可随时切回打字）</span>
                     </label>
+
+                    <div class="mlm-section-title" style="margin:6px 0 2px;">4. 黑曜棱镜同款丝滑打字光标（GPU 平滑跟手）</div>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-smooth-caret-enabled">
+                        <span>启用丝滑跟手打字光标（打字与移动光标时平滑滑动，拖选文本自动回退原生手柄）</span>
+                    </label>
+                    <div class="mlm-color-grid">
+                        ${renderColorCell('mlm-smooth-caret-color', '光标发光颜色')}
+                    </div>
+                    ${renderSlider('mlm-smooth-caret-width', '光标竖条粗细', 1.5, 5, 0.5, 'px')}
+                    ${renderSlider('mlm-smooth-caret-glow', '光标发光扩散半径', 0, 18, 1, 'px')}
+                    ${renderSlider('mlm-smooth-caret-speed', '跟手滑动速度（毫秒，越小越灵敏）', 20, 160, 5, 'ms')}
                 </div>
             </details>
 
-            <!-- 模块 10：头像点击放大 · 调试与重置 -->
+            <!-- 模块 10：无遮罩悬浮立绘 · 配置导出导入 · 调试与重置 -->
             <details class="mlm-mod-card">
-                <summary>⑩ 头像点击放大 · 调试与默认重置</summary>
+                <summary>⑩ 无遮罩悬浮立绘（双指缩放旋转）· 配置备份 · 重置</summary>
                 <div class="mlm-mod-body">
-                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-desktop"><span>头像点击放大（电脑版）</span></label>
-                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-mobile"><span>头像点击放大（手机版）</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-desktop"><span>头像点击悬浮放大（电脑版 · 无背景遮罩 · 滚轮缩放 + Shift/Alt 旋转）</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-mobile"><span>头像点击悬浮放大（手机版 · 无背景遮罩 · 双指捏合缩放与自由旋转）</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-close-outside"><span>点按图片外部空白处关闭悬浮立绘（默认关闭：仅点左上角 ✕ 关闭，可常驻边看边聊）</span></label>
+                    <div class="mlm-section-title" style="margin:6px 0 2px;">整套视觉配置导出与迁移备份</div>
+                    <div class="mlm-reset-row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin:2px 0;">
+                        <input type="file" id="mlm-import-config-file" accept=".json,application/json" style="display:none;">
+                        <button type="button" class="menu_button menu_button_icon" id="mlm-export-config-btn">
+                            <i class="fa-solid fa-file-export"></i>
+                            <span>导出配置 JSON</span>
+                        </button>
+                        <button type="button" class="menu_button menu_button_icon" id="mlm-import-config-btn">
+                            <i class="fa-solid fa-file-import"></i>
+                            <span>导入配置 JSON</span>
+                        </button>
+                    </div>
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-debug"><span>启用控制台调试日志</span></label>
                     <div class="mlm-reset-row" style="justify-content:flex-start;margin-top:4px;">
                         <button type="button" class="menu_button menu_button_icon" id="mlm-ripple-reset">
@@ -1094,11 +1160,44 @@ function injectSettingsPanelHtml() {
                     </div>
                 </div>
             </details>
+
+            <!-- 模块 11：Luker 实时思考与完成系统通知栏（已修复保活吞通知） -->
+            <details class="mlm-mod-card">
+                <summary>⑪ Luker 实时思考与完成系统通知栏（已修复后台保活）</summary>
+                <div class="mlm-mod-body">
+                    <div id="mlm-notifier-bridge-status" style="font-size:0.79em;padding:5px 8px;border-radius:6px;background:rgba(8,14,26,0.55);border:1px solid rgba(148,163,184,0.22);color:#cbd5e1;">正在检测 LukerAndroid 通知桥接...</div>
+                    <div id="mlm-notifier-conflict-box" style="display:none;font-size:0.78em;padding:6px 8px;border-radius:6px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.42);color:#fde68a;line-height:1.45;">
+                        检测到旧版独立扩展 <b>luker-live-notifier</b> 仍在启用。建议直接卸载旧版扩展，由本模块统一接管，避免双插件同时抢写系统通知栏。
+                    </div>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-enabled"><span>启用系统通知栏实时思考跳秒与后台完成提醒</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-first-token-only"><span>仅在收到首个 Token 后才弹出进度通知（默认关闭：发出请求立刻显示）</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-bg-only"><span>仅切到手机后台时推送思考进度通知</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-alert-complete"><span>后台回复完成时弹出系统完成提醒（绕过 Luker 保活假前台误判）</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-alert-error"><span>遭遇 502 / 空回 / 仅输出思维链异常中断时发送提醒</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-alert-fg"><span>停留在 Luker 前台时也弹出完成 / 异常通知</span></label>
+                    <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-floating-badge"><span>页面右上角附带轻量进度状态胶囊（浏览器或调试可见）</span></label>
+                    ${renderSlider('mlm-notifier-refresh-sec', '通知栏跳秒刷新间隔（建议 2s 防止安卓系统限流）', 1, 10, 1, 's')}
+                    <div class="mlm-reset-row" style="justify-content:flex-start;margin-top:4px;">
+                        <button type="button" class="menu_button menu_button_icon" id="mlm-notifier-test-btn" style="border-color:rgba(0,255,135,0.45);">
+                            <i class="fa-solid fa-bell"></i>
+                            <span>发送 3 秒思考跳秒 + 完成测试通知</span>
+                        </button>
+                    </div>
+                </div>
+            </details>
+
+            <!-- 模块 12：全格式动态媒体壁纸引擎 -->
+            <details class="mlm-mod-card">
+                <summary>⑫ 全格式动态壁纸引擎（视频 / GIF / 图片 · 反重力同步）</summary>
+                <div class="mlm-mod-body">
+                    <div id="mlm-media-bg-mount"></div>
+                </div>
+            </details>
         </div>
     </div>
 </div>`;
     $('#extensions_settings').append(html);
-    log(MODULE, 'Modular settings panel v10 (10 unified cards) injected');
+    log(MODULE, 'Modular settings panel v14 (12 unified cards) injected');
 }
 
 export function removeSettingsPanel() {
@@ -1148,6 +1247,15 @@ const BOOL_BINDINGS = [
     ['#mlm-ripple-hide-user',         'rippleHideUserAvatar'],
     ['#mlm-avatarzoom-desktop',       'avatarZoomDesktop'],
     ['#mlm-avatarzoom-mobile',        'avatarZoomMobile'],
+    ['#mlm-avatarzoom-close-outside', 'avatarZoomCloseOutside'],
+    ['#mlm-smooth-caret-enabled',     'smoothCaretEnabled'],
+    ['#mlm-notifier-enabled',         'notifierEnabled'],
+    ['#mlm-notifier-first-token-only','notifierFirstTokenOnly'],
+    ['#mlm-notifier-bg-only',         'notifierBgOnly'],
+    ['#mlm-notifier-alert-complete',  'notifierAlertComplete'],
+    ['#mlm-notifier-alert-error',     'notifierAlertError'],
+    ['#mlm-notifier-alert-fg',        'notifierAlertForeground'],
+    ['#mlm-notifier-floating-badge',  'notifierFloatingBadge'],
     ['#mlm-feather-bot-top',          'featherBotTop'],
     ['#mlm-feather-bot-bottom',       'featherBotBottom'],
     ['#mlm-feather-bot-left',         'featherBotLeft'],
@@ -1248,6 +1356,10 @@ const RANGE_BINDINGS = [
     ['#mlm-header-outer-inset',     'headerOuterInset',         0,   16,   'px', 0],
     ['#mlm-ripple-ratio',           'rippleAvatarRatio',        0.75, 2.2, '',   2],
     ['#mlm-ripple-corner',          'rippleAvatarCorner',       0,   24,   'px', 0],
+    ['#mlm-smooth-caret-width',     'smoothCaretWidth',         1.5, 5,    'px', 1],
+    ['#mlm-smooth-caret-glow',      'smoothCaretGlow',          0,   18,   'px', 0],
+    ['#mlm-smooth-caret-speed',     'smoothCaretSpeed',         20,  160,  'ms', 0],
+    ['#mlm-notifier-refresh-sec',   'notifierRefreshSec',       1,   10,   's',  0],
 ];
 
 const COLOR_BINDINGS = [
@@ -1289,6 +1401,7 @@ const COLOR_BINDINGS = [
     ['#mlm-input-color-2',           'inputColor2'],
     ['#mlm-input-bg-color',          'inputBgColor'],
     ['#mlm-input-ph-color',          'inputPlaceholderColor'],
+    ['#mlm-smooth-caret-color',      'smoothCaretColor'],
 ];
 
 const FONT_BINDINGS = [
@@ -1639,7 +1752,42 @@ function formatSpecialRangeLabel(key, val, unit, dec) {
     return formatRangeVal(val, unit, dec);
 }
 
-export function syncSettingsDrawerUI() {
+function refreshNotifierStatusUi() {
+    const statusEl = document.getElementById('mlm-notifier-bridge-status');
+    if (statusEl) {
+        const hasProg = hasLukerAndroidProgressBridge();
+        const hasAlert = hasLukerAndroidAlertBridge();
+        if (hasProg && hasAlert) {
+            statusEl.textContent = '原生桥接已就绪：已连接手机端 LukerAndroid 通知栏与完成提醒通道';
+            statusEl.style.borderColor = 'rgba(0, 255, 135, 0.42)';
+            statusEl.style.color = '#bbf7d0';
+        } else {
+            statusEl.textContent = '当前为桌面/浏览器环境：将自动降级为浏览器系统通知（安装至手机端 Luker 后自动启用原生桥接）';
+            statusEl.style.borderColor = 'rgba(148, 163, 184, 0.25)';
+            statusEl.style.color = '#cbd5e1';
+        }
+    }
+    const conflictEl = document.getElementById('mlm-notifier-conflict-box');
+    if (conflictEl) {
+        conflictEl.style.display = hasLegacyNotifierConflict() ? '' : 'none';
+    }
+}
+
+async function refreshVaultCacheStatsUi() {
+    const el = document.getElementById('mlm-vault-cache-stats');
+    if (!el) return;
+    const stats = await getVaultCacheStats();
+    const mb = (stats.totalBytes / (1024 * 1024)).toFixed(2);
+    el.textContent = `云端字体离线缓存：${stats.count} 款（约 ${mb} MB）`;
+}
+
+function isSettingsDrawerVisible() {
+    const content = document.querySelector('#mlm-settings > .inline-drawer > .inline-drawer-content');
+    if (!content) return false;
+    return globalThis.getComputedStyle(content).display !== 'none';
+}
+
+export function syncSettingsDrawerUI(forceHeavy = false) {
     if (!document.getElementById('mlm-settings')) return;
     const settings = getSettings();
 
@@ -1683,11 +1831,20 @@ export function syncSettingsDrawerUI() {
         offsetWrap.style.opacity = (settings.modelGridMode === 'separate_row') ? '1' : '0.62';
     }
 
-    refreshActionVisControls(settings);
-    refreshModelBadgeControls(settings);
     refreshTypingControls(settings);
     refreshInputBarControls(settings);
+    refreshNotifierStatusUi();
+
+    // Skip expensive DOM rebuilds (120 LobeHub icons + 7 font dropdowns + action discovery) while drawer is collapsed
+    if (!forceHeavy && !isSettingsDrawerVisible()) {
+        return;
+    }
+
+    refreshActionVisControls(settings);
+    refreshModelBadgeControls(settings);
     refreshFontSelectsAndChips(settings);
+    syncMediaBackgroundControls();
+    void refreshVaultCacheStatsUi();
 }
 
 function bindSettingsPanelListeners() {
@@ -2073,6 +2230,97 @@ function bindSettingsPanelListeners() {
         openFloorNavigator(-1);
     });
 
+    // Hydrate heavy controls lazily whenever user opens the settings drawer
+    $('#mlm-settings > .inline-drawer > .inline-drawer-toggle').on('click', () => {
+        setTimeout(() => syncSettingsDrawerUI(true), 25);
+    });
+
+    // Cloud Font Vault cache cleanup
+    $('#mlm-vault-cache-clear-btn').on('click', async () => {
+        const s = getSettings();
+        const activeFonts = [
+            s.fontName,
+            s.fontTimestamp,
+            s.fontMeta,
+            s.fontModel,
+            s.fontTyping,
+            s.fontBody,
+            s.fontPlaceholder,
+        ].filter(Boolean);
+        const res = await clearUnusedVaultFontCache(activeFonts);
+        await refreshVaultCacheStatsUi();
+        globalThis.toastr?.success?.(
+            `已清理 ${res.removed} 款未使用云端字体缓存（保留 ${res.remaining} 款在用字体）`,
+            'Mobilyze Lite',
+        );
+    });
+
+    // Module 10: One-click JSON Config Export & Import Backup
+    $('#mlm-export-config-btn').on('click', () => {
+        try {
+            const payload = {
+                schema: 'mlm-config-backup-v1',
+                version: '1.4.0',
+                exportedAt: new Date().toISOString(),
+                settings: getSettings(),
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+            a.href = url;
+            a.download = `mobilyze-lite-moonlit-${stamp}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+            globalThis.toastr?.success?.('已导出当前整套视觉配置 JSON 文件', 'Mobilyze Lite');
+        } catch (err) {
+            globalThis.toastr?.error?.(`配置导出失败：${err?.message || err}`, 'Mobilyze Lite');
+        }
+    });
+
+    const importCfgInput = document.getElementById('mlm-import-config-file');
+    $('#mlm-import-config-btn').on('click', () => importCfgInput?.click());
+    if (importCfgInput) {
+        importCfgInput.addEventListener('change', async () => {
+            const file = importCfgInput.files?.[0];
+            importCfgInput.value = '';
+            if (!file) return;
+            try {
+                const raw = await file.text();
+                const parsed = JSON.parse(raw);
+                const incoming = (parsed && typeof parsed === 'object' && parsed.settings && typeof parsed.settings === 'object')
+                    ? parsed.settings
+                    : parsed;
+                if (!incoming || typeof incoming !== 'object') {
+                    throw new Error('无效的 JSON 配置结构');
+                }
+                const s = getSettings();
+                let applied = 0;
+                for (const key of Object.keys(DEFAULTS)) {
+                    if (key === 'schemaVersion') continue;
+                    if (Object.hasOwn(incoming, key) && incoming[key] !== undefined) {
+                        s[key] = incoming[key];
+                        applied++;
+                    }
+                }
+                if (applied === 0) throw new Error('未在文件中找到可识别的 MLM 配置项');
+                saveSettings();
+                syncSettingsDrawerUI(true);
+                notifySync();
+                globalThis.toastr?.success?.(`已导入 ${applied} 项视觉配置并即时生效`, 'Mobilyze Lite');
+            } catch (err) {
+                globalThis.toastr?.error?.(`配置导入失败：${err?.message || err}`, 'Mobilyze Lite');
+            }
+        });
+    }
+
+    // Module 11: Luker Notifier 3-second test button
+    $('#mlm-notifier-test-btn').on('click', () => {
+        runLukerNotifierTest();
+    });
+
     $('#mlm-ripple-reset').on('click', () => {
         const s = getSettings();
         const keepModelPresets = s.modelPresets;
@@ -2125,6 +2373,8 @@ function bindSettingsPanelListeners() {
 
 export function ensureSettingsPanel() {
     if (document.getElementById('mlm-settings')) {
+        const bgMount = document.getElementById('mlm-media-bg-mount');
+        if (bgMount) mountMediaBackgroundSettings(bgMount);
         syncSettingsDrawerUI();
         return true;
     }
@@ -2132,8 +2382,10 @@ export function ensureSettingsPanel() {
     if (!container) return false;
 
     injectSettingsPanelHtml();
+    const bgMount = document.getElementById('mlm-media-bg-mount');
+    if (bgMount) mountMediaBackgroundSettings(bgMount);
     bindSettingsPanelListeners();
-    syncSettingsDrawerUI();
+    syncSettingsDrawerUI(true);
     return true;
 }
 

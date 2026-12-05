@@ -346,13 +346,18 @@ body.mlm-active #chat .mes :is(.mes_timer, .mlm-fallback-timer) {
 body.mlm-active #chat .mes .mlm-user-prompt-tokens {
     color: var(--mlm-meta-upload-color, #ffaa00) !important;
     filter: drop-shadow(0 0 var(--mlm-meta-glow-size, 5px) var(--mlm-meta-upload-glow, rgba(255, 170, 0, 0.92))) !important;
+    font-size: var(--mlm-meta-size-3col, 20px) !important;
+    letter-spacing: 0.02em !important;
+    gap: 1px;
 }
 
-@media screen and (max-width: 640px) {
-    body.mlm-active #chat .mes .mlm-user-prompt-tokens[data-compact="1"] {
-        font-size: calc(var(--mlm-meta-size-3col, 20px) * 0.80) !important;
-        letter-spacing: 0.02em !important;
-    }
+body.mlm-active #chat .mes .mlm-user-prompt-tokens .mlm-upload-arrow {
+    font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "PingFang SC", system-ui, sans-serif !important;
+    font-size: 1.06em !important;
+    font-weight: 900 !important;
+    line-height: 1 !important;
+    display: inline-block;
+    transform: translateY(-0.03em);
 }
 
 body.mlm-active #chat .mes .tokenCounterDisplay {

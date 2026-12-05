@@ -270,6 +270,33 @@ body.mlm-active.mlm-floor-nav-on #chat .mes .mesIDDisplay:is(:hover, :active) {
     flex: 1 1 auto;
 }
 
+#mlm-floor-nav-panel .mlm-fn-item.is-starred {
+    border-color: rgba(250, 204, 21, 0.48);
+    background: linear-gradient(135deg, rgba(250, 204, 21, 0.08), rgba(15, 23, 42, 0.72));
+}
+
+#mlm-floor-nav-panel .mlm-fn-star-btn {
+    border: none;
+    background: transparent;
+    color: rgba(148, 163, 184, 0.72);
+    font-size: 13.5px;
+    line-height: 1;
+    padding: 0 2px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.14s ease, color 0.14s ease;
+}
+
+#mlm-floor-nav-panel .mlm-fn-star-btn:hover {
+    transform: scale(1.16);
+    color: #fde047;
+}
+
+#mlm-floor-nav-panel .mlm-fn-star-btn.starred {
+    color: #facc15;
+    text-shadow: 0 0 8px rgba(250, 204, 21, 0.65);
+}
+
 #mlm-floor-nav-panel .mlm-fn-id {
     font-family: "Noto Sans Mono", Consolas, monospace;
     font-size: 12.5px;

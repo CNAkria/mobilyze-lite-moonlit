@@ -1,0 +1,236 @@
+/**
+ * @file mobilyze-lite-moonlit/media-background.css
+ * @description Fused Universal Media Background (Module 12): full-format zero-transcode
+ *              image / GIF / APNG / WebP / AVIF / MP4 / WebM / MOV / MKV background layer
+ *              with Luker mobile viewport safety and dark-glass MLM drawer controls.
+ */
+
+#st-umb-root {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: -1;
+    pointer-events: none;
+    overflow: hidden;
+    contain: strict;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 220ms ease;
+    background-color: #0b0d13;
+}
+
+body[data-st-umb-active="1"] #st-umb-root {
+    opacity: 1;
+    visibility: visible;
+}
+
+/* Non-destructively hide native #bg1 and #bg_custom while UMB media is active */
+body[data-st-umb-active="1"] #bg1,
+body[data-st-umb-active="1"] #bg_custom {
+    opacity: 0 !important;
+    visibility: hidden !important;
+}
+
+#st-umb-root .st-umb-media {
+    position: absolute;
+    inset: calc(-1 * var(--st-umb-blur-pad, 0px));
+    width: calc(100% + 2 * var(--st-umb-blur-pad, 0px));
+    height: calc(100% + 2 * var(--st-umb-blur-pad, 0px));
+    object-fit: var(--st-umb-fit, cover);
+    object-position: var(--st-umb-pos, 50% 50%);
+    opacity: var(--st-umb-opacity, 1);
+    filter: var(--st-umb-filter, none);
+    transform: translateZ(0);
+    pointer-events: none;
+    user-select: none;
+    display: block;
+}
+
+#st-umb-root .st-umb-dim {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: rgba(8, 10, 16, var(--st-umb-dim, 0.18));
+}
+
+/* Optional chat panel glass override when chatGlass is enabled */
+body[data-st-umb-active="1"][data-st-umb-glass="1"] #sheld {
+    background-color: rgba(18, 20, 26, var(--st-umb-chat-alpha, 0.55)) !important;
+    backdrop-filter: blur(var(--st-umb-chat-blur, 4px));
+    -webkit-backdrop-filter: blur(var(--st-umb-chat-blur, 4px));
+}
+
+/* ═══ Module 12 Settings Drawer Controls (MLM Dark-Glass Theme) ═══ */
+.mlm-umb-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.86rem;
+}
+
+.mlm-umb-card {
+    border: 1px solid rgba(160, 175, 205, 0.18);
+    border-radius: 8px;
+    padding: 9px 10px;
+    background: rgba(0, 0, 0, 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.mlm-umb-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.mlm-umb-dropzone {
+    border: 1.5px dashed rgba(125, 211, 252, 0.35);
+    border-radius: 8px;
+    padding: 11px 9px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 150ms ease, background-color 150ms ease;
+    background: rgba(255, 255, 255, 0.025);
+    user-select: none;
+}
+
+.mlm-umb-dropzone:hover,
+.mlm-umb-dropzone.dragover {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.1);
+}
+
+.mlm-umb-dropzone-title {
+    font-weight: 600;
+    color: rgba(241, 245, 249, 0.92);
+    margin-bottom: 3px;
+}
+
+.mlm-umb-dropzone-sub {
+    font-size: 0.75rem;
+    color: rgba(203, 213, 225, 0.72);
+    line-height: 1.35;
+}
+
+.mlm-umb-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 6px;
+}
+
+.mlm-umb-slider-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px 7px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.mlm-umb-slider-hd {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.77rem;
+    color: rgba(226, 232, 240, 0.88);
+}
+
+.mlm-umb-slider-val {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: #7dd3fc;
+}
+
+.mlm-umb-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+    gap: 7px;
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 2px;
+}
+
+.mlm-umb-item {
+    position: relative;
+    border: 1px solid rgba(160, 175, 205, 0.22);
+    border-radius: 7px;
+    padding: 7px;
+    background: rgba(8, 12, 22, 0.45);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.mlm-umb-item:hover {
+    border-color: rgba(56, 189, 248, 0.75);
+    background: rgba(15, 23, 42, 0.65);
+}
+
+.mlm-umb-item.is-active {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.5), 0 0 12px rgba(56, 189, 248, 0.16);
+}
+
+.mlm-umb-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+}
+
+.mlm-umb-tag {
+    font-size: 0.69rem;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.mlm-umb-tag.is-video {
+    background: rgba(168, 85, 247, 0.24);
+    color: #d8b4fe;
+}
+
+.mlm-umb-item-name {
+    font-size: 0.78rem;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: rgba(241, 245, 249, 0.9);
+}
+
+.mlm-umb-mini-btn {
+    font-size: 0.74rem !important;
+    padding: 3px 7px !important;
+    margin: 0 !important;
+    width: auto !important;
+}
+
+.mlm-umb-status {
+    font-size: 0.77rem;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.26);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: rgba(226, 232, 240, 0.86);
+    word-break: break-all;
+}
+
+.mlm-umb-conflict {
+    padding: 7px 9px;
+    border-radius: 7px;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(251, 191, 36, 0.4);
+    color: #fde68a;
+    font-size: 0.78rem;
+    line-height: 1.45;
+}

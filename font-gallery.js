@@ -41,6 +41,7 @@ let _sampleText = SAMPLE_PRESETS[0].text;
 let _observer = null;
 let _loadQueue = [];
 let _activeWorkers = 0;
+let _escBound = null;
 const MAX_CONCURRENT_LOADS = 4;
 
 let _ctxCallbacks = {
@@ -295,6 +296,10 @@ function renderGalleryCards() {
 
 export function closeFontGalleryModal() {
     teardownObserverAndQueue();
+    if (_escBound) {
+        document.removeEventListener('keydown', _escBound, true);
+        _escBound = null;
+    }
     const modal = document.getElementById(MODAL_ID);
     if (modal) {
         modal.classList.remove('open');
@@ -432,4 +437,11 @@ export function openFontGalleryModal(targetKeyOrSelectId = 'fontTimestamp') {
     renderCategoryChips();
     renderGalleryCards();
     modal.classList.add('open');
+
+    if (!_escBound) {
+        _escBound = (ev) => {
+            if (ev.key === 'Escape') closeFontGalleryModal();
+        };
+        document.addEventListener('keydown', _escBound, true);
+    }
 }

@@ -478,18 +478,27 @@ function applySchemeBMotionToActiveBotMessage() {
 
 function startGenTicker() {
     stopGenTicker();
-    _genTimerId = setInterval(() => {
+    const scheduleNext = () => {
         if (!_isGenerating || !_active) {
-            stopGenTicker();
+            _genTimerId = null;
             return;
         }
-        applySchemeBMotionToActiveBotMessage();
-    }, 200);
+        const delay = document.hidden ? 1000 : 220;
+        _genTimerId = setTimeout(() => {
+            if (!_isGenerating || !_active) {
+                _genTimerId = null;
+                return;
+            }
+            applySchemeBMotionToActiveBotMessage();
+            scheduleNext();
+        }, delay);
+    };
+    scheduleNext();
 }
 
 function stopGenTicker() {
     if (_genTimerId !== null) {
-        clearInterval(_genTimerId);
+        clearTimeout(_genTimerId);
         _genTimerId = null;
     }
 }
@@ -992,10 +1001,14 @@ function syncUserPromptTokensCell(mes, metaRow, isUser) {
         }
     }
 
-    if (cell.textContent !== label) {
-        cell.textContent = label;
+    if (cell.dataset.mlmRenderedLabel !== label) {
+        cell.dataset.mlmRenderedLabel = label;
+        if (label.startsWith('↑')) {
+            cell.innerHTML = `<span class="mlm-upload-arrow">↑</span><span>${label.slice(1)}</span>`;
+        } else {
+            cell.textContent = label;
+        }
     }
-    cell.dataset.compact = label.length >= 7 ? '1' : '0';
     cell.title = promptTokens > 0
         ? `本轮发送总上下文 Token：${Math.round(promptTokens)}`
         : '本轮发送总上下文 Token（生成请求组装后自动记录）';
@@ -1083,6 +1096,20 @@ function onGenEnd() {
     }, 120);
 }
 
+function refreshSingleMesById(mesId) {
+    if (!_active) return;
+    const id = Number(mesId);
+    if (Number.isFinite(id)) {
+        const target = document.querySelector(`#chat .mes[mesid="${id}"]`);
+        if (target) {
+            processSingleMessage(target);
+            if (_isGenerating) applySchemeBMotionToActiveBotMessage();
+            return;
+        }
+    }
+    refreshMesMeta();
+}
+
 function bindHostEvents() {
     if (_boundEvents.length > 0) return;
     const ctx = globalThis.SillyTavern?.getContext?.();
@@ -1092,10 +1119,10 @@ function bindHostEvents() {
 
     const map = [
         [eventTypes.APP_READY,                  () => refreshMesMeta()],
-        [eventTypes.CHARACTER_MESSAGE_RENDERED, () => refreshMesMeta()],
-        [eventTypes.USER_MESSAGE_RENDERED,      () => refreshMesMeta()],
-        [eventTypes.MESSAGE_SWIPED,             () => refreshMesMeta()],
-        [eventTypes.MESSAGE_UPDATED,            () => refreshMesMeta()],
+        [eventTypes.CHARACTER_MESSAGE_RENDERED, (id) => refreshSingleMesById(id)],
+        [eventTypes.USER_MESSAGE_RENDERED,      (id) => refreshSingleMesById(id)],
+        [eventTypes.MESSAGE_SWIPED,             (id) => refreshSingleMesById(id)],
+        [eventTypes.MESSAGE_UPDATED,            (id) => refreshSingleMesById(id)],
         [eventTypes.CHAT_CHANGED,                 () => onGenEnd()],
         [eventTypes.CHAT_COMPLETION_PROMPT_READY, onPromptReadyEvent],
         [eventTypes.GENERATE_AFTER_DATA,          onGenerateAfterDataEvent],

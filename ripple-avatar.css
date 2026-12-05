@@ -208,7 +208,7 @@ body.mlm-ripple-avatar.mlm-ripple-feather:not(.hideChatAvatars) #chat .mes:not(.
 
 #chat .mes[is_user="true"] .mes_block > .ch_name .mlm-mes-meta.mlm-user-three-col {
     grid-auto-flow: row !important;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    grid-template-columns: 0.82fr 1.36fr 0.82fr !important;
 }
 
 body.mlm-ripple-avatar:not(.hideChatAvatars) #chat .mes:not(.smallSysMes) .mesAvatarWrapper :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay) {

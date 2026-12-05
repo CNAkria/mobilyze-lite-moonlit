@@ -1,25 +1,34 @@
 /**
  * @file mobilyze-lite-moonlit/avatar-zoom.css
- * @description Floating avatar preview overlay styling (#mlm-floating-avatar).
+ * @description JanitorAI-style borderless floating portrait preview (#mlm-floating-avatar).
+ *              Zero dim/blur backdrop so transparent PNGs and irregular silhouettes float cleanly;
+ *              close button sits pinned at the top-left of the portrait.
  */
 
 #mlm-floating-avatar {
-    position:             fixed !important;
-    z-index:              2147483647 !important;
-    display:              flex !important;
-    cursor:               grab;
-    isolation:            isolate;
-    contain:              layout;
-    user-select:          none;
-    -webkit-user-select:  none;
+    position:              fixed;
+    z-index:               30020 !important;
+    display:               flex !important;
+    align-items:           center;
+    justify-content:       center;
+    cursor:                grab;
+    isolation:             isolate;
+    user-select:           none;
+    -webkit-user-select:   none;
     -webkit-touch-callout: none;
-    touch-action:         none;
-    box-shadow:           0 8px 24px rgba(0, 0, 0, 0.5);
-    border-radius:        8px;
-    transform-origin:     center center;
-    transition:           transform 0.1s cubic-bezier(0.2, 0, 0.2, 1), opacity 0.15s ease-out;
-    opacity:              0;
-    pointer-events:       auto;
+    touch-action:          none;
+    background:            transparent !important;
+    border:                none !important;
+    box-shadow:            none !important;
+    border-radius:         0 !important;
+    transform-origin:      center center;
+    transition:            transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease-out;
+    opacity:               0;
+    pointer-events:        auto;
+}
+
+#mlm-floating-avatar.mlm-gesture-active {
+    transition: opacity 0.12s ease-out !important;
 }
 
 #mlm-floating-avatar.mlm-visible {
@@ -31,46 +40,55 @@
 }
 
 #mlm-floating-avatar img {
-    display:        block;
-    max-width:      min(400px, 92vw);
-    max-height:     80dvh;
-    border-radius:  8px;
-    pointer-events: none;
+    display:               block;
+    max-width:             min(420px, 90vw);
+    max-height:            78dvh;
+    width:                 auto;
+    height:                auto;
+    border-radius:         8px;
+    background:            transparent !important;
+    filter:                drop-shadow(0 10px 26px rgba(0, 0, 0, 0.58));
+    pointer-events:        none;
     -webkit-touch-callout: none;
 }
 
+/* Close X pinned at TOP-LEFT of the image (stays upright & easy to tap while zoomed/rotated) */
 #mlm-close-wrapper {
     position:         absolute;
-    top:              8px;
-    right:            8px;
-    min-width:        40px;
-    min-height:       40px;
+    top:              6px;
+    left:             6px;
+    right:            auto;
+    width:            30px;
+    height:           30px;
+    padding:          0;
+    margin:           0;
+    border-radius:    999px;
+    border:           1px solid rgba(255, 255, 255, 0.28);
+    background:       rgba(8, 12, 22, 0.72);
     display:          flex;
     align-items:      center;
     justify-content:  center;
-    opacity:          0;
-    transition:       opacity 0.2s ease-in-out;
-    transform-origin: top right;
+    opacity:          0.86;
+    transition:       opacity 0.18s ease, background 0.16s ease, border-color 0.16s ease;
+    transform-origin: center center;
     z-index:          10;
     pointer-events:   auto;
+    cursor:           pointer;
 }
 
-#mlm-floating-avatar:hover #mlm-close-wrapper {
-    opacity: 1;
-}
-
+#mlm-floating-avatar:hover #mlm-close-wrapper,
 #mlm-floating-avatar.mlm-touch #mlm-close-wrapper {
     opacity: 1;
 }
 
 .mlm-close-btn {
-    color:   rgba(255, 255, 255, 0.88);
-    font-size: 26px;
-    cursor:  pointer;
-    filter:  drop-shadow(0 2px 5px rgba(0, 0, 0, 0.8));
+    color:     rgba(248, 250, 252, 0.95);
+    font-size: 16px;
+    line-height: 1;
+    pointer-events: none;
 }
 
-.mlm-close-btn:hover {
-    color:     #ff4757;
-    transform: scale(1.15);
+#mlm-close-wrapper:hover {
+    background:   rgba(220, 38, 38, 0.85);
+    border-color: rgba(254, 202, 202, 0.85);
 }

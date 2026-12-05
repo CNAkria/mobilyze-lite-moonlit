@@ -229,6 +229,57 @@ async function writeCachedVaultBuffer(entryId, buffer) {
     }
 }
 
+export async function getVaultCacheStats() {
+    try {
+        const db = await openVaultCacheDb(2000);
+        const records = await new Promise((resolve) => {
+            const tx = db.transaction(VAULT_IDB_STORE, 'readonly');
+            const req = tx.objectStore(VAULT_IDB_STORE).getAll();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => resolve([]);
+        });
+        let totalBytes = 0;
+        for (const rec of records) {
+            const b = rec?.buffer;
+            if (b && Number.isFinite(b.byteLength)) totalBytes += b.byteLength;
+        }
+        return { count: records.length, totalBytes };
+    } catch {
+        return { count: 0, totalBytes: 0 };
+    }
+}
+
+export async function clearUnusedVaultFontCache(keepFontValues = []) {
+    const keepIds = new Set();
+    for (const val of (Array.isArray(keepFontValues) ? keepFontValues : [])) {
+        const entry = getVaultFontById(val);
+        if (entry) keepIds.add(entry.id);
+    }
+    try {
+        const db = await openVaultCacheDb(2000);
+        const allKeys = await new Promise((resolve) => {
+            const tx = db.transaction(VAULT_IDB_STORE, 'readonly');
+            const req = tx.objectStore(VAULT_IDB_STORE).getAllKeys();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => resolve([]);
+        });
+        let removed = 0;
+        for (const key of allKeys) {
+            if (keepIds.has(key)) continue;
+            await new Promise((resolve) => {
+                const tx = db.transaction(VAULT_IDB_STORE, 'readwrite');
+                const req = tx.objectStore(VAULT_IDB_STORE).delete(key);
+                req.onsuccess = () => { removed++; resolve(); };
+                req.onerror = () => resolve();
+            });
+        }
+        const stats = await getVaultCacheStats();
+        return { removed, remaining: stats.count, totalBytes: stats.totalBytes };
+    } catch {
+        return { removed: 0, remaining: 0, totalBytes: 0 };
+    }
+}
+
 async function registerFontFaceBuffer(family, buffer) {
     if (typeof globalThis.FontFace !== 'function' || !document.fonts) return false;
     try {
