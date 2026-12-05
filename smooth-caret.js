@@ -22,11 +22,14 @@ const MIRROR_PROPS = [
     'fontWeight',
     'fontStyle',
     'fontVariant',
+    'fontKerning',
     'letterSpacing',
     'wordSpacing',
     'lineHeight',
     'textTransform',
     'textIndent',
+    'textAlign',
+    'alignContent',
     'paddingTop',
     'paddingRight',
     'paddingBottom',
@@ -156,6 +159,7 @@ function measureAndRender(isTyping, instantJump) {
     // Mirror phase (offscreen, zero visible layout thrash)
     const ms = _mirrorEl.style;
     ms.width = `${taRect.width}px`;
+    ms.minHeight = `${taRect.height}px`;
     for (const prop of MIRROR_PROPS) {
         ms[prop] = cs[prop];
     }
@@ -168,16 +172,42 @@ function measureAndRender(isTyping, instantJump) {
 
     const fontSizePx = parseFloat(cs.fontSize) || 15;
     const rawLineH = parseFloat(cs.lineHeight);
-    const fallbackH = Number.isFinite(rawLineH) ? Math.min(rawLineH, fontSizePx * 1.45) : Math.round(fontSizePx * 1.28);
-    const caretH = Math.max(14, Math.min(34, snapDevicePx(marker.offsetHeight || fallbackH)));
+    const lineBoxH = Number.isFinite(rawLineH) && rawLineH > 0 ? rawLineH : fontSizePx * 1.3;
+    // Tight optical caret height (~1.18x fontSize) avoids oversized CJK ascent headroom
+    const caretH = Math.max(14, Math.min(26, snapDevicePx(fontSizePx * 1.18)));
 
-    const relX = marker.offsetLeft - ae.scrollLeft;
-    const relY = marker.offsetTop - ae.scrollTop;
+    const mirrorRect = _mirrorEl.getBoundingClientRect();
+    const mRect = marker.getBoundingClientRect();
+
+    const relX = (mRect.left - mirrorRect.left) - ae.scrollLeft;
+    const rawMarkerTop = (mRect.top - mirrorRect.top) - ae.scrollTop;
+    const rawMarkerH = mRect.height > 0 ? mRect.height : lineBoxH;
 
     const padLeft = parseFloat(cs.paddingLeft) || 0;
     const padRight = parseFloat(cs.paddingRight) || 0;
     const padTop = parseFloat(cs.paddingTop) || 0;
     const padBottom = parseFloat(cs.paddingBottom) || 0;
+    const borderTop = parseFloat(cs.borderTopWidth) || 0;
+    const borderBottom = parseFloat(cs.borderBottomWidth) || 0;
+
+    // Detect single-line #send_textarea (empty placeholder or 1 short line) -> dead-center vertically
+    const isSingleLineSendBox = ae.id === 'send_textarea'
+        && !ae.value.includes('\n')
+        && ae.scrollTop === 0
+        && taRect.height <= Math.max(64, lineBoxH * 2.2)
+        && _mirrorEl.scrollHeight <= taRect.height + 2;
+
+    let relY;
+    if (isSingleLineSendBox) {
+        // Align to the textarea's actual content-box vertical center (matches align-content: safe center
+        // even if a custom theme applies asymmetric padding-top / padding-bottom)
+        const contentTop = borderTop + padTop;
+        const contentH = Math.max(caretH, taRect.height - borderTop - borderBottom - padTop - padBottom);
+        relY = contentTop + (contentH - caretH) / 2;
+    } else {
+        // Multi-line or edit textarea: optically center caretH within the active line box
+        relY = rawMarkerTop + (rawMarkerH - caretH) * 0.56;
+    }
 
     // Hide if caret scrolled outside visible viewport of textarea
     if (relY + caretH < padTop - 4 || relY > taRect.height - padBottom + 6) {

@@ -557,3 +557,168 @@ body.mlm-ripple-avatar.mlm-ripple-hide-user #chat .mes[is_user="true"] .mesAvata
     opacity: 0.68;
     text-decoration: line-through;
 }
+
+/* ─── Config Preset / Save-Slot Manager ───────────────────────────────────── */
+
+#mlm-settings .mlm-profile-drawer > summary {
+    border-left: 2px solid rgba(0, 255, 135, 0.72);
+}
+
+#mlm-settings .mlm-profile-count-badge {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.76em;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    background: rgba(0, 255, 135, 0.14);
+    border: 1px solid rgba(0, 255, 135, 0.35);
+    color: #86efac;
+}
+
+#mlm-settings .mlm-profile-create-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+}
+
+#mlm-settings .mlm-profile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 4px 0;
+}
+
+#mlm-settings .mlm-profile-empty {
+    font-size: 0.8em;
+    line-height: 1.45;
+    padding: 8px 10px;
+    border-radius: 7px;
+    background: rgba(15, 23, 42, 0.45);
+    border: 1px dashed rgba(148, 163, 184, 0.26);
+    color: #94a3b8;
+}
+
+#mlm-settings .mlm-profile-item {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: rgba(10, 15, 28, 0.68);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+#mlm-settings .mlm-profile-item.is-active {
+    border-color: rgba(0, 255, 135, 0.58);
+    background: rgba(8, 22, 24, 0.72);
+}
+
+#mlm-settings .mlm-profile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+#mlm-settings .mlm-profile-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+#mlm-settings .mlm-profile-name {
+    font-size: 0.9em;
+    font-weight: 700;
+    color: #f1f5f9;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#mlm-settings .mlm-profile-active-tag {
+    flex-shrink: 0;
+    font-size: 0.72em;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(0, 255, 135, 0.18);
+    border: 1px solid rgba(0, 255, 135, 0.5);
+    color: #86efac;
+}
+
+#mlm-settings .mlm-profile-time {
+    flex-shrink: 0;
+    font-size: 0.74em;
+    color: #94a3b8;
+    font-variant-numeric: tabular-nums;
+}
+
+#mlm-settings .mlm-profile-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    font-size: 0.75em;
+    color: #cbd5e1;
+    opacity: 0.88;
+}
+
+#mlm-settings .mlm-profile-swatch {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    vertical-align: -1px;
+}
+
+#mlm-settings .mlm-profile-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+#mlm-settings .mlm-profile-btn {
+    min-height: 27px;
+    padding: 2px 9px;
+    border-radius: 6px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(30, 41, 59, 0.65);
+    color: #e2e8f0;
+    font-size: 0.79em;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+#mlm-settings .mlm-profile-btn.is-primary {
+    border-color: rgba(0, 255, 135, 0.55);
+    background: rgba(0, 255, 135, 0.15);
+    color: #bbf7d0;
+    font-weight: 600;
+}
+
+#mlm-settings .mlm-profile-btn.is-warn {
+    border-color: rgba(251, 191, 36, 0.62);
+    background: rgba(245, 158, 11, 0.22);
+    color: #fde68a;
+}
+
+#mlm-settings .mlm-profile-btn.is-danger {
+    border-color: rgba(248, 113, 113, 0.55);
+    background: rgba(239, 68, 68, 0.18);
+    color: #fecaca;
+}
+
+#mlm-settings .mlm-profile-rename-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 2px;
+}

@@ -32,6 +32,8 @@ import {
 import {
     mountMediaBackgroundSettings,
     syncMediaBackgroundControls,
+    exportMediaBackgroundConfigSnapshot,
+    importMediaBackgroundConfigSnapshot,
 } from './media-background.js';
 import {
     BUILTIN_MODEL_ICONS,
@@ -48,8 +50,9 @@ import {
 import { setTypingPreviewForced, isTypingPreviewForced } from './typing-indicator.js';
 import { ACTION_ICON_DEFS, discoverExtraActionButtons } from './mes-meta.js';
 
-const MODULE   = 'settings';
-const EXT_NAME = 'mobilyze_moonlit';
+const MODULE               = 'settings';
+const EXT_NAME             = 'mobilyze_moonlit';
+const PROFILES_STORAGE_KEY = 'mlm_config_profiles_v1';
 
 export const DEFAULT_TYPING_PRESETS = Object.freeze([
     { id: 'tp-default', text: '{{char}} 正在输入...' },
@@ -59,7 +62,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             17,
+    schemaVersion:             18,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -269,12 +272,16 @@ export const DEFAULTS = Object.freeze({
     // Module 11: Fused Luker Live Thinking & Completion System Notifier
     notifierEnabled:           true,
     notifierFirstTokenOnly:    false,
-    notifierRefreshSec:        2,
+    notifierRefreshSec:        1,
     notifierBgOnly:            false,
     notifierAlertComplete:     true,
     notifierAlertError:        true,
     notifierAlertForeground:   false,
     notifierFloatingBadge:     false,
+
+    // Full Config Save-Slot Presets (MLM + Media Background)
+    configProfiles:            Object.freeze([]),
+    activeConfigProfileId:     '',
 });
 
 let _panelObserver = null;
@@ -282,6 +289,35 @@ let _callbacks = { onToggle: null, onDebugToggle: null, onSync: null };
 
 function getHostContext() {
     return globalThis.SillyTavern?.getContext?.() ?? null;
+}
+
+function loadProfilesBackup() {
+    try {
+        const raw = globalThis.localStorage?.getItem(PROFILES_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(p => p && typeof p === 'object' && p.id && p.name && p.settings && typeof p.settings === 'object');
+    } catch {
+        return [];
+    }
+}
+
+function persistProfilesBackup(list) {
+    try {
+        if (!globalThis.localStorage) return;
+        const safeList = Array.isArray(list) ? list : [];
+        try {
+            globalThis.localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(safeList));
+        } catch {
+            // If large base64 icons exceed localStorage quota, store a lean fallback copy
+            const lean = safeList.map(p => ({
+                ...p,
+                settings: p?.settings ? { ...p.settings, customModelIcons: [] } : {},
+            }));
+            globalThis.localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(lean));
+        }
+    } catch {}
 }
 
 export function getSettings() {
@@ -292,6 +328,7 @@ export function getSettings() {
             hiddenActionKeys: [],
             customModelIcons: [],
             starredVaultFonts: [],
+            configProfiles: loadProfilesBackup(),
             modelPresets: DEFAULT_MODEL_PRESETS.map(p => ({ ...p })),
             typingPresets: DEFAULT_TYPING_PRESETS.map(p => ({ ...p })),
         };
@@ -304,6 +341,7 @@ export function getSettings() {
             hiddenActionKeys: [],
             customModelIcons: [],
             starredVaultFonts: [],
+            configProfiles: loadProfilesBackup(),
             modelPresets: DEFAULT_MODEL_PRESETS.map(p => ({ ...p })),
             typingPresets: DEFAULT_TYPING_PRESETS.map(p => ({ ...p })),
         };
@@ -376,6 +414,17 @@ export function getSettings() {
         settings.schemaVersion = 17;
         dirty = true;
     }
+    if ((settings.schemaVersion ?? 1) < 18) {
+        if (Number(settings.notifierRefreshSec) === 2 || settings.notifierRefreshSec === undefined) {
+            settings.notifierRefreshSec = 1;
+        }
+        if (!Array.isArray(settings.configProfiles) || settings.configProfiles.length === 0) {
+            const restored = loadProfilesBackup();
+            if (restored.length) settings.configProfiles = restored;
+        }
+        settings.schemaVersion = 18;
+        dirty = true;
+    }
 
     for (const [key, defaultVal] of Object.entries(DEFAULTS)) {
         if (settings[key] === undefined) {
@@ -392,6 +441,15 @@ export function getSettings() {
     }
     if (!Array.isArray(settings.starredVaultFonts)) {
         settings.starredVaultFonts = [];
+    }
+    if (!Array.isArray(settings.configProfiles)) {
+        settings.configProfiles = loadProfilesBackup();
+    } else if (settings.configProfiles.length === 0) {
+        const backed = loadProfilesBackup();
+        if (backed.length > 0) {
+            settings.configProfiles = backed;
+            dirty = true;
+        }
     }
     if (!Array.isArray(settings.modelPresets)) {
         settings.modelPresets = DEFAULT_MODEL_PRESETS.map(p => ({ ...p }));
@@ -575,6 +633,40 @@ function injectSettingsPanelHtml() {
                     <span>启用 Mobilyze Lite · 全模块视觉引擎</span>
                 </label>
             </div>
+
+            <!-- 置顶：全套配置预设与存档管理 -->
+            <details class="mlm-mod-card mlm-profile-drawer">
+                <summary>💾 配置预设与存档管理（存档 · 读取）<span class="mlm-profile-count-badge" id="mlm-profile-count-badge">0 个存档</span></summary>
+                <div class="mlm-mod-body">
+                    <div style="font-size:0.76em;opacity:0.84;line-height:1.45;">
+                        一键保存当前全部模块参数（布局、立绘尺寸/羽化、卡片配色、字号字体、模型徽标与自传图标、输入框/丝滑光标、通知栏及动态壁纸画面参数）为命名预设，随时一键切换读取或导出备份。
+                    </div>
+                    <div class="mlm-profile-create-row">
+                        <input type="text" class="mlm-text-input" id="mlm-profile-name-input" placeholder="输入预设名称（留空自动按时间命名）">
+                        <button type="button" class="menu_button menu_button_icon" id="mlm-profile-save-btn" style="flex-shrink:0;border-color:rgba(0,255,135,0.48);">
+                            <i class="fa-solid fa-floppy-disk"></i>
+                            <span>存为新预设</span>
+                        </button>
+                    </div>
+                    <div class="mlm-profile-list" id="mlm-profile-list"></div>
+                    <div class="mlm-section-title" style="margin:4px 0 2px;">跨设备文件备份（单预设或全量导出/导入）</div>
+                    <div class="mlm-reset-row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin:2px 0;">
+                        <input type="file" id="mlm-import-config-file" accept=".json,application/json" style="display:none;">
+                        <button type="button" class="menu_button menu_button_icon" id="mlm-export-config-btn">
+                            <i class="fa-solid fa-file-export"></i>
+                            <span>导出完整备份 JSON</span>
+                        </button>
+                        <button type="button" class="menu_button menu_button_icon" id="mlm-import-config-btn">
+                            <i class="fa-solid fa-file-import"></i>
+                            <span>导入配置 / 存档 JSON</span>
+                        </button>
+                    </div>
+                    <label class="checkbox_label flexGap5" style="margin:2px 0 0;">
+                        <input type="checkbox" id="mlm-import-as-slot-only">
+                        <span>导入单份配置 JSON 时仅存为新预设槽位（不立即覆盖当前正在使用的界面）</span>
+                    </label>
+                </div>
+            </details>
 
             <!-- 模块 1：全局布局 · 正文左右对称与无滚动条 -->
             <details class="mlm-mod-card">
@@ -1132,30 +1224,21 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <!-- 模块 10：无遮罩悬浮立绘 · 配置导出导入 · 调试与重置 -->
+            <!-- 模块 10：无遮罩悬浮立绘 · 调试与重置 -->
             <details class="mlm-mod-card">
-                <summary>⑩ 无遮罩悬浮立绘（双指缩放旋转）· 配置备份 · 重置</summary>
+                <summary>⑩ 无遮罩悬浮立绘（双指缩放旋转）· 调试 · 重置</summary>
                 <div class="mlm-mod-body">
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-desktop"><span>头像点击悬浮放大（电脑版 · 无背景遮罩 · 滚轮缩放 + Shift/Alt 旋转）</span></label>
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-mobile"><span>头像点击悬浮放大（手机版 · 无背景遮罩 · 双指捏合缩放与自由旋转）</span></label>
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-close-outside"><span>点按图片外部空白处关闭悬浮立绘（默认关闭：仅点左上角 ✕ 关闭，可常驻边看边聊）</span></label>
-                    <div class="mlm-section-title" style="margin:6px 0 2px;">整套视觉配置导出与迁移备份</div>
-                    <div class="mlm-reset-row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin:2px 0;">
-                        <input type="file" id="mlm-import-config-file" accept=".json,application/json" style="display:none;">
-                        <button type="button" class="menu_button menu_button_icon" id="mlm-export-config-btn">
-                            <i class="fa-solid fa-file-export"></i>
-                            <span>导出配置 JSON</span>
-                        </button>
-                        <button type="button" class="menu_button menu_button_icon" id="mlm-import-config-btn">
-                            <i class="fa-solid fa-file-import"></i>
-                            <span>导入配置 JSON</span>
-                        </button>
+                    <div style="font-size:0.76em;opacity:0.8;padding:4px 8px;border-radius:6px;background:rgba(15,23,42,0.42);border:1px solid rgba(148,163,184,0.18);">
+                        全套配置存档、预设切换与 JSON 备份导出/导入已置顶至上方 <b>「💾 配置预设与存档管理」</b> 面板。
                     </div>
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-debug"><span>启用控制台调试日志</span></label>
                     <div class="mlm-reset-row" style="justify-content:flex-start;margin-top:4px;">
                         <button type="button" class="menu_button menu_button_icon" id="mlm-ripple-reset">
                             <i class="fa-solid fa-rotate-left"></i>
-                            <span>恢复视觉与布局默认参数（保留自传图标/字库/预设）</span>
+                            <span>恢复视觉与布局默认参数（保留自传图标/字库/配置存档）</span>
                         </button>
                     </div>
                 </div>
@@ -1167,7 +1250,7 @@ function injectSettingsPanelHtml() {
                 <div class="mlm-mod-body">
                     <div id="mlm-notifier-bridge-status" style="font-size:0.79em;padding:5px 8px;border-radius:6px;background:rgba(8,14,26,0.55);border:1px solid rgba(148,163,184,0.22);color:#cbd5e1;">正在检测 LukerAndroid 通知桥接...</div>
                     <div style="font-size:0.76em;padding:5px 8px;border-radius:6px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);color:#bae6fd;line-height:1.45;">
-                        防止小米/澎湃将思考通知与「Luker 本地服务正在后台运行」合并：在手机 <b>设置 → 应用管理 → Luker → 通知管理</b> 中，仅关闭<b>「后台运行服务」</b>通道，保留<b>「消息进度」</b>与<b>「消息提醒」</b>（不影响后台保活）。通知栏自动沿用模块 ⑦ 的思考文案并采用 <code>◇ 卡名 / 时间（秒），状态</code> 双行排布。
+                        防止小米/澎湃将思考通知与「Luker 本地服务正在后台运行」合并：在手机 <b>设置 → 应用管理 → Luker → 通知管理</b> 中，仅关闭<b>「后台运行服务」</b>通道，保留<b>「消息进度」</b>与<b>「消息提醒」</b>（不影响后台保活）。通知栏自动沿用模块 ⑦ 的思考文案并采用 <code>卡名 / 时间（秒），状态</code> 简洁双行排布，默认按整秒对齐每 1 秒刷新。
                     </div>
                     <div id="mlm-notifier-conflict-box" style="display:none;font-size:0.78em;padding:6px 8px;border-radius:6px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.42);color:#fde68a;line-height:1.45;">
                         检测到旧版独立扩展 <b>luker-live-notifier</b> 仍在启用。建议直接卸载旧版扩展，由本模块统一接管，避免双插件同时抢写系统通知栏。
@@ -1179,7 +1262,7 @@ function injectSettingsPanelHtml() {
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-alert-error"><span>遭遇 502 / 空回 / 仅输出思维链异常中断时发送提醒</span></label>
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-alert-fg"><span>停留在 Luker 前台时也弹出完成 / 异常通知</span></label>
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-floating-badge"><span>页面右上角附带轻量进度状态胶囊（浏览器或调试可见）</span></label>
-                    ${renderSlider('mlm-notifier-refresh-sec', '通知栏跳秒刷新间隔（建议 2s 防止安卓系统限流）', 1, 10, 1, 's')}
+                    ${renderSlider('mlm-notifier-refresh-sec', '通知栏跳秒刷新间隔（默认 1s 整秒实时刷新）', 1, 10, 1, 's')}
                     <div class="mlm-reset-row" style="justify-content:flex-start;margin-top:4px;">
                         <button type="button" class="menu_button menu_button_icon" id="mlm-notifier-test-btn" style="border-color:rgba(0,255,135,0.45);">
                             <i class="fa-solid fa-bell"></i>
@@ -1755,6 +1838,302 @@ function formatSpecialRangeLabel(key, val, unit, dec) {
     return formatRangeVal(val, unit, dec);
 }
 
+const PROFILE_EXCLUDED_KEYS = new Set(['schemaVersion', 'configProfiles', 'activeConfigProfileId']);
+
+function deepCloneJson(obj) {
+    try {
+        return JSON.parse(JSON.stringify(obj));
+    } catch {
+        return {};
+    }
+}
+
+function buildConfigSnapshot() {
+    const s = getSettings();
+    const snapSettings = {};
+    for (const key of Object.keys(DEFAULTS)) {
+        if (PROFILE_EXCLUDED_KEYS.has(key)) continue;
+        snapSettings[key] = deepCloneJson(s[key]);
+    }
+    return {
+        settings: snapSettings,
+        mediaBackground: exportMediaBackgroundConfigSnapshot(),
+    };
+}
+
+function applyConfigSnapshot(snap, activeProfileId = '') {
+    if (!snap || typeof snap !== 'object') return 0;
+    const incoming = (snap.settings && typeof snap.settings === 'object') ? snap.settings : snap;
+    const s = getSettings();
+    let applied = 0;
+    for (const key of Object.keys(DEFAULTS)) {
+        if (PROFILE_EXCLUDED_KEYS.has(key)) continue;
+        if (Object.hasOwn(incoming, key) && incoming[key] !== undefined) {
+            s[key] = deepCloneJson(incoming[key]);
+            applied++;
+        }
+    }
+    if (snap.mediaBackground && typeof snap.mediaBackground === 'object') {
+        importMediaBackgroundConfigSnapshot(snap.mediaBackground);
+    }
+    if (activeProfileId !== undefined) {
+        s.activeConfigProfileId = String(activeProfileId || '');
+    }
+    saveSettings();
+    return applied;
+}
+
+function formatProfileTimestamp(iso) {
+    const d = iso ? new Date(iso) : new Date();
+    if (Number.isNaN(d.getTime())) return '';
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${mm}-${dd} ${hh}:${mi}`;
+}
+
+function defaultProfileName() {
+    const d = new Date();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `存档 ${mm}${dd}-${hh}${mi}`;
+}
+
+function downloadJsonFile(filename, payload) {
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function refreshConfigProfilesUi(settings) {
+    const listEl = document.getElementById('mlm-profile-list');
+    const badgeEl = document.getElementById('mlm-profile-count-badge');
+    const profiles = Array.isArray(settings.configProfiles) ? settings.configProfiles : [];
+
+    if (badgeEl) {
+        badgeEl.textContent = `${profiles.length} 个存档`;
+    }
+    if (!listEl) return;
+
+    listEl.innerHTML = '';
+    if (profiles.length === 0) {
+        listEl.innerHTML = '<div class="mlm-profile-empty">暂无本地配置存档。输入名称后点击「存为新预设」，即可将当前全部视觉参数、字库选择、模型徽标、通知栏与动态壁纸设置保存为一个槽位。</div>';
+        return;
+    }
+
+    const notifySync = () => {
+        if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
+    };
+
+    for (const prof of profiles) {
+        if (!prof || typeof prof !== 'object' || !prof.id) continue;
+        const isActive = Boolean(settings.activeConfigProfileId && settings.activeConfigProfileId === prof.id);
+        const card = document.createElement('div');
+        card.className = 'mlm-profile-item' + (isActive ? ' is-active' : '');
+        card.dataset.profileId = prof.id;
+
+        const head = document.createElement('div');
+        head.className = 'mlm-profile-head';
+
+        const titleWrap = document.createElement('div');
+        titleWrap.className = 'mlm-profile-title-wrap';
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'mlm-profile-name';
+        nameSpan.textContent = prof.name || '未命名预设';
+        titleWrap.appendChild(nameSpan);
+        if (isActive) {
+            const actTag = document.createElement('span');
+            actTag.className = 'mlm-profile-active-tag';
+            actTag.textContent = '已应用';
+            titleWrap.appendChild(actTag);
+        }
+
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'mlm-profile-time';
+        timeSpan.textContent = formatProfileTimestamp(prof.updatedAt || prof.createdAt);
+
+        head.append(titleWrap, timeSpan);
+
+        const ps = prof.settings || {};
+        const mb = prof.mediaBackground || {};
+        const meta = document.createElement('div');
+        meta.className = 'mlm-profile-meta';
+        const cLeft = ps.cardLeftColor || DEFAULTS.cardLeftColor;
+        const cRight = ps.cardRightColor || DEFAULTS.cardRightColor;
+        const mobW = ps.rippleAvatarMobileWidth ?? DEFAULTS.rippleAvatarMobileWidth;
+        const modelLabel = String(ps.modelCustomName || '').trim() || '默认模型';
+        const bgTag = mb.activeItemId ? '含壁纸绑定' : (mb.enabled ? '壁纸待选' : '壁纸关闭');
+        meta.innerHTML = `<span class="mlm-profile-swatch" style="background:${escapeHtml(cLeft)};"></span><span class="mlm-profile-swatch" style="background:${escapeHtml(cRight)};"></span><span>头像 ${escapeHtml(mobW)}px</span><span>·</span><span>${escapeHtml(modelLabel.slice(0, 14))}</span><span>·</span><span>${escapeHtml(bgTag)}</span>`;
+
+        const actions = document.createElement('div');
+        actions.className = 'mlm-profile-actions';
+
+        // Load button
+        const loadBtn = document.createElement('button');
+        loadBtn.type = 'button';
+        loadBtn.className = 'mlm-profile-btn is-primary mlm-prof-load-btn';
+        loadBtn.textContent = '读取';
+        loadBtn.addEventListener('click', () => {
+            const applied = applyConfigSnapshot(prof, prof.id);
+            syncSettingsDrawerUI(true);
+            notifySync();
+            globalThis.toastr?.success?.(`已读取预设「${prof.name}」（恢复 ${applied} 项参数及壁纸设定）`, 'Mobilyze Lite');
+        });
+
+        // 2-tap Overwrite button
+        const overwriteBtn = document.createElement('button');
+        overwriteBtn.type = 'button';
+        overwriteBtn.className = 'mlm-profile-btn mlm-prof-overwrite-btn';
+        overwriteBtn.textContent = '覆盖';
+        let overwriteArmed = false;
+        let overwriteTimer = null;
+        overwriteBtn.addEventListener('click', () => {
+            if (!overwriteArmed) {
+                overwriteArmed = true;
+                overwriteBtn.textContent = '再点确认覆盖';
+                overwriteBtn.classList.add('is-warn');
+                overwriteTimer = setTimeout(() => {
+                    overwriteArmed = false;
+                    overwriteBtn.textContent = '覆盖';
+                    overwriteBtn.classList.remove('is-warn');
+                }, 3500);
+                return;
+            }
+            if (overwriteTimer) clearTimeout(overwriteTimer);
+            const s = getSettings();
+            const target = (s.configProfiles || []).find(item => item.id === prof.id);
+            if (target) {
+                const snap = buildConfigSnapshot();
+                target.settings = snap.settings;
+                target.mediaBackground = snap.mediaBackground;
+                target.updatedAt = new Date().toISOString();
+                s.activeConfigProfileId = target.id;
+                persistProfilesBackup(s.configProfiles);
+                saveSettings();
+                refreshConfigProfilesUi(s);
+                globalThis.toastr?.success?.(`已用当前全部设置覆盖预设「${target.name}」`, 'Mobilyze Lite');
+            }
+        });
+
+        // Inline Rename button
+        const renameBtn = document.createElement('button');
+        renameBtn.type = 'button';
+        renameBtn.className = 'mlm-profile-btn mlm-prof-rename-btn';
+        renameBtn.textContent = '改名';
+
+        // Export single slot button
+        const expBtn = document.createElement('button');
+        expBtn.type = 'button';
+        expBtn.className = 'mlm-profile-btn mlm-prof-export-btn';
+        expBtn.textContent = '导出';
+        expBtn.addEventListener('click', () => {
+            try {
+                const safeName = String(prof.name || 'preset').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 32);
+                const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+                downloadJsonFile(`mlm-preset-${safeName}-${stamp}.json`, {
+                    schema: 'mlm-config-preset-v2',
+                    version: '1.4.2',
+                    exportedAt: new Date().toISOString(),
+                    name: prof.name,
+                    settings: prof.settings,
+                    mediaBackground: prof.mediaBackground || null,
+                });
+                globalThis.toastr?.success?.(`已导出预设「${prof.name}」JSON 文件`, 'Mobilyze Lite');
+            } catch (err) {
+                globalThis.toastr?.error?.(`导出失败：${err?.message || err}`, 'Mobilyze Lite');
+            }
+        });
+
+        // 2-tap Delete button
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'mlm-profile-btn mlm-prof-delete-btn';
+        delBtn.textContent = '删除';
+        let delArmed = false;
+        let delTimer = null;
+        delBtn.addEventListener('click', () => {
+            if (!delArmed) {
+                delArmed = true;
+                delBtn.textContent = '再点确认删';
+                delBtn.classList.add('is-danger');
+                delTimer = setTimeout(() => {
+                    delArmed = false;
+                    delBtn.textContent = '删除';
+                    delBtn.classList.remove('is-danger');
+                }, 3500);
+                return;
+            }
+            if (delTimer) clearTimeout(delTimer);
+            const s = getSettings();
+            s.configProfiles = (s.configProfiles || []).filter(item => item.id !== prof.id);
+            if (s.activeConfigProfileId === prof.id) s.activeConfigProfileId = '';
+            persistProfilesBackup(s.configProfiles);
+            saveSettings();
+            refreshConfigProfilesUi(s);
+            globalThis.toastr?.info?.(`已删除配置存档「${prof.name}」`, 'Mobilyze Lite');
+        });
+
+        actions.append(loadBtn, overwriteBtn, renameBtn, expBtn, delBtn);
+        card.append(head, meta, actions);
+
+        renameBtn.addEventListener('click', () => {
+            const existing = card.querySelector('.mlm-profile-rename-row');
+            if (existing) {
+                existing.remove();
+                return;
+            }
+            const row = document.createElement('div');
+            row.className = 'mlm-profile-rename-row';
+            const inp = document.createElement('input');
+            inp.type = 'text';
+            inp.className = 'mlm-text-input';
+            inp.value = prof.name || '';
+            inp.placeholder = '输入新名称';
+            const okBtn = document.createElement('button');
+            okBtn.type = 'button';
+            okBtn.className = 'mlm-profile-btn is-primary';
+            okBtn.textContent = '保存名称';
+            const commitRename = () => {
+                const nextName = String(inp.value || '').trim();
+                if (!nextName) return;
+                const s = getSettings();
+                const target = (s.configProfiles || []).find(item => item.id === prof.id);
+                if (target) {
+                    target.name = nextName;
+                    target.updatedAt = new Date().toISOString();
+                    persistProfilesBackup(s.configProfiles);
+                    saveSettings();
+                    refreshConfigProfilesUi(s);
+                }
+            };
+            okBtn.addEventListener('click', commitRename);
+            inp.addEventListener('keydown', (ev) => {
+                if (ev.key === 'Enter') {
+                    ev.preventDefault();
+                    commitRename();
+                } else if (ev.key === 'Escape') {
+                    row.remove();
+                }
+            });
+            row.append(inp, okBtn);
+            card.appendChild(row);
+            inp.focus();
+            inp.select();
+        });
+
+        listEl.appendChild(card);
+    }
+}
+
 function refreshNotifierStatusUi() {
     const statusEl = document.getElementById('mlm-notifier-bridge-status');
     if (statusEl) {
@@ -1837,6 +2216,7 @@ export function syncSettingsDrawerUI(forceHeavy = false) {
     refreshTypingControls(settings);
     refreshInputBarControls(settings);
     refreshNotifierStatusUi();
+    refreshConfigProfilesUi(settings);
 
     // Skip expensive DOM rebuilds (120 LobeHub icons + 7 font dropdowns + action discovery) while drawer is collapsed
     if (!forceHeavy && !isSettingsDrawerVisible()) {
@@ -2258,26 +2638,57 @@ function bindSettingsPanelListeners() {
         );
     });
 
-    // Module 10: One-click JSON Config Export & Import Backup
+    // Top Save-Slot Manager: Save New Profile, Full JSON Export & Smart Import
+    const saveNewProfile = () => {
+        const nameInput = document.getElementById('mlm-profile-name-input');
+        const rawName = String(nameInput?.value || '').trim();
+        const finalName = rawName || defaultProfileName();
+        const s = getSettings();
+        const snap = buildConfigSnapshot();
+        const nowIso = new Date().toISOString();
+        const prof = {
+            id: `prof-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+            name: finalName,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            settings: snap.settings,
+            mediaBackground: snap.mediaBackground,
+        };
+        s.configProfiles = [prof, ...(Array.isArray(s.configProfiles) ? s.configProfiles : [])];
+        s.activeConfigProfileId = prof.id;
+        persistProfilesBackup(s.configProfiles);
+        saveSettings();
+        if (nameInput) nameInput.value = '';
+        refreshConfigProfilesUi(s);
+        globalThis.toastr?.success?.(`已保存当前全部配置为新预设「${finalName}」`, 'Mobilyze Lite');
+    };
+
+    $('#mlm-profile-save-btn').on('click', saveNewProfile);
+    $('#mlm-profile-name-input').on('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+            ev.preventDefault();
+            saveNewProfile();
+        }
+    });
+
     $('#mlm-export-config-btn').on('click', () => {
         try {
+            const s = getSettings();
+            const snap = buildConfigSnapshot();
             const payload = {
-                schema: 'mlm-config-backup-v1',
-                version: '1.4.0',
+                schema: 'mlm-config-backup-v2',
+                version: '1.4.2',
                 exportedAt: new Date().toISOString(),
-                settings: getSettings(),
+                settings: snap.settings,
+                mediaBackground: snap.mediaBackground,
+                configProfiles: deepCloneJson(Array.isArray(s.configProfiles) ? s.configProfiles : []),
             };
-            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
             const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-            a.href = url;
-            a.download = `mobilyze-lite-moonlit-${stamp}.json`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1500);
-            globalThis.toastr?.success?.('已导出当前整套视觉配置 JSON 文件', 'Mobilyze Lite');
+            downloadJsonFile(`mobilyze-lite-moonlit-backup-${stamp}.json`, payload);
+            globalThis.toastr?.success?.(
+                `已导出完整配置备份（含 ${payload.configProfiles.length} 个预设存档与动态壁纸参数）`,
+                'Mobilyze Lite',
+            );
         } catch (err) {
             globalThis.toastr?.error?.(`配置导出失败：${err?.message || err}`, 'Mobilyze Lite');
         }
@@ -2293,26 +2704,92 @@ function bindSettingsPanelListeners() {
             try {
                 const raw = await file.text();
                 const parsed = JSON.parse(raw);
-                const incoming = (parsed && typeof parsed === 'object' && parsed.settings && typeof parsed.settings === 'object')
-                    ? parsed.settings
-                    : parsed;
-                if (!incoming || typeof incoming !== 'object') {
+                if (!parsed || typeof parsed !== 'object') {
                     throw new Error('无效的 JSON 配置结构');
                 }
                 const s = getSettings();
-                let applied = 0;
-                for (const key of Object.keys(DEFAULTS)) {
-                    if (key === 'schemaVersion') continue;
-                    if (Object.hasOwn(incoming, key) && incoming[key] !== undefined) {
-                        s[key] = incoming[key];
-                        applied++;
+                let mergedSlots = 0;
+
+                // Merge bundled multi-slot backup profiles if present
+                if (Array.isArray(parsed.configProfiles) && parsed.configProfiles.length > 0) {
+                    const existingIds = new Set((s.configProfiles || []).map(p => p.id));
+                    const additions = [];
+                    for (const p of parsed.configProfiles) {
+                        if (!p || typeof p !== 'object' || !p.settings || typeof p.settings !== 'object') continue;
+                        const pid = p.id && !existingIds.has(p.id)
+                            ? p.id
+                            : `prof-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+                        existingIds.add(pid);
+                        additions.push({
+                            id: pid,
+                            name: String(p.name || '导入预设').trim() || '导入预设',
+                            createdAt: p.createdAt || new Date().toISOString(),
+                            updatedAt: p.updatedAt || new Date().toISOString(),
+                            settings: deepCloneJson(p.settings),
+                            mediaBackground: p.mediaBackground ? deepCloneJson(p.mediaBackground) : null,
+                        });
+                    }
+                    if (additions.length) {
+                        s.configProfiles = [...additions, ...(s.configProfiles || [])];
+                        mergedSlots = additions.length;
                     }
                 }
-                if (applied === 0) throw new Error('未在文件中找到可识别的 MLM 配置项');
-                saveSettings();
-                syncSettingsDrawerUI(true);
-                notifySync();
-                globalThis.toastr?.success?.(`已导入 ${applied} 项视觉配置并即时生效`, 'Mobilyze Lite');
+
+                const incomingSettings = (parsed.settings && typeof parsed.settings === 'object')
+                    ? parsed.settings
+                    : parsed;
+                const slotOnly = Boolean(document.getElementById('mlm-import-as-slot-only')?.checked);
+
+                const cleanedIncoming = {};
+                let validKeys = 0;
+                for (const key of Object.keys(DEFAULTS)) {
+                    if (PROFILE_EXCLUDED_KEYS.has(key)) continue;
+                    if (Object.hasOwn(incomingSettings, key) && incomingSettings[key] !== undefined) {
+                        cleanedIncoming[key] = deepCloneJson(incomingSettings[key]);
+                        validKeys++;
+                    }
+                }
+
+                if (validKeys === 0 && mergedSlots === 0) {
+                    throw new Error('未在文件中找到可识别的 MLM 配置项或存档');
+                }
+
+                if (slotOnly && validKeys > 0) {
+                    const baseName = String(parsed.name || file.name.replace(/\.json$/i, '') || defaultProfileName()).trim();
+                    const nowIso = new Date().toISOString();
+                    const newProf = {
+                        id: `prof-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+                        name: baseName,
+                        createdAt: nowIso,
+                        updatedAt: nowIso,
+                        settings: cleanedIncoming,
+                        mediaBackground: parsed.mediaBackground ? deepCloneJson(parsed.mediaBackground) : null,
+                    };
+                    s.configProfiles = [newProf, ...(s.configProfiles || [])];
+                    persistProfilesBackup(s.configProfiles);
+                    saveSettings();
+                    syncSettingsDrawerUI(true);
+                    globalThis.toastr?.success?.(
+                        `已将文件导入为新预设「${baseName}」（未覆盖当前界面${mergedSlots ? `，另合并 ${mergedSlots} 个存档` : ''}）`,
+                        'Mobilyze Lite',
+                    );
+                } else {
+                    let applied = 0;
+                    if (validKeys > 0) {
+                        applied = applyConfigSnapshot({
+                            settings: cleanedIncoming,
+                            mediaBackground: parsed.mediaBackground || null,
+                        }, '');
+                    }
+                    persistProfilesBackup(s.configProfiles);
+                    saveSettings();
+                    syncSettingsDrawerUI(true);
+                    notifySync();
+                    globalThis.toastr?.success?.(
+                        `已导入并应用 ${applied} 项配置${parsed.mediaBackground ? '与动态壁纸参数' : ''}${mergedSlots ? `，并恢复 ${mergedSlots} 个预设存档` : ''}`,
+                        'Mobilyze Lite',
+                    );
+                }
             } catch (err) {
                 globalThis.toastr?.error?.(`配置导入失败：${err?.message || err}`, 'Mobilyze Lite');
             }
@@ -2333,6 +2810,7 @@ function bindSettingsPanelListeners() {
         const keepTypingPresets = s.typingPresets;
         const keepModelName = s.modelCustomName;
         const keepModelIcon = s.modelIconId;
+        const keepConfigProfiles = s.configProfiles;
         for (const [k, defVal] of Object.entries(DEFAULTS)) {
             if (
                 k === 'enabled'
@@ -2344,6 +2822,7 @@ function bindSettingsPanelListeners() {
                 || k === 'typingPresets'
                 || k === 'modelCustomName'
                 || k === 'modelIconId'
+                || k === 'configProfiles'
             ) {
                 continue;
             }
@@ -2358,6 +2837,8 @@ function bindSettingsPanelListeners() {
         s.typingPresets = keepTypingPresets;
         s.modelCustomName = keepModelName;
         s.modelIconId = keepModelIcon;
+        s.configProfiles = Array.isArray(keepConfigProfiles) ? keepConfigProfiles : [];
+        s.activeConfigProfileId = '';
         s.featherUserLeft = !s.forceUserAvatarLeft;
         s.featherUserRight = !!s.forceUserAvatarLeft;
         setTypingPreviewForced(false);

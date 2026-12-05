@@ -1372,6 +1372,90 @@ function onWindowResize() {
     if (_rootEl) applyLukerSafeRootPosition(_rootEl);
 }
 
+export function exportMediaBackgroundConfigSnapshot() {
+    const s = getUmbSettings();
+    const activeItem = s.activeItemId ? s.items.find((x) => x.id === s.activeItemId) : null;
+    const activeUrlMeta = activeItem && activeItem.url && !activeItem.blobKey
+        ? {
+            id: activeItem.id,
+            name: activeItem.name || '已保存壁纸',
+            mediaType: activeItem.mediaType || 'image',
+            subType: activeItem.subType || 'image',
+            mimeType: activeItem.mimeType || '',
+            url: activeItem.url,
+            source: activeItem.source || 'url',
+        }
+        : null;
+    return {
+        enabled: Boolean(s.enabled),
+        activeItemId: String(s.activeItemId || ''),
+        activeUrlMeta,
+        uploadToServer: Boolean(s.uploadToServer),
+        autoAgySync: Boolean(s.autoAgySync),
+        agyBridgeUrl: String(s.agyBridgeUrl || DEFAULT_AGY_HOST),
+        visuals: { ...DEFAULT_VISUALS, ...(s.visuals || {}) },
+        charBindings: { ...(s.charBindings || {}) },
+    };
+}
+
+export function importMediaBackgroundConfigSnapshot(snap) {
+    if (!snap || typeof snap !== 'object') return false;
+    const s = getUmbSettings();
+    if (typeof snap.enabled === 'boolean') s.enabled = snap.enabled;
+    if (typeof snap.uploadToServer === 'boolean') s.uploadToServer = snap.uploadToServer;
+    if (typeof snap.autoAgySync === 'boolean') s.autoAgySync = snap.autoAgySync;
+    if (typeof snap.agyBridgeUrl === 'string' && snap.agyBridgeUrl.trim()) {
+        s.agyBridgeUrl = snap.agyBridgeUrl.trim();
+    }
+    if (snap.visuals && typeof snap.visuals === 'object') {
+        const nextVis = { ...DEFAULT_VISUALS, ...(s.visuals || {}) };
+        for (const [k, defVal] of Object.entries(DEFAULT_VISUALS)) {
+            if (!Object.hasOwn(snap.visuals, k)) continue;
+            const raw = snap.visuals[k];
+            if (typeof defVal === 'boolean') nextVis[k] = Boolean(raw);
+            else if (typeof defVal === 'string') nextVis[k] = String(raw || defVal);
+            else {
+                const n = Number(raw);
+                if (Number.isFinite(n)) nextVis[k] = n;
+            }
+        }
+        s.visuals = nextVis;
+    }
+    if (snap.charBindings && typeof snap.charBindings === 'object') {
+        s.charBindings = { ...snap.charBindings };
+    }
+    if (typeof snap.activeItemId === 'string') {
+        const targetId = snap.activeItemId;
+        if (!targetId) {
+            s.activeItemId = '';
+        } else if (s.items.some((x) => x.id === targetId)) {
+            s.activeItemId = targetId;
+        } else if (snap.activeUrlMeta && snap.activeUrlMeta.url) {
+            s.items.unshift({
+                id: targetId,
+                name: snap.activeUrlMeta.name || '已恢复壁纸',
+                mediaType: snap.activeUrlMeta.mediaType || 'image',
+                subType: snap.activeUrlMeta.subType || 'image',
+                mimeType: snap.activeUrlMeta.mimeType || '',
+                url: snap.activeUrlMeta.url,
+                blobKey: '',
+                source: snap.activeUrlMeta.source || 'url',
+                addedAt: Date.now(),
+            });
+            s.activeItemId = targetId;
+        }
+    }
+    saveUmbSettings();
+    syncMediaBackgroundControls();
+    if (_mounted && !hasLegacyUmbConflict()) {
+        _activeResolvedKey = '';
+        void renderActiveBackground();
+        if (s.autoAgySync) scheduleAgyBridgePoll();
+        else stopAgyBridgePoll();
+    }
+    return true;
+}
+
 export function activateMediaBackground() {
     if (hasLegacyUmbConflict()) {
         syncMediaBackgroundControls();

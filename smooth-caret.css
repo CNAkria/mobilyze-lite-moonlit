@@ -12,6 +12,12 @@ textarea[data-mlm-smooth-caret="1"] {
     caret-color: transparent !important;
 }
 
+body.mlm-active #send_textarea {
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
+    align-content: safe center;
+}
+
 .mlm-smooth-caret {
     position: fixed;
     top: 0;

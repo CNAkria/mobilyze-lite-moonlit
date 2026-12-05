@@ -20,7 +20,6 @@ import { log, warn } from './logger.js';
 const MODULE            = 'luker-notifier';
 const QUEUE_STATE_EVENT = 'luker_reply_queue:state_changed';
 const BADGE_ID          = 'mlm-notifier-badge';
-const MORPH_GLYPHS      = Object.freeze(['◇', '□', '○', '◆']);
 
 const INLINE_THINK_OPEN_RE   = /<(think|thought|thinking|antThinking)\b[^>]*>/i;
 const INLINE_THINK_CLOSED_RE = /<(think|thought|thinking|antThinking)\b[^>]*>([\s\S]*?)<\/\1>/gi;
@@ -33,7 +32,6 @@ let _reassertTimers  = [];
 let _webProgressNote = null;
 let _lastPushSig     = '';
 let _lastPushAt      = 0;
-let _morphStep       = 0;
 let _isTrulyBg       = false;
 let _boundEvents     = [];
 let _domCleanups     = [];
@@ -41,7 +39,7 @@ let _domCleanups     = [];
 let _opts = {
     enabled:            true,
     firstTokenOnly:     false,
-    refreshIntervalSec: 2,
+    refreshIntervalSec: 1,
     backgroundOnly:     false,
     alertOnComplete:    true,
     alertOnError:       true,
@@ -98,12 +96,6 @@ function getQueueBridgeSnapshot() {
         if (snap && typeof snap === 'object') return snap;
     } catch {}
     return null;
-}
-
-function nextMorphGlyph() {
-    const g = MORPH_GLYPHS[_morphStep % MORPH_GLYPHS.length];
-    _morphStep = (_morphStep + 1) % MORPH_GLYPHS.length;
-    return g;
 }
 
 function resolveThinkingPhrase() {
@@ -242,7 +234,8 @@ function pushProgressNotification(title, body, force = false) {
 
     const sig = `${title}\n${body}`;
     const now = Date.now();
-    const minGapMs = Math.max(900, Math.round((Number(_opts.refreshIntervalSec) || 2) * 1000) - 120);
+    const intervalMs = Math.max(1000, Math.round((Number(_opts.refreshIntervalSec) || 1) * 1000));
+    const minGapMs = Math.max(450, intervalMs - 220);
 
     if (!force && sig === _lastPushSig) return;
     if (!force && _lastPushAt && (now - _lastPushAt) < minGapMs) return;
@@ -358,14 +351,13 @@ function tickUpdate(force = false) {
 
         const { prefix, suffix } = buildQueueDecorators(qSnap);
         const speaker = _gen.speakerName || resolveSpeakerName();
-        const totalSec = Math.max(1, Math.floor((now - (_gen.genStartMs || now)) / 1000));
-        const glyph = nextMorphGlyph();
+        const totalSec = Math.max(0, Math.floor((now - (_gen.genStartMs || now)) / 1000));
         const thinkPhrase = resolveThinkingPhrase();
 
         if (!_gen.hasAnyToken) {
             if (_opts.firstTokenOnly) return;
             pushProgressNotification(
-                `${glyph} ${prefix}${speaker}`,
+                `${prefix}${speaker}`,
                 `时间（${formatCompactSec(totalSec)}），${thinkPhrase} · 等待首字${suffix}`,
                 force,
             );
@@ -374,10 +366,10 @@ function tickUpdate(force = false) {
 
         if (_gen.bodyChars === 0) {
             const thinkBase = _gen.thinkingStartMs || _gen.firstTokenMs || _gen.genStartMs || now;
-            const thinkSec = Math.max(1, Math.floor((now - thinkBase) / 1000));
+            const thinkSec = Math.max(0, Math.floor((now - thinkBase) / 1000));
             const cotInfo = _gen.reasoningChars > 0 ? ` · 思维链 ${_gen.reasoningChars}字` : '';
             pushProgressNotification(
-                `${glyph} ${prefix}${speaker}`,
+                `${prefix}${speaker}`,
                 `时间（${formatCompactSec(thinkSec)}），${thinkPhrase}${cotInfo}${suffix}`,
                 force,
             );
@@ -385,16 +377,16 @@ function tickUpdate(force = false) {
         }
 
         const streamBase = _gen.firstTokenMs || _gen.genStartMs || now;
-        const streamSec = Math.max(1, Math.floor((now - streamBase) / 1000));
+        const streamSec = Math.max(0, Math.floor((now - streamBase) / 1000));
         if (_gen.frozenThinkSec > 0) {
             pushProgressNotification(
-                `${glyph} ${prefix}${speaker}`,
+                `${prefix}${speaker}`,
                 `时间（${formatCompactSec(totalSec)}），正在输出正文 · 已出 ${_gen.bodyChars}字（思考 ${_gen.frozenThinkSec}s）${suffix}`,
                 force,
             );
         } else {
             pushProgressNotification(
-                `${glyph} ${prefix}${speaker}`,
+                `${prefix}${speaker}`,
                 `时间（${formatCompactSec(streamSec)}），正在回复 · 已出 ${_gen.bodyChars}字${suffix}`,
                 force,
             );
@@ -405,16 +397,15 @@ function tickUpdate(force = false) {
     if (qSnap && (qSnap.status === 'cooldown' || qSnap.status === 'retrying')) {
         const { prefix } = buildQueueDecorators(qSnap);
         const remain = Math.max(0, Math.ceil(Number(qSnap.cooldownRemainingSec) || 0));
-        const glyph = nextMorphGlyph();
         if (qSnap.status === 'cooldown') {
             pushProgressNotification(
-                `${glyph} ${prefix}本层通过 · 等待下一层`,
+                `${prefix}本层通过 · 等待下一层`,
                 `时间（${remain}s），冷却中（剩余待发 ${qSnap.pendingCount} 层）`,
                 force,
             );
         } else {
             pushProgressNotification(
-                `${glyph} ${prefix}异常准备重试`,
+                `${prefix}异常准备重试`,
                 `时间（${remain}s），${qSnap.lastErrorReason || '回复异常'}（第 ${qSnap.currentAttempt}/${qSnap.maxRetries} 次）`,
                 force,
             );
@@ -426,17 +417,40 @@ function tickUpdate(force = false) {
     stopTicker();
 }
 
-function startTicker() {
+function scheduleNextTick() {
     stopTicker();
-    const intervalMs = Math.max(1000, Math.round((Number(_opts.refreshIntervalSec) || 2) * 1000));
-    _tickTimer = globalThis.setInterval(() => {
+    if (!_active || !_opts.enabled) return;
+    const qSnap = getQueueBridgeSnapshot();
+    const queueHolding = Boolean(qSnap && (qSnap.status === 'cooldown' || qSnap.status === 'retrying'));
+    if (!_gen.inProgress && !queueHolding) return;
+
+    const intervalMs = Math.max(1000, Math.round((Number(_opts.refreshIntervalSec) || 1) * 1000));
+    const now = Date.now();
+    let baseMs = _gen.genStartMs || now;
+    if (_gen.inProgress && _gen.hasAnyToken) {
+        if (_gen.bodyChars === 0) {
+            baseMs = _gen.thinkingStartMs || _gen.firstTokenMs || _gen.genStartMs || now;
+        } else if (_gen.frozenThinkSec <= 0) {
+            baseMs = _gen.firstTokenMs || _gen.genStartMs || now;
+        }
+    }
+    const elapsed = Math.max(0, now - baseMs);
+    const rem = intervalMs - (elapsed % intervalMs);
+    const waitMs = Math.max(120, rem + 15);
+    _tickTimer = globalThis.setTimeout(() => {
+        _tickTimer = null;
         tickUpdate(false);
-    }, intervalMs);
+        scheduleNextTick();
+    }, waitMs);
+}
+
+function startTicker() {
+    scheduleNextTick();
 }
 
 function stopTicker() {
     if (_tickTimer !== null) {
-        globalThis.clearInterval(_tickTimer);
+        globalThis.clearTimeout(_tickTimer);
         _tickTimer = null;
     }
 }
@@ -519,7 +533,40 @@ function onStreamToken(text) {
         _gen.firstTokenMs = Date.now();
         if (_gen.thinkingStartMs === null) _gen.thinkingStartMs = _gen.firstTokenMs;
         tickUpdate(true);
+        startTicker();
     }
+}
+
+function extractCleanPreview(rawMes) {
+    const stripped = String(rawMes || '')
+        .replace(/<(?:think|thought|thinking|antThinking)\b[^>]*>[\s\S]*?<\/(?:think|thought|thinking|antThinking)>/gi, '')
+        .replace(/<(?:style|script)\b[^>]*>[\s\S]*?<\/(?:style|script)>/gi, '')
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/<[^>]+>/g, '\n');
+
+    const lines = stripped
+        .split(/\r?\n+/)
+        .map((line) => line.replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+
+    if (!lines.length) return '';
+
+    const isMetaBanner = (line) => (
+        /^\[(?:FastIO|System|Status|Log|Node|Debug|Note|OOC|Meta|Info)[^\]]*\](?:.*)$/i.test(line)
+        || /^\[[^\]]{3,80}\]$/.test(line)
+        || /^```/.test(line)
+    );
+
+    const narrativeLines = [];
+    let skippingHeader = true;
+    for (const line of lines) {
+        if (skippingHeader && isMetaBanner(line)) continue;
+        skippingHeader = false;
+        narrativeLines.push(line);
+    }
+
+    const joined = (narrativeLines.length ? narrativeLines : lines).join(' ').replace(/\s+/g, ' ').trim();
+    return joined.slice(0, 72);
 }
 
 function onReasoningDone() {
@@ -569,20 +616,14 @@ function onGenEnded() {
 
     if (failedNoReply && _opts.alertOnError) {
         pushLukerAlertNotification(
-            `⚠ ${speaker}`,
+            `${speaker} · 生成异常`,
             `时间（${formatCompactSec(totalSec)}），生成异常中断（可能遭遇 502、空回或仅出思维链）`,
         );
     } else if (!failedNoReply && _opts.alertOnComplete) {
-        const preview = cleanMes
-            .replace(/<thinking\b[^>]*>[\s\S]*?<\/thinking>/gi, '')
-            .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
-            .replace(/<[^>]+>/g, '')
-            .replace(/\s+/g, ' ')
-            .trim()
-            .slice(0, 72);
+        const preview = extractCleanPreview(cleanMes);
         const thinkNote = thinkSec > 0 ? `（思考 ${thinkSec}s）` : '';
         pushLukerAlertNotification(
-            `✦ ${speaker}`,
+            `${speaker}`,
             `时间（${formatCompactSec(totalSec)}），回复已完成${thinkNote}${preview ? ` · ${preview}` : ''}`,
         );
     }
@@ -635,9 +676,8 @@ export function runLukerNotifierTest() {
     const thinkPhrase = resolveThinkingPhrase();
     const pushStep = () => {
         if (step <= 3) {
-            const g = MORPH_GLYPHS[(step - 1) % MORPH_GLYPHS.length];
             pushProgressNotification(
-                `${g} ${speaker}`,
+                `${speaker}`,
                 `时间（${step}s），${thinkPhrase} · 思维链 ${step * 140}字（测试）`,
                 true,
             );
@@ -646,7 +686,7 @@ export function runLukerNotifierTest() {
             globalThis.clearInterval(_testTimer);
             _testTimer = null;
             pushLukerAlertNotification(
-                `✦ ${speaker}`,
+                `${speaker}`,
                 '时间（3s），回复已完成（测试提醒 · 后台保活不会拦截）',
                 true,
             );
