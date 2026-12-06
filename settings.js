@@ -62,7 +62,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             18,
+    schemaVersion:             19,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -82,7 +82,10 @@ export const DEFAULTS = Object.freeze({
     lastMesBeamSpeed:          3,
     lastMesBeamRadius:         10,
     lastMesBeamGlow:           14,
-    lastMesBeamGlowAlpha:      42,
+    lastMesBeamGlowAlpha:      58,
+    lastMesBeamOpacity:        100,
+    lastMesBeamBrightness:     115,
+    lastMesBeamBaseAlpha:      65,
     avatarZoomDesktop:         true,
     avatarZoomMobile:          true,
     avatarZoomCloseOutside:    false,
@@ -129,15 +132,20 @@ export const DEFAULTS = Object.freeze({
     cardOuterLineAlpha:        22,
     cardBgAlpha:               46,
     cardBorderWidth:           2,
+    cardBorderOpacity:         100,
     cardRadius:                3,
     cardBlur:                  5,
     cardGlowSize:              10,
+    cardGlowAlpha:             65,
+    cardBrightness:            100,
     hazardBarEnabled:          true,
     hazardGlowEnabled:         true,
     hazardColor1:              '#ffd700',
     hazardColor2:              '#000000',
     hazardGlowColor:           '#ffd700',
     hazardHeight:              6,
+    hazardOpacity:             100,
+    hazardBrightness:          100,
     hazardGlowSize:            10,
     hazardGlowAlpha:           65,
     hazardSpeed:               1.5,
@@ -146,15 +154,21 @@ export const DEFAULTS = Object.freeze({
     fontName:                  '',
     nameFontSize:              0,
     nameColor:                 '#ffffff',
+    nameOpacity:               100,
+    nameBrightness:            100,
     nameGlowColor:             '#c3e1ff',
     nameGlowSize:              7,
+    nameGlowAlpha:             85,
 
     fontTimestamp:             '',
     tsFontSize:                20,
     tsColor:                   '#ffffff',
+    tsOpacity:                 100,
+    tsBrightness:              100,
     tsGlowLeftColor:           '#00ffff',
     tsGlowRightColor:          '#ff00ff',
     tsGlowSize:                1.5,
+    tsGlowAlpha:               78,
     tsGlitchOffset:            2,
 
     // Module 3: 2nd-Row Action Icons & Bottom Stats
@@ -163,6 +177,7 @@ export const DEFAULTS = Object.freeze({
     actionsStyleEnabled:       false,
     actionsColor:              '#cbd5e1',
     actionsOpacity:            82,
+    actionsBrightness:         100,
     actionsSize:               13.5,
     actionsIdleGlowColor:      '#ffffff',
     actionsIdleGlowSize:       0,
@@ -176,7 +191,10 @@ export const DEFAULTS = Object.freeze({
     userPromptTokenFormat:     'arrow_full',
     metaSize3Col:              20,
     metaSize4Col:              13.5,
+    metaOpacity:               100,
+    metaBrightness:            100,
     metaGlowSize:              5,
+    metaGlowAlpha:             92,
     metaIdColor:               '#00e5ff',
     metaIdGlowColor:           '#00e5ff',
     metaTimerColor:            '#ff003c',
@@ -201,8 +219,11 @@ export const DEFAULTS = Object.freeze({
     modelIconSize:             15,
     modelFontSize:             11,
     modelTextColor:            '#f1f5f9',
+    modelOpacity:              100,
+    modelBrightness:           100,
     modelGlowColor:            '#b978ff',
     modelGlowSize:             4,
+    modelGlowAlpha:            68,
 
     // Module 5: Fused Built-in Typing Indicator & Scheme B Diamond
     builtinTypingEnabled:      true,
@@ -216,6 +237,8 @@ export const DEFAULTS = Object.freeze({
     fontTyping:                '',
     diamondSize:               12,
     typingFontSize:            15,
+    typingOpacity:             100,
+    typingBrightness:          100,
     diamondColor:              '#e2e8f0',
     diamondGlowColor:          '#00ff91',
     diamondGlowSize:           10,
@@ -232,8 +255,11 @@ export const DEFAULTS = Object.freeze({
     bodyStyleEnabled:          false,
     bodyFontSize:              16,
     bodyColor:                 '#fafffc',
+    bodyOpacity:               100,
+    bodyBrightness:            100,
     bodyGlowColor:             '#a5f3fc',
     bodyGlowSize:              0,
+    bodyGlowAlpha:             75,
 
     // Module 9: Bottom Input Bar Outer RGB/Breathe FX, Frosted Blur, Custom Placeholder & Unified Toolbars
     inputBorderMode:           'classic_dual_rgb',
@@ -246,6 +272,8 @@ export const DEFAULTS = Object.freeze({
     inputColor2:               '#0099ff',
     inputAnimSpeed:            4,
     inputBorderWidth:          3,
+    inputBorderOpacity:        100,
+    inputBorderBrightness:     100,
     inputBorderRadius:         8,
     inputGlowBlur:             10,
     inputGlowAlpha:            35,
@@ -268,6 +296,8 @@ export const DEFAULTS = Object.freeze({
     smoothCaretGlow:           8,
     smoothCaretWidth:          2.5,
     smoothCaretSpeed:          65,
+    smoothCaretOpacity:        100,
+    smoothCaretBrightness:     100,
 
     // Module 11: Fused Luker Live Thinking & Completion System Notifier
     notifierEnabled:           true,
@@ -423,6 +453,13 @@ export function getSettings() {
             if (restored.length) settings.configProfiles = restored;
         }
         settings.schemaVersion = 18;
+        dirty = true;
+    }
+    if ((settings.schemaVersion ?? 1) < 19) {
+        if (Number(settings.lastMesBeamGlowAlpha) === 42) {
+            settings.lastMesBeamGlowAlpha = 58;
+        }
+        settings.schemaVersion = 19;
         dirty = true;
     }
 
@@ -738,6 +775,9 @@ function injectSettingsPanelHtml() {
                         ${renderColorCell('mlm-last-beam-color-2', '副灯效色 B（双色模式）')}
                     </div>
                     ${renderSlider('mlm-last-beam-width', '尾楼发光边框粗细', 0.5, 5, 0.5, 'px')}
+                    ${renderSlider('mlm-last-beam-opacity', '尾楼边框本身不透明度', 10, 100, 1, '%')}
+                    ${renderSlider('mlm-last-beam-brightness', '尾楼边框整体亮度', 50, 200, 2, '%')}
+                    ${renderSlider('mlm-last-beam-base-alpha', '非高光段边框可见度（调高边缘更清晰）', 0, 100, 1, '%')}
                     ${renderSlider('mlm-last-beam-speed', '灯效流转 / 呼吸周期（越小越快）', 0.8, 12, 0.2, 's')}
                     ${renderSlider('mlm-last-beam-radius', '尾楼外框圆角大小', 0, 24, 1, 'px')}
                     ${renderSlider('mlm-last-beam-glow', '尾楼内外辉光扩散半径', 0, 32, 1, 'px')}
@@ -820,8 +860,11 @@ function injectSettingsPanelHtml() {
                     ${renderSlider('mlm-card-bg-alpha', '卡片背景不透明度', 0, 95, 1, '%')}
                     ${renderSlider('mlm-card-blur', '卡片毛玻璃模糊度', 0, 20, 1, 'px')}
                     ${renderSlider('mlm-card-border-w', '左右发光边线粗细', 1, 6, 0.5, 'px')}
+                    ${renderSlider('mlm-card-border-opacity', '左右发光边线不透明度', 0, 100, 1, '%')}
                     ${renderSlider('mlm-card-radius', '卡片圆角大小', 0, 16, 1, 'px')}
                     ${renderSlider('mlm-card-glow-size', '卡片边缘发光半径', 0, 28, 1, 'px')}
+                    ${renderSlider('mlm-card-glow-alpha', '卡片边缘发光强度 / 不透明度', 0, 100, 1, '%')}
+                    ${renderSlider('mlm-card-brightness', '头部玻璃面板整体亮度', 50, 180, 2, '%')}
 
                     <div class="mlm-section-title" style="margin:6px 0 2px;">全宽警戒条与警戒条发光</div>
                     <label class="checkbox_label"><input type="checkbox" id="mlm-hazard-bar-enabled"><span>启用全宽滚动警戒条</span></label>
@@ -832,6 +875,8 @@ function injectSettingsPanelHtml() {
                         ${renderColorCell('mlm-hazard-glow-color', '警戒条发光色')}
                     </div>
                     ${renderSlider('mlm-hazard-height', '警戒条粗细高度', 2, 14, 1, 'px')}
+                    ${renderSlider('mlm-hazard-opacity', '警戒条本体不透明度', 10, 100, 1, '%')}
+                    ${renderSlider('mlm-hazard-brightness', '警戒条本体亮度', 50, 180, 2, '%')}
                     ${renderSlider('mlm-hazard-glow-size', '警戒条发光扩散半径', 0, 32, 1, 'px')}
                     ${renderSlider('mlm-hazard-glow-alpha', '警戒条发光强度 / 不透明度', 0, 100, 1, '%')}
                     ${renderSlider('mlm-hazard-speed', '警戒条滚动周期 (0s=静止不滚)', 0, 8, 0.1, 's')}
@@ -848,7 +893,10 @@ function injectSettingsPanelHtml() {
                         ${renderColorCell('mlm-name-glow-color', '名字发光颜色')}
                     </div>
                     ${renderSlider('mlm-name-font-size', '名字字号 (0=默认)', 0, 30, 1, 'px')}
-                    ${renderSlider('mlm-name-glow-size', '名字发光半径', 0, 24, 1, 'px')}
+                    ${renderSlider('mlm-name-opacity', '名字文字不透明度', 20, 100, 1, '%')}
+                    ${renderSlider('mlm-name-brightness', '名字文字亮度', 50, 180, 2, '%')}
+                    ${renderSlider('mlm-name-glow-size', '名字发光扩散半径（0=完全关闭）', 0, 24, 1, 'px')}
+                    ${renderSlider('mlm-name-glow-alpha', '名字发光强度 / 不透明度', 0, 100, 1, '%')}
 
                     <div class="mlm-section-title" style="margin:4px 0 2px;">发送时间戳（双色错位故障光）</div>
                     ${renderFontRow('mlm-font-timestamp', '时间戳字体')}
@@ -858,8 +906,11 @@ function injectSettingsPanelHtml() {
                         ${renderColorCell('mlm-ts-glow-right', '右侧错位故障色')}
                     </div>
                     ${renderSlider('mlm-ts-font-size', '时间戳字号大小', 10, 28, 0.5, 'px')}
+                    ${renderSlider('mlm-ts-opacity', '时间戳文字不透明度', 20, 100, 1, '%')}
+                    ${renderSlider('mlm-ts-brightness', '时间戳整体亮度', 50, 180, 2, '%')}
                     ${renderSlider('mlm-ts-offset', '双色故障错位距离', 0, 6, 0.5, 'px')}
                     ${renderSlider('mlm-ts-glow-size', '时间戳发光半径', 0, 12, 0.5, 'px')}
+                    ${renderSlider('mlm-ts-glow-alpha', '时间戳故障光强度 / 不透明度', 0, 100, 1, '%')}
                 </div>
             </details>
 
@@ -887,6 +938,7 @@ function injectSettingsPanelHtml() {
                         ${renderColorCell('mlm-actions-glow-color', '悬停发光色')}
                     </div>
                     ${renderSlider('mlm-actions-opacity', '图标常态不透明度', 20, 100, 1, '%')}
+                    ${renderSlider('mlm-actions-brightness', '图标本体亮度', 50, 180, 2, '%')}
                     ${renderSlider('mlm-actions-size', '操作图标尺寸大小', 10, 24, 0.5, 'px')}
                     ${renderSlider('mlm-actions-idle-glow-size', '图标常态发光半径', 0, 14, 0.5, 'px')}
                     ${renderSlider('mlm-actions-glow-size', '图标悬停发光半径', 0, 20, 0.5, 'px')}
@@ -924,7 +976,10 @@ function injectSettingsPanelHtml() {
                     </div>
                     ${renderSlider('mlm-meta-size-3col', '三等分 / 用户二等分数字字号', 10, 26, 0.5, 'px')}
                     ${renderSlider('mlm-meta-size-4col', '四格同排时数字字号', 9, 22, 0.5, 'px')}
+                    ${renderSlider('mlm-meta-opacity', '统计数字不透明度', 20, 100, 1, '%')}
+                    ${renderSlider('mlm-meta-brightness', '统计数字整体亮度', 50, 180, 2, '%')}
                     ${renderSlider('mlm-meta-glow-size', '统计数字发光半径', 0, 20, 0.5, 'px')}
+                    ${renderSlider('mlm-meta-glow-alpha', '统计数字发光强度 / 不透明度', 0, 100, 1, '%')}
                 </div>
             </details>
 
@@ -1016,7 +1071,10 @@ function injectSettingsPanelHtml() {
                         </div>
                         ${renderSlider('mlm-model-icon-size', '模型图标尺寸', 10, 28, 1, 'px')}
                         ${renderSlider('mlm-model-font-size', '模型名称字号', 8, 20, 0.5, 'px')}
+                        ${renderSlider('mlm-model-opacity', '徽章整体不透明度', 20, 100, 1, '%')}
+                        ${renderSlider('mlm-model-brightness', '徽章整体亮度', 50, 180, 2, '%')}
                         ${renderSlider('mlm-model-glow-size', '徽章发光半径', 0, 18, 0.5, 'px')}
+                        ${renderSlider('mlm-model-glow-alpha', '徽章发光强度 / 不透明度', 0, 100, 1, '%')}
                     </div>
                 </div>
             </details>
@@ -1081,6 +1139,8 @@ function injectSettingsPanelHtml() {
                     </div>
                     ${renderSlider('mlm-diamond-size', '旋转几何菱形大小', 7, 22, 1, 'px')}
                     ${renderSlider('mlm-typing-font-size', '输入提示器字号', 11, 24, 0.5, 'px')}
+                    ${renderSlider('mlm-typing-opacity', '提示文字与菱形不透明度', 20, 100, 1, '%')}
+                    ${renderSlider('mlm-typing-brightness', '提示文字与菱形亮度', 50, 180, 2, '%')}
                     ${renderSlider('mlm-diamond-glow-size', '菱形脉动发光半径', 0, 22, 1, 'px')}
                 </div>
             </details>
@@ -1106,13 +1166,16 @@ function injectSettingsPanelHtml() {
 
                     <div class="mlm-section-title" style="margin:6px 0 2px;">正文字体与全局字色覆写</div>
                     ${renderFontRow('mlm-font-body', '消息正文字体')}
-                    <label class="checkbox_label"><input type="checkbox" id="mlm-body-style-enabled"><span>强制覆写正文全局字号、颜色与发光</span></label>
+                    <label class="checkbox_label"><input type="checkbox" id="mlm-body-style-enabled"><span>强制覆写正文全局字号、颜色、不透明度、亮度与发光（调节下方控件自动开启）</span></label>
                     <div class="mlm-color-grid">
                         ${renderColorCell('mlm-body-color', '正文文字颜色')}
                         ${renderColorCell('mlm-body-glow-color', '正文微光颜色')}
                     </div>
                     ${renderSlider('mlm-body-font-size', '正文字号大小', 12, 24, 0.5, 'px')}
+                    ${renderSlider('mlm-body-opacity', '正文文字不透明度', 20, 100, 1, '%')}
+                    ${renderSlider('mlm-body-brightness', '正文文字亮度', 50, 180, 2, '%')}
                     ${renderSlider('mlm-body-glow-size', '正文发光半径', 0, 14, 0.5, 'px')}
+                    ${renderSlider('mlm-body-glow-alpha', '正文微光强度 / 不透明度', 0, 100, 1, '%')}
 
                     <div class="mlm-reset-row" style="justify-content:space-between;align-items:center;margin-top:4px;">
                         <input type="file" id="mlm-font-file-input" accept=".ttf,.otf,.woff,.woff2" multiple style="display:none;">
@@ -1155,6 +1218,8 @@ function injectSettingsPanelHtml() {
                     </div>
                     ${renderSlider('mlm-input-anim-speed', '流光 / 呼吸周期（默认 4s）', 0.8, 12, 0.2, 's')}
                     ${renderSlider('mlm-input-border-w', '外框流光线宽粗细（默认 3px）', 1, 5, 0.2, 'px')}
+                    ${renderSlider('mlm-input-border-opacity', '输入栏外框本身不透明度', 10, 100, 1, '%')}
+                    ${renderSlider('mlm-input-border-brightness', '输入栏外框整体亮度', 50, 200, 2, '%')}
                     ${renderSlider('mlm-input-radius', '输入框圆角大小（默认 8px）', 0, 24, 1, 'px')}
                     ${renderSlider('mlm-input-glow-blur', '外圈柔光晕扩散半径（Janitor/追光）', 0, 24, 1, 'px')}
                     ${renderSlider('mlm-input-glow-alpha', '外圈柔光晕不透明度（Janitor/追光）', 0, 100, 1, '%')}
@@ -1219,6 +1284,8 @@ function injectSettingsPanelHtml() {
                         ${renderColorCell('mlm-smooth-caret-color', '光标发光颜色')}
                     </div>
                     ${renderSlider('mlm-smooth-caret-width', '光标竖条粗细', 1.5, 5, 0.5, 'px')}
+                    ${renderSlider('mlm-smooth-caret-opacity', '光标本身不透明度', 20, 100, 1, '%')}
+                    ${renderSlider('mlm-smooth-caret-brightness', '光标本体亮度', 50, 200, 2, '%')}
                     ${renderSlider('mlm-smooth-caret-glow', '光标发光扩散半径', 0, 18, 1, 'px')}
                     ${renderSlider('mlm-smooth-caret-speed', '跟手滑动速度（毫秒，越小越灵敏）', 20, 160, 5, 'ms')}
                 </div>
@@ -1358,6 +1425,7 @@ const ACTION_CONTROL_KEYS = new Set([
     'actionsHoverColor',
     'actionsGlowColor',
     'actionsOpacity',
+    'actionsBrightness',
     'actionsSize',
     'actionsIdleGlowSize',
     'actionsGlowSize',
@@ -1367,10 +1435,23 @@ const LAST_BEAM_CONTROL_KEYS = new Set([
     'lastMesBeamColor',
     'lastMesBeamColor2',
     'lastMesBeamWidth',
+    'lastMesBeamOpacity',
+    'lastMesBeamBrightness',
+    'lastMesBeamBaseAlpha',
     'lastMesBeamSpeed',
     'lastMesBeamRadius',
     'lastMesBeamGlow',
     'lastMesBeamGlowAlpha',
+]);
+
+const BODY_STYLE_CONTROL_KEYS = new Set([
+    'bodyFontSize',
+    'bodyColor',
+    'bodyOpacity',
+    'bodyBrightness',
+    'bodyGlowColor',
+    'bodyGlowSize',
+    'bodyGlowAlpha',
 ]);
 
 const HAZARD_GLOW_CONTROL_KEYS = new Set([
@@ -1384,6 +1465,9 @@ const RANGE_BINDINGS = [
     ['#mlm-mes-bg-alpha',           'mesBgAlpha',              0,   50,   '%',  0],
     ['#mlm-global-blur-strength',   'globalBlurStrength',      0,   40,   'px', 0],
     ['#mlm-last-beam-width',        'lastMesBeamWidth',        0.5, 5,    'px', 1],
+    ['#mlm-last-beam-opacity',      'lastMesBeamOpacity',      10,  100,  '%',  0],
+    ['#mlm-last-beam-brightness',   'lastMesBeamBrightness',   50,  200,  '%',  0],
+    ['#mlm-last-beam-base-alpha',   'lastMesBeamBaseAlpha',    0,   100,  '%',  0],
     ['#mlm-last-beam-speed',        'lastMesBeamSpeed',        0.8, 12,   's',  1],
     ['#mlm-last-beam-radius',       'lastMesBeamRadius',       0,   24,   'px', 0],
     ['#mlm-last-beam-glow',         'lastMesBeamGlow',         0,   32,   'px', 0],
@@ -1395,37 +1479,62 @@ const RANGE_BINDINGS = [
     ['#mlm-card-bg-alpha',          'cardBgAlpha',             0,   95,   '%',  0],
     ['#mlm-card-blur',              'cardBlur',                0,   20,   'px', 0],
     ['#mlm-card-border-w',          'cardBorderWidth',         1,   6,    'px', 1],
+    ['#mlm-card-border-opacity',    'cardBorderOpacity',       0,   100,  '%',  0],
     ['#mlm-card-radius',            'cardRadius',              0,   16,   'px', 0],
     ['#mlm-card-glow-size',         'cardGlowSize',            0,   28,   'px', 0],
+    ['#mlm-card-glow-alpha',        'cardGlowAlpha',           0,   100,  '%',  0],
+    ['#mlm-card-brightness',        'cardBrightness',          50,  180,  '%',  0],
     ['#mlm-hazard-height',          'hazardHeight',            2,   14,   'px', 0],
+    ['#mlm-hazard-opacity',         'hazardOpacity',           10,  100,  '%',  0],
+    ['#mlm-hazard-brightness',      'hazardBrightness',        50,  180,  '%',  0],
     ['#mlm-hazard-glow-size',       'hazardGlowSize',          0,   32,   'px', 0],
     ['#mlm-hazard-glow-alpha',      'hazardGlowAlpha',         0,   100,  '%',  0],
     ['#mlm-hazard-speed',           'hazardSpeed',             0,   8,    's',  1],
     ['#mlm-name-font-size',         'nameFontSize',            0,   30,   'px', 0],
+    ['#mlm-name-opacity',           'nameOpacity',             20,  100,  '%',  0],
+    ['#mlm-name-brightness',        'nameBrightness',          50,  180,  '%',  0],
     ['#mlm-name-glow-size',         'nameGlowSize',            0,   24,   'px', 0],
+    ['#mlm-name-glow-alpha',        'nameGlowAlpha',           0,   100,  '%',  0],
     ['#mlm-ts-font-size',           'tsFontSize',              10,  28,   'px', 1],
+    ['#mlm-ts-opacity',             'tsOpacity',               20,  100,  '%',  0],
+    ['#mlm-ts-brightness',          'tsBrightness',            50,  180,  '%',  0],
     ['#mlm-ts-offset',              'tsGlitchOffset',          0,   6,    'px', 1],
     ['#mlm-ts-glow-size',           'tsGlowSize',              0,   12,   'px', 1],
+    ['#mlm-ts-glow-alpha',          'tsGlowAlpha',             0,   100,  '%',  0],
     ['#mlm-actions-opacity',        'actionsOpacity',          20,  100,  '%',  0],
+    ['#mlm-actions-brightness',     'actionsBrightness',       50,  180,  '%',  0],
     ['#mlm-actions-size',           'actionsSize',             10,  24,   'px', 1],
     ['#mlm-actions-idle-glow-size', 'actionsIdleGlowSize',     0,   14,   'px', 1],
     ['#mlm-actions-glow-size',      'actionsGlowSize',         0,   20,   'px', 1],
     ['#mlm-meta-size-3col',         'metaSize3Col',            10,  26,   'px', 1],
     ['#mlm-meta-size-4col',         'metaSize4Col',            9,   22,   'px', 1],
+    ['#mlm-meta-opacity',           'metaOpacity',             20,  100,  '%',  0],
+    ['#mlm-meta-brightness',        'metaBrightness',          50,  180,  '%',  0],
     ['#mlm-meta-glow-size',         'metaGlowSize',            0,   20,   'px', 1],
+    ['#mlm-meta-glow-alpha',        'metaGlowAlpha',           0,   100,  '%',  0],
     ['#mlm-model-row-offset',       'modelRowOffset',          -100, 100, '%',  0],
     ['#mlm-model-icon-size',        'modelIconSize',           10,  28,   'px', 0],
     ['#mlm-model-font-size',        'modelFontSize',           8,   20,   'px', 1],
+    ['#mlm-model-opacity',          'modelOpacity',            20,  100,  '%',  0],
+    ['#mlm-model-brightness',       'modelBrightness',         50,  180,  '%',  0],
     ['#mlm-model-glow-size',        'modelGlowSize',           0,   18,   'px', 1],
+    ['#mlm-model-glow-alpha',       'modelGlowAlpha',          0,   100,  '%',  0],
     ['#mlm-diamond-size',           'diamondSize',             7,   22,   'px', 0],
     ['#mlm-typing-font-size',       'typingFontSize',          11,  24,   'px', 1],
+    ['#mlm-typing-opacity',         'typingOpacity',           20,  100,  '%',  0],
+    ['#mlm-typing-brightness',      'typingBrightness',        50,  180,  '%',  0],
     ['#mlm-diamond-glow-size',      'diamondGlowSize',         0,   22,   'px', 0],
     ['#mlm-body-line-height',       'bodyLineHeight',          1.2, 2.2,  '',   2],
     ['#mlm-body-para-gap',          'bodyParaGap',             0.2, 2.5,  'em', 2],
     ['#mlm-body-font-size',         'bodyFontSize',            12,  24,   'px', 1],
+    ['#mlm-body-opacity',           'bodyOpacity',             20,  100,  '%',  0],
+    ['#mlm-body-brightness',        'bodyBrightness',          50,  180,  '%',  0],
     ['#mlm-body-glow-size',         'bodyGlowSize',            0,   14,   'px', 1],
+    ['#mlm-body-glow-alpha',        'bodyGlowAlpha',           0,   100,  '%',  0],
     ['#mlm-input-anim-speed',       'inputAnimSpeed',          0.8, 12,   's',  1],
     ['#mlm-input-border-w',         'inputBorderWidth',        1,   5,    'px', 1],
+    ['#mlm-input-border-opacity',   'inputBorderOpacity',      10,  100,  '%',  0],
+    ['#mlm-input-border-brightness','inputBorderBrightness',   50,  200,  '%',  0],
     ['#mlm-input-radius',           'inputBorderRadius',       0,   24,   'px', 0],
     ['#mlm-input-glow-blur',        'inputGlowBlur',           0,   24,   'px', 0],
     ['#mlm-input-glow-alpha',       'inputGlowAlpha',          0,   100,  '%',  0],
@@ -1443,6 +1552,8 @@ const RANGE_BINDINGS = [
     ['#mlm-ripple-ratio',           'rippleAvatarRatio',        0.75, 2.2, '',   2],
     ['#mlm-ripple-corner',          'rippleAvatarCorner',       0,   24,   'px', 0],
     ['#mlm-smooth-caret-width',     'smoothCaretWidth',         1.5, 5,    'px', 1],
+    ['#mlm-smooth-caret-opacity',   'smoothCaretOpacity',       20,  100,  '%',  0],
+    ['#mlm-smooth-caret-brightness','smoothCaretBrightness',    50,  200,  '%',  0],
     ['#mlm-smooth-caret-glow',      'smoothCaretGlow',          0,   18,   'px', 0],
     ['#mlm-smooth-caret-speed',     'smoothCaretSpeed',         20,  160,  'ms', 0],
     ['#mlm-notifier-refresh-sec',   'notifierRefreshSec',       1,   10,   's',  0],
@@ -2041,7 +2152,7 @@ function refreshConfigProfilesUi(settings) {
                 const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
                 downloadJsonFile(`mlm-preset-${safeName}-${stamp}.json`, {
                     schema: 'mlm-config-preset-v2',
-                    version: '1.4.2',
+                    version: '1.4.3',
                     exportedAt: new Date().toISOString(),
                     name: prof.name,
                     settings: prof.settings,
@@ -2299,6 +2410,10 @@ function bindSettingsPanelListeners() {
                 s.hazardGlowEnabled = true;
                 $('#mlm-hazard-glow-enabled').prop('checked', true);
             }
+            if (BODY_STYLE_CONTROL_KEYS.has(key) && !s.bodyStyleEnabled) {
+                s.bodyStyleEnabled = true;
+                $('#mlm-body-style-enabled').prop('checked', true);
+            }
             if (key === 'globalBlurStrength' && !s.globalBlurEnabled) {
                 s.globalBlurEnabled = true;
                 $('#mlm-global-blur-enabled').prop('checked', true);
@@ -2331,6 +2446,10 @@ function bindSettingsPanelListeners() {
             if (HAZARD_GLOW_CONTROL_KEYS.has(key) && !s.hazardGlowEnabled) {
                 s.hazardGlowEnabled = true;
                 $('#mlm-hazard-glow-enabled').prop('checked', true);
+            }
+            if (BODY_STYLE_CONTROL_KEYS.has(key) && !s.bodyStyleEnabled) {
+                s.bodyStyleEnabled = true;
+                $('#mlm-body-style-enabled').prop('checked', true);
             }
             if (key === 'inputPlaceholderColor' && !s.inputPlaceholderStyleEnabled) {
                 s.inputPlaceholderStyleEnabled = true;
@@ -2677,7 +2796,7 @@ function bindSettingsPanelListeners() {
             const snap = buildConfigSnapshot();
             const payload = {
                 schema: 'mlm-config-backup-v2',
-                version: '1.4.2',
+                version: '1.4.3',
                 exportedAt: new Date().toISOString(),
                 settings: snap.settings,
                 mediaBackground: snap.mediaBackground,

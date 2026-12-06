@@ -4,8 +4,8 @@
  */
 
 @keyframes mlm-smooth-caret-blink {
-    0%, 49%   { opacity: 1; }
-    50%, 100% { opacity: 0.12; }
+    0%, 49%   { opacity: var(--mlm-caret-opacity, 1); }
+    50%, 100% { opacity: calc(var(--mlm-caret-opacity, 1) * 0.12); }
 }
 
 textarea[data-mlm-smooth-caret="1"] {
@@ -23,9 +23,10 @@ body.mlm-active #send_textarea {
     top: 0;
     left: 0;
     width: var(--mlm-caret-width, 2.5px);
-    height: 20px;
+    height: 18px;
     border-radius: 2px;
     background: var(--mlm-caret-color, #00ff91);
+    filter: brightness(var(--mlm-caret-brightness, 1));
     box-shadow:
         0 0 var(--mlm-caret-glow, 8px) color-mix(in srgb, var(--mlm-caret-color, #00ff91) 75%, transparent),
         0 0 calc(var(--mlm-caret-glow, 8px) * 1.8) color-mix(in srgb, var(--mlm-caret-color, #00ff91) 35%, transparent);
@@ -41,12 +42,12 @@ body.mlm-active #send_textarea {
 }
 
 .mlm-smooth-caret[data-visible="1"] {
-    opacity: 1;
+    opacity: var(--mlm-caret-opacity, 1);
     visibility: visible;
     animation: mlm-smooth-caret-blink 1.05s ease-in-out infinite;
 }
 
 .mlm-smooth-caret[data-visible="1"][data-typing="1"] {
     animation: none !important;
-    opacity: 1 !important;
+    opacity: var(--mlm-caret-opacity, 1) !important;
 }

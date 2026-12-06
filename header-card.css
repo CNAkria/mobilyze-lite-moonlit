@@ -81,14 +81,16 @@ body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mes_block > .ch_na
     backdrop-filter: blur(var(--mlm-card-blur, 5px)) !important;
     border-top: 1px solid var(--mlm-card-outer-line, rgba(195, 220, 255, 0.22)) !important;
     border-bottom: 1px solid var(--mlm-card-outer-line, rgba(195, 220, 255, 0.22)) !important;
-    border-left: var(--mlm-card-border-w, 2px) solid var(--mlm-card-left-color, #00ff7d) !important;
-    border-right: var(--mlm-card-border-w, 2px) solid var(--mlm-card-right-color, #be5aff) !important;
+    border-left: var(--mlm-card-border-w, 2px) solid var(--mlm-card-left-border, #00ff7d) !important;
+    border-right: var(--mlm-card-border-w, 2px) solid var(--mlm-card-right-border, #be5aff) !important;
     border-radius: 0 var(--mlm-card-radius, 3px) 0 0 !important;
-    box-shadow:
+    filter: var(--mlm-card-filter, none);
+    box-shadow: var(--mlm-card-shadow,
         inset 2px 0 calc(var(--mlm-card-glow-size, 10px) * 0.8) color-mix(in srgb, var(--mlm-card-left-color, #00ff7d) 20%, transparent),
         inset -2px 0 calc(var(--mlm-card-glow-size, 10px) * 0.8) color-mix(in srgb, var(--mlm-card-right-color, #be5aff) 22%, transparent),
         0 0 calc(var(--mlm-card-glow-size, 10px) * 0.85) color-mix(in srgb, var(--mlm-card-left-color, #00ff7d) 34%, transparent),
-        0 0 calc(var(--mlm-card-glow-size, 10px) * 1.1) color-mix(in srgb, var(--mlm-card-right-color, #be5aff) 34%, transparent) !important;
+        0 0 calc(var(--mlm-card-glow-size, 10px) * 1.1) color-mix(in srgb, var(--mlm-card-right-color, #be5aff) 34%, transparent)
+    ) !important;
     transition:
         background-color 0.24s ease,
         border-color 0.24s ease,
@@ -160,6 +162,8 @@ body.mlm-active.mlm-hazard-bar #chat .mes:not(.smallSysMes) .mes_block > .ch_nam
     ) !important;
     background-size: 39.6px 39.6px !important;
     background-repeat: repeat !important;
+    opacity: var(--mlm-hazard-opacity, 1) !important;
+    filter: var(--mlm-hazard-filter, none) !important;
     box-shadow: var(--mlm-hazard-shadow, 0 0 10px rgba(255, 215, 0, 0.65)) !important;
     animation: var(--mlm-hazard-anim, mlm-hazard-scroll 1.5s infinite linear) !important;
 }
@@ -196,11 +200,12 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
 body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mes_block > .ch_name > .mlm-header-card:is(:hover, :active) {
     border-top-color: var(--mlm-card-outer-hover-line, rgba(210, 232, 255, 0.44)) !important;
     border-bottom-color: var(--mlm-card-outer-hover-line, rgba(210, 232, 255, 0.44)) !important;
-    box-shadow:
+    box-shadow: var(--mlm-card-hover-shadow,
         inset 3px 0 calc(var(--mlm-card-glow-size, 10px) * 1.2) color-mix(in srgb, var(--mlm-card-left-color, #00ff7d) 32%, transparent),
         inset -3px 0 calc(var(--mlm-card-glow-size, 10px) * 1.2) color-mix(in srgb, var(--mlm-card-right-color, #be5aff) 34%, transparent),
         0 0 calc(var(--mlm-card-glow-size, 10px) * 1.35) color-mix(in srgb, var(--mlm-card-left-color, #00ff7d) 48%, transparent),
-        0 0 calc(var(--mlm-card-glow-size, 10px) * 1.65) color-mix(in srgb, var(--mlm-card-right-color, #be5aff) 48%, transparent) !important;
+        0 0 calc(var(--mlm-card-glow-size, 10px) * 1.65) color-mix(in srgb, var(--mlm-card-right-color, #be5aff) 48%, transparent)
+    ) !important;
 }
 
 body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .mes_block > .ch_name > .mlm-header-card:is(:hover, :active)::before {
@@ -232,14 +237,15 @@ body.mlm-active.mlm-header-card:not(.mlm-force-left) #chat .mes:not(.smallSysMes
     text-align: right !important;
 }
 
-body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card .name_text {
+body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card .name_text,
+body.mlm-active #chat .mes:not(.smallSysMes) .ch_name .name_text {
     font-weight: 900 !important;
     letter-spacing: 0.6px;
     line-height: 1.34;
     color: var(--mlm-name-color, #FFFFFF) !important;
-    filter:
-        drop-shadow(0 0 2px color-mix(in srgb, var(--mlm-name-color, #FFFFFF) 90%, transparent))
-        drop-shadow(0 0 var(--mlm-name-glow-size, 7px) var(--mlm-name-glow-color, rgba(195, 225, 255, 0.58))) !important;
+    opacity: var(--mlm-name-opacity, 1) !important;
+    text-shadow: var(--mlm-name-text-shadow, none) !important;
+    filter: var(--mlm-name-filter, none) !important;
 }
 
 body.mlm-active.mlm-name-size-on #chat .mes:not(.smallSysMes) .ch_name .name_text {
@@ -249,16 +255,18 @@ body.mlm-active.mlm-name-size-on #chat .mes:not(.smallSysMes) .ch_name .name_tex
 body.mlm-active #chat .mes:not(.smallSysMes) .mes_block small.timestamp {
     font-size: var(--mlm-ts-size, 20px) !important;
     color: var(--mlm-ts-color, #ffffff) !important;
+    opacity: var(--mlm-ts-opacity, 1) !important;
     font-weight: 900 !important;
     margin-left: 0 !important;
     margin-right: 0 !important;
     letter-spacing: 1.3px !important;
     line-height: 1.25 !important;
     display: inline-block !important;
-    filter:
+    filter: var(--mlm-ts-filter,
         drop-shadow(calc(var(--mlm-ts-offset, 2px) * -1) -1px var(--mlm-ts-glow-size, 1.5px) var(--mlm-ts-glow-left, rgba(0, 255, 255, 0.78)))
         drop-shadow(var(--mlm-ts-offset, 2px) 1px var(--mlm-ts-glow-size, 1.5px) var(--mlm-ts-glow-right, rgba(255, 0, 255, 0.78)))
-        drop-shadow(0 0 calc(var(--mlm-ts-glow-size, 1.5px) * 3) color-mix(in srgb, var(--mlm-ts-glow-right, #ff00ff) 38%, transparent)) !important;
+        drop-shadow(0 0 calc(var(--mlm-ts-glow-size, 1.5px) * 3) color-mix(in srgb, var(--mlm-ts-glow-right, #ff00ff) 38%, transparent))
+    ) !important;
 }
 
 /* ─── Hairline 1: Action Icons Row (2nd Row) Under Timestamp ────────────────── */
@@ -291,7 +299,7 @@ body.mlm-active.mlm-actions-style-on #chat .mes:not(.smallSysMes) .ch_name :is(.
     opacity: var(--mlm-actions-opacity, 0.85) !important;
     text-shadow: none !important;
     border-color: color-mix(in srgb, var(--mlm-actions-color, #cbd5e1) 48%, transparent) !important;
-    filter: drop-shadow(0 0 var(--mlm-actions-idle-glow-size, 0px) var(--mlm-actions-idle-glow-color, transparent)) !important;
+    filter: brightness(var(--mlm-actions-brightness, 1)) drop-shadow(0 0 var(--mlm-actions-idle-glow-size, 0px) var(--mlm-actions-idle-glow-color, transparent)) !important;
     transition: color 0.16s ease, opacity 0.16s ease, filter 0.16s ease, transform 0.16s ease !important;
 }
 
@@ -330,22 +338,22 @@ body.mlm-active #chat .mes :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, 
     font-size: var(--mlm-meta-size-3col, 20px) !important;
     letter-spacing: 0.06em;
     line-height: 1.3;
-    opacity: 0.92;
+    opacity: var(--mlm-meta-opacity, 1) !important;
 }
 
 body.mlm-active #chat .mes .mesIDDisplay {
     color: var(--mlm-meta-id-color, #00e5ff) !important;
-    filter: drop-shadow(0 0 var(--mlm-meta-glow-size, 5px) var(--mlm-meta-id-glow, rgba(0, 229, 255, 0.95))) !important;
+    filter: brightness(var(--mlm-meta-brightness, 1)) drop-shadow(0 0 var(--mlm-meta-glow-size, 5px) var(--mlm-meta-id-glow, rgba(0, 229, 255, 0.95))) !important;
 }
 
 body.mlm-active #chat .mes :is(.mes_timer, .mlm-fallback-timer) {
     color: var(--mlm-meta-timer-color, #ff003c) !important;
-    filter: drop-shadow(0 0 var(--mlm-meta-glow-size, 5px) var(--mlm-meta-timer-glow, rgba(255, 0, 60, 0.95))) !important;
+    filter: brightness(var(--mlm-meta-brightness, 1)) drop-shadow(0 0 var(--mlm-meta-glow-size, 5px) var(--mlm-meta-timer-glow, rgba(255, 0, 60, 0.95))) !important;
 }
 
 body.mlm-active #chat .mes .mlm-user-prompt-tokens {
     color: var(--mlm-meta-upload-color, #ffaa00) !important;
-    filter: drop-shadow(0 0 var(--mlm-meta-glow-size, 5px) var(--mlm-meta-upload-glow, rgba(255, 170, 0, 0.92))) !important;
+    filter: brightness(var(--mlm-meta-brightness, 1)) drop-shadow(0 0 var(--mlm-meta-glow-size, 5px) var(--mlm-meta-upload-glow, rgba(255, 170, 0, 0.92))) !important;
     font-size: var(--mlm-meta-size-3col, 20px) !important;
     letter-spacing: 0.02em !important;
     gap: 1px;
@@ -362,7 +370,7 @@ body.mlm-active #chat .mes .mlm-user-prompt-tokens .mlm-upload-arrow {
 
 body.mlm-active #chat .mes .tokenCounterDisplay {
     color: var(--mlm-meta-token-color, #62ff00) !important;
-    filter: drop-shadow(0 0 var(--mlm-meta-glow-size, 5px) var(--mlm-meta-token-glow, rgba(157, 0, 255, 0.95))) !important;
+    filter: brightness(var(--mlm-meta-brightness, 1)) drop-shadow(0 0 var(--mlm-meta-glow-size, 5px) var(--mlm-meta-token-glow, rgba(157, 0, 255, 0.95))) !important;
 }
 
 /* Smart proportional 4-cell grid when custom model badge is ON */
@@ -543,7 +551,8 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
     height: 100%;
     object-fit: contain;
     display: block;
-    filter: drop-shadow(0 0 var(--mlm-model-glow-size, 4px) var(--mlm-model-glow-color, rgba(185, 120, 255, 0.52)));
+    opacity: var(--mlm-model-opacity, 1);
+    filter: brightness(var(--mlm-model-brightness, 1)) drop-shadow(0 0 var(--mlm-model-glow-size, 4px) var(--mlm-model-glow-color, rgba(185, 120, 255, 0.68)));
     transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -554,8 +563,9 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
     letter-spacing: 0.2px;
     line-height: 1.15;
     color: var(--mlm-model-text-color, #F1F5F9);
+    opacity: var(--mlm-model-opacity, 1);
     text-align: left;
-    filter: drop-shadow(0 0 var(--mlm-model-glow-size, 4px) var(--mlm-model-glow-color, rgba(185, 120, 255, 0.52)));
+    filter: brightness(var(--mlm-model-brightness, 1)) drop-shadow(0 0 var(--mlm-model-glow-size, 4px) var(--mlm-model-glow-color, rgba(185, 120, 255, 0.68)));
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -603,7 +613,8 @@ body.mlm-active.mlm-header-card.mlm-header-hover #chat .mes:not(.smallSysMes) .m
 body.mlm-active.mlm-body-style-on #chat .mes .mes_block .mes_text {
     color: var(--mlm-body-color, var(--SmartThemeBodyColor)) !important;
     font-size: var(--mlm-body-size, inherit) !important;
-    filter: drop-shadow(0 0 var(--mlm-body-glow-size, 0px) var(--mlm-body-glow-color, transparent));
+    opacity: var(--mlm-body-opacity, 1) !important;
+    filter: var(--mlm-body-filter, none) !important;
 }
 
 /* ─── Scheme B (方案 B): Pure Morphing Diamond Cell + Bottom Dual-Glow Scan Beam ─── */

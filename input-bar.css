@@ -182,7 +182,8 @@ body.mlm-active.mlm-last-mes-beam.mlm-last-beam-gen-only:is([data-mlm-input-stat
     mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
     mask-composite: exclude;
     pointer-events: none !important;
-    opacity: 0.98 !important;
+    opacity: var(--mlm-last-beam-opacity, 1) !important;
+    filter: brightness(var(--mlm-last-beam-brightness, 1.15)) !important;
     z-index: 12 !important;
 }
 
@@ -191,11 +192,11 @@ body.mlm-active.mlm-last-mes-beam:not([data-mlm-last-fx]) #chat .mes.last_mes::b
 body.mlm-active.mlm-last-mes-beam[data-mlm-last-fx="beam_sweep"] #chat .mes.last_mes::before {
     background: linear-gradient(
         130deg,
-        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 34%, transparent) 0%,
-        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 34%, transparent) 30%,
+        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) var(--mlm-last-beam-base-pct, 65%), transparent) 0%,
+        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) var(--mlm-last-beam-base-pct, 65%), transparent) 28%,
         var(--mlm-last-beam-color, #ffffff) 50%,
-        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 34%, transparent) 70%,
-        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) 34%, transparent) 100%
+        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) var(--mlm-last-beam-base-pct, 65%), transparent) 72%,
+        color-mix(in srgb, var(--mlm-last-beam-color, #ffffff) var(--mlm-last-beam-base-pct, 65%), transparent) 100%
     ) !important;
     background-size: 250% 250% !important;
     animation: mlm-last-mes-beam var(--mlm-last-beam-speed, 3s) linear infinite !important;
@@ -205,10 +206,10 @@ body.mlm-active.mlm-last-mes-beam[data-mlm-last-fx="beam_sweep"] #chat .mes.last
 body.mlm-active.mlm-last-mes-beam[data-mlm-last-fx="dual_sweep"] #chat .mes.last_mes::before {
     background: linear-gradient(
         130deg,
-        transparent 0%,
+        color-mix(in srgb, var(--mlm-last-beam-color, #00ff7d) var(--mlm-last-beam-base-pct, 65%), transparent) 0%,
         var(--mlm-last-beam-color, #00ff7d) 36%,
         var(--mlm-last-beam-color-2, #be5aff) 66%,
-        transparent 100%
+        color-mix(in srgb, var(--mlm-last-beam-color-2, #be5aff) var(--mlm-last-beam-base-pct, 65%), transparent) 100%
     ) !important;
     background-size: 260% 260% !important;
     animation: mlm-last-mes-beam var(--mlm-last-beam-speed, 3s) linear infinite !important;
@@ -218,10 +219,11 @@ body.mlm-active.mlm-last-mes-beam[data-mlm-last-fx="dual_sweep"] #chat .mes.last
 body.mlm-active.mlm-last-mes-beam[data-mlm-last-fx="conic_chase"] #chat .mes.last_mes::before {
     background: conic-gradient(
         from var(--mlm-last-angle),
-        rgba(255, 255, 255, 0.08) 0%,
+        color-mix(in srgb, var(--mlm-last-beam-color, #00ff7d) var(--mlm-last-beam-base-pct, 65%), transparent) 0%,
         var(--mlm-last-beam-color, #00ff7d) 28%,
         var(--mlm-last-beam-color-2, #be5aff) 58%,
-        rgba(255, 255, 255, 0.08) 85%
+        color-mix(in srgb, var(--mlm-last-beam-color-2, #be5aff) var(--mlm-last-beam-base-pct, 65%), transparent) 85%,
+        color-mix(in srgb, var(--mlm-last-beam-color, #00ff7d) var(--mlm-last-beam-base-pct, 65%), transparent) 100%
     ) !important;
     animation: mlm-last-angle-spin var(--mlm-last-beam-speed, 3.6s) linear infinite !important;
 }
@@ -319,6 +321,8 @@ body.mlm-active[data-mlm-input-fx]:not([data-mlm-input-fx="none"]) #send_textare
 
 body.mlm-active[data-mlm-input-fx]:not([data-mlm-input-fx="none"]) #send_form > .mlm-sendform-fx-layer {
     display: block !important;
+    opacity: var(--mlm-input-border-opacity, 1);
+    filter: var(--mlm-input-border-filter, none);
     transition: opacity 0.25s ease;
 }
 

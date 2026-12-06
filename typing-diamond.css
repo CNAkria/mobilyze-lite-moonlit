@@ -42,7 +42,8 @@ body.mlm-active.mlm-typing-diamond #typing_indicator.typing_indicator {
     box-shadow: none !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    opacity: 0.95 !important;
+    opacity: var(--mlm-typing-opacity, 1) !important;
+    filter: var(--mlm-typing-filter, none) !important;
     color: var(--mlm-diamond-color, #F1F5F9) !important;
     font-family: var(--mlm-font-typing, "Noto Serif SC", "Source Han Serif SC", system-ui, sans-serif) !important;
     font-size: var(--mlm-typing-font-size, 15px) !important;
@@ -133,6 +134,8 @@ body.mlm-active #send_form.mlm-inbox-typing-active #mlm_inbox_typing_slot .mlm-i
     max-width: 100% !important;
     min-width: 0 !important;
     text-align: center !important;
+    opacity: var(--mlm-typing-opacity, 1) !important;
+    filter: var(--mlm-typing-filter, none) !important;
     color: var(--mlm-diamond-color, #F1F5F9) !important;
     font-family: var(--mlm-font-typing, var(--mainFontFamily, system-ui, sans-serif)) !important;
     font-size: var(--mlm-typing-font-size, 15px) !important;

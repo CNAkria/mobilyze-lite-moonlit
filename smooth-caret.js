@@ -156,57 +156,111 @@ function measureAndRender(isTyping, instantJump) {
         return;
     }
 
-    // Mirror phase (offscreen, zero visible layout thrash)
-    const ms = _mirrorEl.style;
-    ms.width = `${taRect.width}px`;
-    ms.minHeight = `${taRect.height}px`;
-    for (const prop of MIRROR_PROPS) {
-        ms[prop] = cs[prop];
-    }
-
-    const beforeText = ae.value.slice(0, selEnd);
-    _mirrorEl.textContent = beforeText;
-    const marker = document.createElement('span');
-    marker.textContent = '\u200b';
-    _mirrorEl.appendChild(marker);
-
-    const fontSizePx = parseFloat(cs.fontSize) || 15;
-    const rawLineH = parseFloat(cs.lineHeight);
-    const lineBoxH = Number.isFinite(rawLineH) && rawLineH > 0 ? rawLineH : fontSizePx * 1.3;
-    // Tight optical caret height (~1.18x fontSize) avoids oversized CJK ascent headroom
-    const caretH = Math.max(14, Math.min(26, snapDevicePx(fontSizePx * 1.18)));
-
-    const mirrorRect = _mirrorEl.getBoundingClientRect();
-    const mRect = marker.getBoundingClientRect();
-
-    const relX = (mRect.left - mirrorRect.left) - ae.scrollLeft;
-    const rawMarkerTop = (mRect.top - mirrorRect.top) - ae.scrollTop;
-    const rawMarkerH = mRect.height > 0 ? mRect.height : lineBoxH;
-
+    const borderLeft = parseFloat(cs.borderLeftWidth) || 0;
+    const borderRight = parseFloat(cs.borderRightWidth) || 0;
+    const borderTop = parseFloat(cs.borderTopWidth) || 0;
+    const borderBottom = parseFloat(cs.borderBottomWidth) || 0;
     const padLeft = parseFloat(cs.paddingLeft) || 0;
     const padRight = parseFloat(cs.paddingRight) || 0;
     const padTop = parseFloat(cs.paddingTop) || 0;
     const padBottom = parseFloat(cs.paddingBottom) || 0;
-    const borderTop = parseFloat(cs.borderTopWidth) || 0;
-    const borderBottom = parseFloat(cs.borderBottomWidth) || 0;
 
-    // Detect single-line #send_textarea (empty placeholder or 1 short line) -> dead-center vertically
-    const isSingleLineSendBox = ae.id === 'send_textarea'
-        && !ae.value.includes('\n')
-        && ae.scrollTop === 0
-        && taRect.height <= Math.max(64, lineBoxH * 2.2)
-        && _mirrorEl.scrollHeight <= taRect.height + 2;
+    // Mirror phase (offscreen, zero visible layout thrash; exact clientWidth match prevents wrap drift)
+    const ms = _mirrorEl.style;
+    for (const prop of MIRROR_PROPS) {
+        ms[prop] = cs[prop];
+    }
+    ms.boxSizing = 'border-box';
+    ms.width = `${ae.clientWidth + borderLeft + borderRight}px`;
+    ms.height = 'auto';
+    ms.minHeight = `${taRect.height}px`;
 
+    const fullVal = ae.value;
+    const beforeText = fullVal.slice(0, selEnd);
+    const afterText = fullVal.slice(selEnd);
+    const onEmptyLine = (beforeText === '' || beforeText.endsWith('\n'))
+        && (afterText === '' || afterText.startsWith('\n'));
+
+    _mirrorEl.textContent = '';
+    const startSpan = document.createElement('span');
+    startSpan.textContent = '\u200b';
+    const beforeNode = document.createTextNode(beforeText);
+    const marker = document.createElement('span');
+    marker.textContent = onEmptyLine ? '国' : '\u200b';
+    const afterNode = document.createTextNode(afterText);
+    const endSpan = document.createElement('span');
+    endSpan.textContent = '\u200b';
+    _mirrorEl.append(startSpan, beforeNode, marker, afterNode, endSpan);
+
+    const fontSizePx = parseFloat(cs.fontSize) || 15;
+    const rawLineH = parseFloat(cs.lineHeight);
+    const lineBoxH = Number.isFinite(rawLineH) && rawLineH > 0 ? rawLineH : fontSizePx * 1.3;
+    // Tight optical caret height (~1.08x fontSize) cleanly frames CJK & Latin glyphs without invading adjacent lines
+    const caretH = Math.max(13, Math.min(24, snapDevicePx(fontSizePx * 1.08)));
+
+    const mirrorRect = _mirrorEl.getBoundingClientRect();
+    const startRect = startSpan.getBoundingClientRect();
+    const endRect = endSpan.getBoundingClientRect();
+    const mRect = marker.getBoundingClientRect();
+
+    // True visual single-line check: immune to 2-line soft-wrap (which has no '\n'!)
+    const isSingleVisualLine = fullVal.length === 0
+        || (!fullVal.includes('\n') && Math.abs(endRect.top - startRect.top) < Math.max(8, lineBoxH * 0.45));
+
+    let relX = (mRect.left - mirrorRect.left) - ae.scrollLeft;
     let relY;
-    if (isSingleLineSendBox) {
-        // Align to the textarea's actual content-box vertical center (matches align-content: safe center
-        // even if a custom theme applies asymmetric padding-top / padding-bottom)
+
+    if (ae.id === 'send_textarea' && isSingleVisualLine && ae.scrollTop === 0) {
+        // Empty or 1-line #send_textarea: align to content-box vertical center (matches align-content: safe center)
         const contentTop = borderTop + padTop;
         const contentH = Math.max(caretH, taRect.height - borderTop - borderBottom - padTop - padBottom);
         relY = contentTop + (contentH - caretH) / 2;
     } else {
-        // Multi-line or edit textarea: optically center caretH within the active line box
-        relY = rawMarkerTop + (rawMarkerH - caretH) * 0.56;
+        // Multi-line (soft-wrap, hard newline, or edit box): measure the ACTUAL adjacent character glyph box
+        // via Range so CJK/emoji fallback font metrics match the exact rendered line instead of Latin \u200b.
+        let glyphRect = null;
+        let useGlyphRight = false;
+
+        if (!onEmptyLine && beforeText.length > 0 && !beforeText.endsWith('\n')) {
+            try {
+                const len = beforeText.length;
+                const code = beforeText.charCodeAt(len - 1);
+                const charLen = (code >= 0xDC00 && code <= 0xDFFF && len >= 2) ? 2 : 1;
+                const r = document.createRange();
+                r.setStart(beforeNode, len - charLen);
+                r.setEnd(beforeNode, len);
+                const cr = r.getBoundingClientRect();
+                if (cr.height > 2 && Math.abs(cr.top - mRect.top) < lineBoxH * 0.7) {
+                    glyphRect = cr;
+                    useGlyphRight = true;
+                }
+            } catch {}
+        }
+
+        if (!glyphRect && !onEmptyLine && afterText.length > 0 && !afterText.startsWith('\n')) {
+            try {
+                const code = afterText.charCodeAt(0);
+                const charLen = (code >= 0xD800 && code <= 0xDBFF && afterText.length >= 2) ? 2 : 1;
+                const r = document.createRange();
+                r.setStart(afterNode, 0);
+                r.setEnd(afterNode, charLen);
+                const cr = r.getBoundingClientRect();
+                if (cr.height > 2 && Math.abs(cr.top - mRect.top) < lineBoxH * 0.7) {
+                    glyphRect = cr;
+                    useGlyphRight = false;
+                }
+            } catch {}
+        }
+
+        if (glyphRect) {
+            relX = ((useGlyphRight ? glyphRect.right : glyphRect.left) - mirrorRect.left) - ae.scrollLeft;
+            const gTop = (glyphRect.top - mirrorRect.top) - ae.scrollTop;
+            relY = gTop + (glyphRect.height - caretH) * 0.54;
+        } else {
+            const rawMarkerTop = (mRect.top - mirrorRect.top) - ae.scrollTop;
+            const rawMarkerH = mRect.height > 0 ? mRect.height : lineBoxH;
+            relY = rawMarkerTop + (rawMarkerH - caretH) * 0.54;
+        }
     }
 
     // Hide if caret scrolled outside visible viewport of textarea
