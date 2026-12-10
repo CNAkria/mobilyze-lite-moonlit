@@ -64,6 +64,10 @@
     100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+.mlm-native-opt-hidden {
+    display: none !important;
+}
+
 /* ─── 1. True Zero-Scrollbar Mode (Replaces 【26】 thoroughly across WebView & Desktop) ─── */
 
 body.mlm-active.mlm-hide-scrollbar,

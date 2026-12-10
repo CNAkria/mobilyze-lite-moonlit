@@ -56,6 +56,7 @@ import {
 } from './model-badge.js';
 import { setTypingPreviewForced, isTypingPreviewForced } from './typing-indicator.js';
 import { ACTION_ICON_DEFS, discoverExtraActionButtons } from './mes-meta.js';
+import { DEFAULT_HIDDEN_OPTION_IDS, discoverLeftMenuItems } from './input-bar.js';
 import { hasLegacyTopBarInstalled, isTopBarOpen, setTopBarOpen } from './top-bar.js';
 
 const MODULE               = 'settings';
@@ -70,7 +71,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             20,
+    schemaVersion:             21,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -296,6 +297,7 @@ export const DEFAULTS = Object.freeze({
 
     leftFuseWandEnabled:       true,
     hideLowFreqOptions:        true,
+    hiddenOptionIds:           DEFAULT_HIDDEN_OPTION_IDS,
     rightToolbarMode:          'smart',
 
     // Smooth Gliding Typing Caret (Obsidian Prism-inspired)
@@ -317,14 +319,19 @@ export const DEFAULTS = Object.freeze({
     notifierAlertForeground:   false,
     notifierFloatingBadge:     false,
 
-    // Module 13: Fused On-Demand Chat Top Info Bar (TopInfoBar)
+    // Module 13: Fused On-Demand Chat Top Info Bar (TopInfoBar) & Host Top Bar Sizing
     topBarEnabled:             true,
     topBarButtonPos:           'end',     // 'end' | 'before_right_nav' | 'start'
     topBarMode:                'overlay', // 'overlay' | 'push'
+    topBarIconSize:            0,         // 0 = follow native size, 16..40 px
+    topBarHeight:              0,         // 0 = follow native height, 28..64 px
     topBarShowSearch:          true,
     topBarRememberOpen:        false,
     topBarAutoCloseOutside:    true,
     topBarHideLegacy:          true,
+
+    // Luker regex slow-execution popup guard (auto-clicks built-in "Allow anyway")
+    autoAllowSlowRegex:        true,
 
     // Full Config Save-Slot Presets (MLM + Media Background)
     configProfiles:            Object.freeze([]),
@@ -530,6 +537,16 @@ export function getSettings() {
         settings.schemaVersion = 20;
         dirty = true;
     }
+    if ((settings.schemaVersion ?? 1) < 21) {
+        if (!Array.isArray(settings.hiddenOptionIds)) {
+            settings.hiddenOptionIds = [...DEFAULT_HIDDEN_OPTION_IDS];
+        }
+        if (settings.topBarIconSize === undefined) settings.topBarIconSize = 0;
+        if (settings.topBarHeight === undefined) settings.topBarHeight = 0;
+        if (settings.autoAllowSlowRegex === undefined) settings.autoAllowSlowRegex = true;
+        settings.schemaVersion = 21;
+        dirty = true;
+    }
 
     for (const [key, defaultVal] of Object.entries(DEFAULTS)) {
         if (settings[key] === undefined) {
@@ -540,6 +557,9 @@ export function getSettings() {
     }
     if (!Array.isArray(settings.hiddenActionKeys)) {
         settings.hiddenActionKeys = [];
+    }
+    if (!Array.isArray(settings.hiddenOptionIds)) {
+        settings.hiddenOptionIds = [...DEFAULT_HIDDEN_OPTION_IDS];
     }
     if (!Array.isArray(settings.customModelIcons)) {
         settings.customModelIcons = [];
@@ -1363,8 +1383,21 @@ function injectSettingsPanelHtml() {
                     </label>
                     <label class="checkbox_label">
                         <input type="checkbox" id="mlm-hide-lowfreq-opts">
-                        <span>面板自动折叠冷门项（CFG 缩放 / Token 概率 / 转为群聊，可在面板底栏一键展开）</span>
+                        <span>启用左下角三横杠 ☰ 自定义隐藏列表（融合面板底栏仍可一键临时展开，原生菜单模式同样生效）</span>
                     </label>
+                    <div id="mlm-left-menu-vis-box" style="border:1px solid rgba(148,163,184,0.22);border-radius:7px;padding:6px 8px;background:rgba(8,11,20,0.42);display:flex;flex-direction:column;gap:5px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-size:0.78em;">
+                            <span style="opacity:0.86;">点按按钮切换显示 / 隐藏（灰线=已收纳）：</span>
+                            <div style="display:flex;gap:4px;">
+                                <button type="button" class="menu_button" id="mlm-left-opts-show-all-btn" style="padding:2px 7px;font-size:0.92em;">全部显示</button>
+                                <button type="button" class="menu_button" id="mlm-left-opts-reset-def-btn" style="padding:2px 7px;font-size:0.92em;">恢复默认3项</button>
+                            </div>
+                        </div>
+                        <div style="font-size:0.74em;opacity:0.7;">会话操作（原三横杠菜单）</div>
+                        <div class="mlm-act-vis-grid" id="mlm-left-opts-vis-chips"></div>
+                        <div style="font-size:0.74em;opacity:0.7;margin-top:2px;">魔法棒扩展与附件项</div>
+                        <div class="mlm-act-vis-grid" id="mlm-left-wand-vis-chips"></div>
+                    </div>
                     <div class="mlm-font-row" style="margin:2px 0;">
                         <span class="mlm-font-label">右侧模式</span>
                         <select class="mlm-font-select" id="mlm-right-toolbar-mode">
@@ -1403,6 +1436,13 @@ function injectSettingsPanelHtml() {
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-avatarzoom-close-outside"><span>点按图片外部空白处关闭悬浮立绘（默认关闭：仅点左上角 ✕ 关闭，可常驻边看边聊）</span></label>
                     <div style="font-size:0.76em;opacity:0.8;padding:4px 8px;border-radius:6px;background:rgba(15,23,42,0.42);border:1px solid rgba(148,163,184,0.18);">
                         全套配置存档、预设切换与 JSON 备份导出/导入已置顶至上方 <b>「💾 配置预设与存档管理」</b> 面板。
+                    </div>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-auto-allow-slow-regex">
+                        <span>自动放行 Luker 慢正则警告（静默点「始终允许」，避免超 500ms 弹窗并暂停正则）</span>
+                    </label>
+                    <div style="font-size:0.74em;opacity:0.72;line-height:1.4;margin-top:-2px;">
+                        Luker 内置「始终允许」仅保存在内存中、刷新即失效；开启后会自动确认放行。若某条正则存在真实死循环回溯导致页面卡死，请关闭此项并优化该正则写法。
                     </div>
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-debug"><span>启用控制台调试日志</span></label>
                     <div class="mlm-reset-row" style="justify-content:flex-start;margin-top:4px;">
@@ -1476,6 +1516,8 @@ function injectSettingsPanelHtml() {
                             <option value="push">展开时顺势下推聊天区（不遮挡最上方文字）</option>
                         </select>
                     </div>
+                    ${renderSlider('mlm-topbar-icon-size', '顶部工具栏图标大小（0 = 原生默认，关闭上方按钮亦可独立调节）', 0, 40, 0.5, 'px')}
+                    ${renderSlider('mlm-topbar-height', '顶部工具栏整体高度（0 = 原生默认，同步更新主页避让距离）', 0, 64, 1, 'px')}
                     <label class="checkbox_label flexGap5">
                         <input type="checkbox" id="mlm-topbar-show-search">
                         <span>显示楼层内高亮搜索框（支持命中计数与上/下一处跳转）</span>
@@ -1583,6 +1625,7 @@ const BOOL_BINDINGS = [
     ['#mlm-topbar-autoclose',         'topBarAutoCloseOutside'],
     ['#mlm-topbar-remember-open',     'topBarRememberOpen'],
     ['#mlm-topbar-hide-legacy',       'topBarHideLegacy'],
+    ['#mlm-auto-allow-slow-regex',    'autoAllowSlowRegex'],
 ];
 
 const ACTION_CONTROL_KEYS = new Set([
@@ -1723,6 +1766,8 @@ const RANGE_BINDINGS = [
     ['#mlm-smooth-caret-glow',      'smoothCaretGlow',          0,   18,   'px', 0],
     ['#mlm-smooth-caret-speed',     'smoothCaretSpeed',         20,  160,  'ms', 0],
     ['#mlm-notifier-refresh-sec',   'notifierRefreshSec',       1,   10,   's',  0],
+    ['#mlm-topbar-icon-size',       'topBarIconSize',           0,   40,   'px', 1],
+    ['#mlm-topbar-height',          'topBarHeight',             0,   64,   'px', 0],
 ];
 
 const COLOR_BINDINGS = [
@@ -2276,7 +2321,75 @@ function refreshActionVisControls(settings) {
     }
 }
 
+function refreshLeftMenuVisControls(settings) {
+    const box = document.getElementById('mlm-left-menu-vis-box');
+    if (box) {
+        box.style.opacity = settings.hideLowFreqOptions ? '1' : '0.58';
+    }
+    const optsGrid = document.getElementById('mlm-left-opts-vis-chips');
+    const wandGrid = document.getElementById('mlm-left-wand-vis-chips');
+    if (!optsGrid && !wandGrid) return;
+
+    const { opts, wand } = discoverLeftMenuItems();
+    const hiddenSet = new Set(Array.isArray(settings.hiddenOptionIds) ? settings.hiddenOptionIds : DEFAULT_HIDDEN_OPTION_IDS);
+    const knownKeys = new Set([...opts.map(x => x.key), ...wand.map(x => x.key)]);
+    for (const savedKey of hiddenSet) {
+        if (!knownKeys.has(savedKey)) {
+            const label = savedKey.replace(/^(wand|opt):/, '');
+            if (savedKey.startsWith('wand:')) wand.push({ key: savedKey, label: `[已存] ${label}` });
+            else opts.push({ key: savedKey, label: `[已存] ${label}` });
+        }
+    }
+
+    const renderZone = (grid, list, emptyText) => {
+        if (!grid) return;
+        grid.textContent = '';
+        if (!list.length) {
+            const tip = document.createElement('span');
+            tip.style.cssText = 'font-size:0.75em;opacity:0.55;';
+            tip.textContent = emptyText;
+            grid.appendChild(tip);
+            return;
+        }
+        const frag = document.createDocumentFragment();
+        for (const item of list) {
+            const isHidden = hiddenSet.has(item.key);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'mlm-act-vis-chip' + (isHidden ? ' is-hidden' : '');
+            btn.dataset.optKey = item.key;
+            btn.title = isHidden ? `当前已隐藏，点按恢复显示：${item.label}` : `当前显示中，点按隐藏：${item.label}`;
+            btn.textContent = item.label;
+            btn.addEventListener('click', () => {
+                const s = getSettings();
+                const cur = new Set(Array.isArray(s.hiddenOptionIds) ? s.hiddenOptionIds : DEFAULT_HIDDEN_OPTION_IDS);
+                if (cur.has(item.key)) {
+                    cur.delete(item.key);
+                } else {
+                    cur.add(item.key);
+                    if (!s.hideLowFreqOptions) {
+                        s.hideLowFreqOptions = true;
+                        $('#mlm-hide-lowfreq-opts').prop('checked', true);
+                    }
+                }
+                s.hiddenOptionIds = Array.from(cur);
+                saveSettings();
+                refreshLeftMenuVisControls(s);
+                if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
+            });
+            frag.appendChild(btn);
+        }
+        grid.appendChild(frag);
+    };
+
+    renderZone(optsGrid, opts, '暂无可识别的会话菜单项');
+    renderZone(wandGrid, wand, '当前暂无挂载至魔法棒的扩展项');
+}
+
 function formatSpecialRangeLabel(key, val, unit, dec) {
+    if ((key === 'topBarIconSize' || key === 'topBarHeight') && val === 0) return '原生默认';
+    if (key === 'topBarIconSize' && val > 0 && val < 12) return '原生默认';
+    if (key === 'topBarHeight' && val > 0 && val < 24) return '原生默认';
     if (key === 'nameFontSize' && val === 0) return '默认';
     if (key === 'hazardSpeed' && val === 0) return '静止';
     if ((key === 'rippleAvatarHeight' || key === 'rippleAvatarMobileHeight' || key === 'headerCardHeight') && val === 0) {
@@ -2687,6 +2800,7 @@ export function syncSettingsDrawerUI(forceHeavy = false) {
     }
 
     refreshActionVisControls(settings);
+    refreshLeftMenuVisControls(settings);
     refreshModelBadgeControls(settings);
     refreshFontSelectsAndChips(settings);
     syncMediaBackgroundControls();
@@ -2732,9 +2846,30 @@ function bindSettingsPanelListeners() {
             if (key === 'hideAllActionsRow') {
                 refreshActionVisControls(s);
             }
+            if (key === 'hideLowFreqOptions') {
+                refreshLeftMenuVisControls(s);
+            }
             notifySync();
         });
     }
+
+    $('#mlm-left-opts-show-all-btn').on('click', () => {
+        const s = getSettings();
+        s.hiddenOptionIds = [];
+        saveSettings();
+        refreshLeftMenuVisControls(s);
+        notifySync();
+    });
+
+    $('#mlm-left-opts-reset-def-btn').on('click', () => {
+        const s = getSettings();
+        s.hideLowFreqOptions = true;
+        s.hiddenOptionIds = [...DEFAULT_HIDDEN_OPTION_IDS];
+        $('#mlm-hide-lowfreq-opts').prop('checked', true);
+        saveSettings();
+        refreshLeftMenuVisControls(s);
+        notifySync();
+    });
 
     $('#mlm-actions-show-all-btn').on('click', () => {
         const s = getSettings();

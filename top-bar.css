@@ -61,7 +61,50 @@ body.mlm-active.mlm-topbar-enabled.mlm-topbar-hide-legacy #extensionSideBar {
     transform: translateY(1px);
 }
 
-/* Keep all 10 top toolbar icons inside narrow phone viewports (e.g. 394px Luker) without clipping drawers */
+/* Keep Luker's Welcome Screen header (Luker version + "Show recent chats" toggle) below fixed #top-bar */
+body.mlm-active.luker-immersive-keep-top-bar #chat > .welcomePanel {
+    margin-top: var(--mlm-topbar-offset, 39px) !important;
+}
+
+/* Suppress modal flash while MLM auto-accepts Luker's slow-regex ("Allow anyway") prompt */
+body.mlm-active.mlm-auto-allow-slow-regex .popup:has(.regex-redos-warn) {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
+/* Optional user-controlled host top bar icon size & bar height (independent of TopInfoBar toggle) */
+body.mlm-active.mlm-topbar-custom-icon-size #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon,
+body.mlm-active.mlm-topbar-custom-icon-size #top-settings-holder > .drawer > .mlm-topbar-toggle-btn > .drawer-icon {
+    font-size: var(--mlm-host-topbar-icon-size) !important;
+}
+
+body.mlm-active.mlm-topbar-custom-height #top-bar,
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder {
+    height: var(--mlm-host-topbar-height) !important;
+    min-height: var(--mlm-host-topbar-height) !important;
+}
+
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder > .drawer,
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder > .drawer > .drawer-toggle,
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder > .drawer > .mlm-topbar-toggle-btn {
+    height: var(--mlm-host-topbar-height) !important;
+}
+
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon,
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder > .drawer > .mlm-topbar-toggle-btn > .drawer-icon {
+    height: var(--mlm-host-topbar-height) !important;
+    line-height: var(--mlm-host-topbar-height) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder .drawer-content.openDrawer {
+    top: var(--mlm-host-topbar-height) !important;
+}
+
+/* Keep all 10 top toolbar slots aligned inside narrow phone viewports without forcing icon shrink */
 @media screen and (max-width: 560px) {
     body.mlm-active.mlm-topbar-enabled #top-settings-holder {
         justify-content: space-between !important;
@@ -90,13 +133,13 @@ body.mlm-active.mlm-topbar-enabled.mlm-topbar-hide-legacy #extensionSideBar {
 
     body.mlm-active.mlm-topbar-enabled #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon,
     body.mlm-active.mlm-topbar-enabled #top-settings-holder > .drawer > .mlm-topbar-toggle-btn > .drawer-icon {
-        width: auto !important;
+        width: 100% !important;
         min-width: 0 !important;
-        padding-left: 1px !important;
-        padding-right: 1px !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
         margin-left: 0 !important;
         margin-right: 0 !important;
-        font-size: clamp(17px, calc(var(--mainFontSize, 16px) * 1.52), 27px) !important;
+        text-align: center !important;
     }
 }
 

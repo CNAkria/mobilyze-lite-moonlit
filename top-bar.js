@@ -112,7 +112,7 @@ function syncBodyFlags() {
 }
 
 export function refreshTopBarOffset() {
-    if (!_active || typeof document === 'undefined') return;
+    if (typeof document === 'undefined') return;
     const topBarEl = document.getElementById('top-bar') || document.getElementById('top-settings-holder');
     let offset = 39;
     if (topBarEl) {

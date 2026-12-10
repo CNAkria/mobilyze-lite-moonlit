@@ -59,7 +59,10 @@ const CLASS_FONT_META      = 'mlm-font-meta-on';
 const CLASS_FONT_MODEL     = 'mlm-font-model-on';
 const CLASS_FONT_TYPING    = 'mlm-font-typing-on';
 const CLASS_FONT_BODY      = 'mlm-font-body-on';
-const CLASS_FONT_PH        = 'mlm-font-placeholder-on';
+const CLASS_FONT_PH         = 'mlm-font-placeholder-on';
+const CLASS_TB_CUSTOM_ICON  = 'mlm-topbar-custom-icon-size';
+const CLASS_TB_CUSTOM_H     = 'mlm-topbar-custom-height';
+const CLASS_AUTO_ALLOW_RE   = 'mlm-auto-allow-slow-regex';
 
 const ALL_MANAGED_CLASSES = [
     CLASS_ACTIVE,
@@ -98,6 +101,9 @@ const ALL_MANAGED_CLASSES = [
     CLASS_FONT_TYPING,
     CLASS_FONT_BODY,
     CLASS_FONT_PH,
+    CLASS_TB_CUSTOM_ICON,
+    CLASS_TB_CUSTOM_H,
+    CLASS_AUTO_ALLOW_RE,
 ];
 
 const WIDTH_BREAKPOINT = 1000;
@@ -109,6 +115,7 @@ let _isSyncingBody       = false;
 let _resizeBound         = false;
 let _loadBound           = false;
 let _bodyClassObserver   = null;
+let _slowRegexObserver   = null;
 let _hostLifecycleEvents = [];
 let _startupTimers       = [];
 let _resizeTimer         = null;
@@ -490,6 +497,14 @@ function syncCssVariables(settings) {
     rootStyle.setProperty('--mlm-caret-opacity', String(caretOp));
     rootStyle.setProperty('--mlm-caret-brightness', String(caretBright));
 
+    // Optional host #top-bar icon size & bar height overrides (0 = follow native)
+    const tbIconSz = clampNumber(settings.topBarIconSize, 0, 40, 0);
+    const tbHeight = clampNumber(settings.topBarHeight, 0, 64, 0);
+    if (tbIconSz >= 12) rootStyle.setProperty('--mlm-host-topbar-icon-size', `${tbIconSz}px`);
+    else rootStyle.removeProperty('--mlm-host-topbar-icon-size');
+    if (tbHeight >= 24) rootStyle.setProperty('--mlm-host-topbar-height', `${tbHeight}px`);
+    else rootStyle.removeProperty('--mlm-host-topbar-height');
+
     // Per-Module Typography & Cloud Font Vault Repo
     const repoSlug = settings.fontVaultRepo || '';
     setActiveFontVaultRepo(repoSlug);
@@ -553,6 +568,9 @@ function computeExpectedBodyClasses(settings) {
         [CLASS_FONT_TYPING]:    layoutOn && !!resolveFontValueToCss(settings.fontTyping, repoSlug),
         [CLASS_FONT_BODY]:      layoutOn && !!resolveFontValueToCss(settings.fontBody, repoSlug),
         [CLASS_FONT_PH]:        layoutOn && !!resolveFontValueToCss(settings.fontPlaceholder, repoSlug),
+        [CLASS_TB_CUSTOM_ICON]: !_disabledByHook && !!settings.enabled && clampNumber(settings.topBarIconSize, 0, 40, 0) >= 12,
+        [CLASS_TB_CUSTOM_H]:    !_disabledByHook && !!settings.enabled && clampNumber(settings.topBarHeight, 0, 64, 0) >= 24,
+        [CLASS_AUTO_ALLOW_RE]:  !_disabledByHook && !!settings.enabled && !!settings.autoAllowSlowRegex,
     };
 }
 
@@ -640,6 +658,7 @@ function syncModules(settings) {
             modelCustomName:    settings.modelCustomName,
             fuseWandEnabled:    !!settings.leftFuseWandEnabled,
             hideLowFreqOptions: !!settings.hideLowFreqOptions,
+            hiddenOptionIds:    settings.hiddenOptionIds,
             rightToolbarMode:   settings.rightToolbarMode || 'smart',
         });
     } else {
@@ -699,6 +718,54 @@ function syncModules(settings) {
         });
     } else {
         deactivateTopBar();
+        refreshTopBarOffset();
+    }
+
+    syncSlowRegexAutoAllow(active && !!settings.autoAllowSlowRegex);
+}
+
+function tryAcceptSlowRegexPopup(root = document) {
+    const warns = root.querySelectorAll ? root.querySelectorAll('.regex-redos-warn') : [];
+    if (!warns.length) return;
+    const custom1Val = String(globalThis.SillyTavern?.getContext?.()?.POPUP_RESULT?.CUSTOM1 ?? 1001);
+    for (const warnEl of warns) {
+        const popup = warnEl.closest('dialog.popup, .popup');
+        if (!popup || popup.dataset.mlmSlowRegexHandled === '1') continue;
+        const buttons = Array.from(popup.querySelectorAll('.popup-button-custom'));
+        const allowBtn = buttons.find(b => b.dataset?.result === custom1Val)
+            || buttons.find(b => /^(allow anyway|始终允许|仍然允许)$/i.test(String(b.dataset?.i18n || b.textContent || '').trim()));
+        if (allowBtn instanceof HTMLElement) {
+            popup.dataset.mlmSlowRegexHandled = '1';
+            allowBtn.click();
+            log(MODULE, 'Auto-accepted Luker slow-regex popup ("Allow anyway")');
+        }
+    }
+}
+
+function syncSlowRegexAutoAllow(enabled) {
+    if (!enabled) {
+        if (_slowRegexObserver) {
+            _slowRegexObserver.disconnect();
+            _slowRegexObserver = null;
+        }
+        return;
+    }
+    tryAcceptSlowRegexPopup(document);
+    if (_slowRegexObserver || !document.body) return;
+    _slowRegexObserver = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+            for (const node of m.addedNodes) {
+                if (node.nodeType !== 1) continue;
+                if (node.matches?.('dialog.popup, .popup, .regex-redos-warn') || node.querySelector?.('.regex-redos-warn')) {
+                    tryAcceptSlowRegexPopup(node.parentElement || document);
+                }
+            }
+        }
+    });
+    _slowRegexObserver.observe(document.body, { childList: true });
+    const shadowPopup = document.getElementById('shadow_popup');
+    if (shadowPopup) {
+        _slowRegexObserver.observe(shadowPopup, { childList: true, subtree: true });
     }
 }
 
@@ -861,7 +928,7 @@ async function bootstrap() {
         syncSettingsDrawerUI();
         syncAll();
     }
-    log(MODULE, 'Extension v1.5.0 modular visual engine initialized');
+    log(MODULE, 'Extension v1.5.1 modular visual engine initialized');
 }
 
 export function onEnable() {
@@ -908,6 +975,7 @@ export function onDisable() {
     deactivateLukerNotifier();
     deactivateMediaBackground();
     deactivateTopBar();
+    syncSlowRegexAutoAllow(false);
     closeFontGalleryModal();
 }
 

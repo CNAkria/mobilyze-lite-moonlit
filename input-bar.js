@@ -13,10 +13,35 @@
 import { log } from './logger.js';
 import { openFloorNavigator } from './floor-navigator.js';
 
-const MODULE      = 'input-bar';
-const MENU_ID     = 'mlm-unified-menu';
-const PEEK_BTN_ID = 'mlm-imp-peek-btn';
-const FX_LAYER_ID = 'mlm-sendform-fx-layer';
+const MODULE          = 'input-bar';
+const MENU_ID         = 'mlm-unified-menu';
+const PEEK_BTN_ID     = 'mlm-imp-peek-btn';
+const FX_LAYER_ID     = 'mlm-sendform-fx-layer';
+const NATIVE_HIDE_CLS = 'mlm-native-opt-hidden';
+
+export const DEFAULT_HIDDEN_OPTION_IDS = Object.freeze([
+    'option_toggle_CFG',
+    'option_toggle_logprobs',
+    'option_convert_to_group',
+]);
+
+const KNOWN_SESSION_OPTION_DEFS = Object.freeze([
+    { key: '__mlm_floor_nav__',       label: '楼层预览直跳' },
+    { key: 'option_toggle_AN',        label: '作者注释' },
+    { key: 'option_toggle_CFG',       label: 'CFG 比例' },
+    { key: 'option_toggle_logprobs',  label: '词符概率' },
+    { key: 'option_back_to_main',     label: '返回到父级聊天' },
+    { key: 'option_new_bookmark',     label: '保存检查点' },
+    { key: 'option_convert_to_group', label: '转换为群聊' },
+    { key: 'option_start_new_chat',   label: '开始新聊天' },
+    { key: 'option_close_chat',       label: '关闭聊天' },
+    { key: 'option_select_chat',      label: '管理聊天文件' },
+    { key: 'option_delete_mes',       label: '删除消息' },
+    { key: 'option_search_chat',      label: '当前聊天工具' },
+    { key: 'option_regenerate',       label: '重新生成' },
+    { key: 'option_impersonate',      label: 'AI 帮答' },
+    { key: 'option_continue',         label: '继续' },
+]);
 
 let _active = false;
 let _opts = {
@@ -26,7 +51,7 @@ let _opts = {
     modelCustomName: 'Gemini 4 Carbon',
     fuseWandEnabled: true,
     hideLowFreqOptions: true,
-    hiddenOptionIds: ['option_toggle_CFG', 'option_toggle_logprobs', 'option_convert_to_group'],
+    hiddenOptionIds: [...DEFAULT_HIDDEN_OPTION_IDS],
     rightToolbarMode: 'smart',
 };
 
@@ -244,7 +269,20 @@ function isSourceItemAvailable(el) {
     return extractLabelText(el).length > 0;
 }
 
-function collectWandItems() {
+function getActiveHiddenSet() {
+    if (!_opts.hideLowFreqOptions) return new Set();
+    return new Set(Array.isArray(_opts.hiddenOptionIds) ? _opts.hiddenOptionIds : DEFAULT_HIDDEN_OPTION_IDS);
+}
+
+function getWandItemKey(el, label) {
+    return el?.id ? String(el.id) : `wand:${label}`;
+}
+
+function getOptionItemKey(el, label) {
+    return el?.id ? String(el.id) : `opt:${label}`;
+}
+
+function collectRawWandItems() {
     const out = [];
     const fileInput = document.getElementById('file_form_input');
     const extMenu = document.getElementById('extensionsMenu');
@@ -276,6 +314,7 @@ function collectWandItems() {
         }
         out.push({
             id: child.id || '',
+            key: getWandItemKey(child, label),
             label,
             iconHtml: extractIconHtml(child, '🪄'),
             sourceEl: child,
@@ -286,6 +325,7 @@ function collectWandItems() {
     if (fileInput && !hasFileAttachInExt) {
         out.unshift({
             id: '__mlm_attach_file__',
+            key: '__mlm_attach_file__',
             label: '发送图片 / 附件',
             iconHtml: '<i class="fa-solid fa-paperclip"></i>',
             sourceEl: fileInput,
@@ -295,14 +335,12 @@ function collectWandItems() {
     return out;
 }
 
-function collectSessionOptionItems() {
+function collectRawSessionOptionItems() {
     const optsBox = document.querySelector('#options .options-content') || document.getElementById('options');
-    if (!optsBox) return { visible: [], hiddenCount: 0 };
+    if (!optsBox) return [];
 
-    const hiddenSet = new Set(_opts.hideLowFreqOptions ? (_opts.hiddenOptionIds || []) : []);
-    const seenIds = new Set();
-    const visible = [];
-    let hiddenCount = 0;
+    const seenKeys = new Set();
+    const out = [];
 
     for (const rawChild of Array.from(optsBox.children)) {
         if (!rawChild || rawChild.tagName === 'HR') continue;
@@ -313,18 +351,15 @@ function collectSessionOptionItems() {
 
         for (const child of targets) {
             if (!isSourceItemAvailable(child)) continue;
-            if (child.id && seenIds.has(child.id)) continue;
-            if (child.id) seenIds.add(child.id);
-
-            if (!_showHiddenInPopup && child.id && hiddenSet.has(child.id)) {
-                hiddenCount++;
-                continue;
-            }
-
             const label = extractLabelText(child);
-            const isDanger = /delete|删除|close|关闭/i.test(child.id + ' ' + label);
-            visible.push({
+            const key = getOptionItemKey(child, label);
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+
+            const isDanger = /delete|删除|close|关闭/i.test((child.id || '') + ' ' + label);
+            out.push({
                 id: child.id || '',
+                key,
                 label,
                 iconHtml: extractIconHtml(child, '☰'),
                 sourceEl: child,
@@ -332,7 +367,108 @@ function collectSessionOptionItems() {
             });
         }
     }
+    return out;
+}
+
+function collectWandItems() {
+    const raw = collectRawWandItems();
+    const hiddenSet = getActiveHiddenSet();
+    if (_showHiddenInPopup || hiddenSet.size === 0) {
+        return { visible: raw, hiddenCount: 0 };
+    }
+    const visible = [];
+    let hiddenCount = 0;
+    for (const item of raw) {
+        if (hiddenSet.has(item.key)) {
+            hiddenCount++;
+            continue;
+        }
+        visible.push(item);
+    }
     return { visible, hiddenCount };
+}
+
+function collectSessionOptionItems() {
+    const raw = [
+        {
+            id: '__mlm_floor_nav__',
+            key: '__mlm_floor_nav__',
+            label: '楼层预览直跳',
+            iconHtml: '<i class="fa-solid fa-layer-group"></i>',
+            onClick: () => openFloorNavigator(-1),
+            isDanger: false,
+        },
+        ...collectRawSessionOptionItems(),
+    ];
+    const hiddenSet = getActiveHiddenSet();
+    if (_showHiddenInPopup || hiddenSet.size === 0) {
+        return { visible: raw, hiddenCount: 0 };
+    }
+    const visible = [];
+    let hiddenCount = 0;
+    for (const item of raw) {
+        if (hiddenSet.has(item.key)) {
+            hiddenCount++;
+            continue;
+        }
+        visible.push(item);
+    }
+    return { visible, hiddenCount };
+}
+
+function clearNativeHiddenOptions() {
+    document.querySelectorAll(`.${NATIVE_HIDE_CLS}`).forEach(el => {
+        el.classList.remove(NATIVE_HIDE_CLS);
+    });
+}
+
+function syncNativeHiddenOptions() {
+    clearNativeHiddenOptions();
+    if (!_active || _opts.fuseWandEnabled || !_opts.hideLowFreqOptions) return;
+    const hiddenSet = getActiveHiddenSet();
+    if (hiddenSet.size === 0) return;
+
+    const optsBox = document.querySelector('#options .options-content') || document.getElementById('options');
+    if (optsBox) {
+        for (const item of collectRawSessionOptionItems()) {
+            if (hiddenSet.has(item.key) && item.sourceEl) {
+                item.sourceEl.classList.add(NATIVE_HIDE_CLS);
+            }
+        }
+    }
+    for (const item of collectRawWandItems()) {
+        if (item.id !== '__mlm_attach_file__' && hiddenSet.has(item.key) && item.sourceEl) {
+            item.sourceEl.classList.add(NATIVE_HIDE_CLS);
+        }
+    }
+}
+
+export function discoverLeftMenuItems() {
+    const opts = [];
+    const seenOpt = new Set();
+    for (const item of collectRawSessionOptionItems()) {
+        if (!seenOpt.has(item.key)) {
+            seenOpt.add(item.key);
+            opts.push({ key: item.key, label: item.label });
+        }
+    }
+    for (const def of KNOWN_SESSION_OPTION_DEFS) {
+        if (!seenOpt.has(def.key)) {
+            seenOpt.add(def.key);
+            if (def.key === '__mlm_floor_nav__') opts.unshift({ key: def.key, label: def.label });
+            else opts.push({ key: def.key, label: def.label });
+        }
+    }
+
+    const wand = [];
+    const seenWand = new Set();
+    for (const item of collectRawWandItems()) {
+        if (!seenWand.has(item.key)) {
+            seenWand.add(item.key);
+            wand.push({ key: item.key, label: item.label });
+        }
+    }
+    return { opts, wand };
 }
 
 function closeUnifiedMenu() {
@@ -387,18 +523,9 @@ function renderUnifiedMenuContent() {
         document.body.appendChild(menu);
     }
 
-    const wandItems = collectWandItems();
-    const { visible: rawOptItems, hiddenCount } = collectSessionOptionItems();
-    const optItems = [
-        {
-            id: '__mlm_floor_nav__',
-            label: '楼层预览直跳',
-            iconHtml: '<i class="fa-solid fa-layer-group"></i>',
-            onClick: () => openFloorNavigator(-1),
-            isDanger: false,
-        },
-        ...rawOptItems,
-    ];
+    const { visible: wandItems, hiddenCount: wandHidden } = collectWandItems();
+    const { visible: optItems, hiddenCount: optHidden } = collectSessionOptionItems();
+    const hiddenCount = wandHidden + optHidden;
 
     menu.innerHTML = `
         <div class="mlm-um-header">
@@ -688,6 +815,9 @@ export function activateInputBar(options = {}) {
     _opts = {
         ..._opts,
         ...options,
+        hiddenOptionIds: Array.isArray(options.hiddenOptionIds)
+            ? [...options.hiddenOptionIds]
+            : (Array.isArray(_opts.hiddenOptionIds) ? _opts.hiddenOptionIds : [...DEFAULT_HIDDEN_OPTION_IDS]),
     };
     _active = true;
     ensureSendFormFxLayer();
@@ -696,6 +826,10 @@ export function activateInputBar(options = {}) {
     ensureQuickBtnObserver();
     syncPlaceholder();
     syncRightToolbarState();
+    syncNativeHiddenOptions();
+    if (document.getElementById(MENU_ID)?.classList?.contains('open')) {
+        renderUnifiedMenuContent();
+    }
     log(MODULE, 'Input bar & unified menu active', { rightMode: _opts.rightToolbarMode, fuseWand: _opts.fuseWandEnabled });
 }
 
@@ -703,6 +837,7 @@ export function deactivateInputBar() {
     _active = false;
     _isGenerating = false;
     closeUnifiedMenu();
+    clearNativeHiddenOptions();
     document.getElementById(MENU_ID)?.remove();
     document.getElementById(PEEK_BTN_ID)?.remove();
     document.getElementById(FX_LAYER_ID)?.remove();
