@@ -18,6 +18,7 @@ import { activateFloorNavigator, deactivateFloorNavigator }                     
 import { activateSmoothCaret, deactivateSmoothCaret }                                                                      from './smooth-caret.js';
 import { activateLukerNotifier, deactivateLukerNotifier }                                                                  from './luker-notifier.js';
 import { activateMediaBackground, deactivateMediaBackground }                                                              from './media-background.js';
+import { activateTopBar, deactivateTopBar, refreshTopBarOffset }                                                           from './top-bar.js';
 import { closeFontGalleryModal }                                                                                           from './font-gallery.js';
 import { initFontManager, resolveFontValueToCss, isFontStoreHydrated, setActiveFontVaultRepo }                             from './font-manager.js';
 import { initModelBadges, isModelIconStoreHydrated }                                                                       from './model-badge.js';
@@ -110,6 +111,25 @@ let _loadBound           = false;
 let _bodyClassObserver   = null;
 let _hostLifecycleEvents = [];
 let _startupTimers       = [];
+let _resizeTimer         = null;
+let _lastWasWide         = null;
+const _lastCssVars       = new Map();
+
+function createDiffRootStyle(rawStyle) {
+    return {
+        setProperty(prop, value) {
+            const strVal = String(value);
+            if (_lastCssVars.get(prop) === strVal) return;
+            _lastCssVars.set(prop, strVal);
+            rawStyle.setProperty(prop, strVal);
+        },
+        removeProperty(prop) {
+            if (_lastCssVars.get(prop) === null) return;
+            _lastCssVars.set(prop, null);
+            rawStyle.removeProperty(prop);
+        },
+    };
+}
 
 function isWideViewport() {
     return window.innerWidth >= WIDTH_BREAKPOINT;
@@ -139,7 +159,7 @@ function applyMaskSet(rootStyle, prefix, flags, edgeAlpha, rangePct) {
 }
 
 function syncCssVariables(settings) {
-    const rootStyle = document.documentElement.style;
+    const rootStyle = createDiffRootStyle(document.documentElement.style);
 
     // Portrait & Layout
     const width = clampNumber(settings.rippleAvatarWidth, 60, 360, DEFAULTS.rippleAvatarWidth);
@@ -667,6 +687,19 @@ function syncModules(settings) {
     } else {
         deactivateMediaBackground();
     }
+
+    if (active && settings.topBarEnabled !== false) {
+        activateTopBar({
+            buttonPos:        settings.topBarButtonPos || 'end',
+            mode:             settings.topBarMode || 'overlay',
+            showSearch:       settings.topBarShowSearch !== false,
+            rememberOpen:     !!settings.topBarRememberOpen,
+            autoCloseOutside: settings.topBarAutoCloseOutside !== false,
+            hideLegacy:       settings.topBarHideLegacy !== false,
+        });
+    } else {
+        deactivateTopBar();
+    }
 }
 
 function syncAll() {
@@ -772,7 +805,17 @@ function scheduleStartupSettleSyncs() {
 
 function onResize() {
     if (_disabledByHook) return;
-    syncAll();
+    if (_resizeTimer) clearTimeout(_resizeTimer);
+    _resizeTimer = setTimeout(() => {
+        _resizeTimer = null;
+        if (_disabledByHook) return;
+        refreshTopBarOffset();
+        const wideNow = isWideViewport();
+        if (_lastWasWide !== wideNow) {
+            _lastWasWide = wideNow;
+            syncAll();
+        }
+    }, 120);
 }
 
 function onWindowLoad() {
@@ -803,6 +846,7 @@ async function bootstrap() {
         window.addEventListener('load', onWindowLoad);
     }
 
+    _lastWasWide = isWideViewport();
     ensureBodyClassGuard();
     bindHostLifecycleEvents();
     syncAll();
@@ -817,7 +861,7 @@ async function bootstrap() {
         syncSettingsDrawerUI();
         syncAll();
     }
-    log(MODULE, 'Extension v1.4.0 modular visual engine initialized');
+    log(MODULE, 'Extension v1.5.0 modular visual engine initialized');
 }
 
 export function onEnable() {
@@ -832,6 +876,12 @@ export function onEnable() {
 export function onDisable() {
     _disabledByHook = true;
     clearStartupTimers();
+    if (_resizeTimer) {
+        clearTimeout(_resizeTimer);
+        _resizeTimer = null;
+    }
+    _lastCssVars.clear();
+    _lastWasWide = null;
     if (_bodyClassObserver) {
         _bodyClassObserver.disconnect();
         _bodyClassObserver = null;
@@ -857,6 +907,7 @@ export function onDisable() {
     deactivateSmoothCaret();
     deactivateLukerNotifier();
     deactivateMediaBackground();
+    deactivateTopBar();
     closeFontGalleryModal();
 }
 

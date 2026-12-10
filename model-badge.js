@@ -9,6 +9,28 @@
 
 import { log, warn } from './logger.js';
 import { LOBEHUB_NPM_VERSION, LOBEHUB_SQUARE_ICONS } from './lobehub-catalog.js';
+import {
+    ICON_SOURCES,
+    getIconSourceMeta,
+    sanitizeAndNormalizeSvg,
+    svgMarkupToDataUri,
+    resolveExternalIconSpec,
+    searchRemoteIconSource,
+    fetchExternalIconAsDataUrl,
+    clearRemoteIconCatalogCache,
+    sanitizeDomainInput,
+    probeImageUrlLoadable,
+    normalizeHex6,
+} from './icon-hub.js';
+
+export {
+    ICON_SOURCES,
+    getIconSourceMeta,
+    searchRemoteIconSource,
+    clearRemoteIconCatalogCache,
+    sanitizeDomainInput,
+    normalizeHex6,
+};
 
 const MODULE    = 'model-badge';
 const IDB_NAME  = 'mlm_model_icons_v1';
@@ -126,7 +148,29 @@ export const DEFAULT_MODEL_PRESETS = Object.freeze([
 
 let _dbPromise = null;
 let _customIcons = [];
+let _customIconById = new Map();
 let _iconsHydrated = false;
+let _lastHostIconsRef = null;
+let _lastHostIconsLen = -1;
+let _lastHostPresetsRef = null;
+let _lastHostPresetsLen = -1;
+let _lastRawLs = undefined;
+
+function rebuildCustomIconIndex() {
+    const map = new Map();
+    for (const item of _customIcons) {
+        if (item?.id && item?.dataUrl) map.set(item.id, item);
+    }
+    _customIconById = map;
+}
+
+function invalidateHydrationMemo() {
+    _lastHostIconsRef = null;
+    _lastHostIconsLen = -1;
+    _lastHostPresetsRef = null;
+    _lastHostPresetsLen = -1;
+    _lastRawLs = undefined;
+}
 
 export function isModelIconStoreHydrated() {
     return _iconsHydrated;
@@ -231,11 +275,12 @@ export async function initModelBadges() {
             if (!existingIds.has(item.id)) {
                 _customIcons.push(item);
                 existingIds.add(item.id);
-                if (String(item.id).startsWith('ICO:')) {
+                if (String(item.id).startsWith('ICO:') || String(item.id).startsWith('ext:')) {
                     migratedFromIdb = true;
                 }
             }
         }
+        rebuildCustomIconIndex();
         _iconsHydrated = true;
         if (migratedFromIdb) {
             persistIconsToHostAndLocal();
@@ -258,15 +303,43 @@ function getHostExtensionBucket() {
     return { ctx, bucket: ctx.extensionSettings[EXT_NAME] };
 }
 
-function hydrateIconsSyncFromHostAndStorage() {
+function hydrateIconsSyncFromHostAndStorage(force = false) {
+    const host = getHostExtensionBucket();
+    const savedArr = Array.isArray(host?.bucket?.customModelIcons) ? host.bucket.customModelIcons : null;
+    const presetsArr = Array.isArray(host?.bucket?.modelPresets) ? host.bucket.modelPresets : null;
+    const savedLen = savedArr ? savedArr.length : 0;
+    const presetsLen = presetsArr ? presetsArr.length : 0;
+
+    let rawLs = null;
+    try {
+        rawLs = globalThis.localStorage?.getItem?.(LS_KEY) ?? null;
+    } catch {
+        rawLs = null;
+    }
+
+    if (
+        !force
+        && savedArr === _lastHostIconsRef
+        && savedLen === _lastHostIconsLen
+        && presetsArr === _lastHostPresetsRef
+        && presetsLen === _lastHostPresetsLen
+        && rawLs === _lastRawLs
+    ) {
+        return;
+    }
+
+    _lastHostIconsRef = savedArr;
+    _lastHostIconsLen = savedLen;
+    _lastHostPresetsRef = presetsArr;
+    _lastHostPresetsLen = presetsLen;
+    _lastRawLs = rawLs;
+
     const byId = new Map();
     for (const item of _customIcons) {
         if (item?.id && item?.dataUrl) byId.set(item.id, item);
     }
 
-    const host = getHostExtensionBucket();
-    if (host?.bucket) {
-        const savedArr = Array.isArray(host.bucket.customModelIcons) ? host.bucket.customModelIcons : [];
+    if (savedArr) {
         for (const r of savedArr) {
             if (r?.id && typeof r.dataUrl === 'string' && r.dataUrl.startsWith('data:')) {
                 byId.set(r.id, {
@@ -278,10 +351,11 @@ function hydrateIconsSyncFromHostAndStorage() {
                 });
             }
         }
-        // Also recover any custom icon embedded inside saved modelPresets
-        const presets = Array.isArray(host.bucket.modelPresets) ? host.bucket.modelPresets : [];
-        for (const p of presets) {
-            if (p?.iconId && String(p.iconId).startsWith('ICO:') && typeof p.iconDataUrl === 'string' && p.iconDataUrl.startsWith('data:') && !byId.has(p.iconId)) {
+    }
+    if (presetsArr) {
+        // Also recover any custom icon embedded inside legacy saved modelPresets
+        for (const p of presetsArr) {
+            if (p?.iconId && (String(p.iconId).startsWith('ICO:') || String(p.iconId).startsWith('ext:')) && typeof p.iconDataUrl === 'string' && p.iconDataUrl.startsWith('data:') && !byId.has(p.iconId)) {
                 byId.set(p.iconId, {
                     id: p.iconId,
                     name: p.name || p.iconId.slice(4),
@@ -293,9 +367,8 @@ function hydrateIconsSyncFromHostAndStorage() {
         }
     }
 
-    try {
-        const rawLs = globalThis.localStorage?.getItem?.(LS_KEY);
-        if (rawLs) {
+    if (rawLs) {
+        try {
             const parsed = JSON.parse(rawLs);
             if (Array.isArray(parsed)) {
                 for (const r of parsed) {
@@ -310,12 +383,13 @@ function hydrateIconsSyncFromHostAndStorage() {
                     }
                 }
             }
+        } catch {
+            // ignore corrupted localStorage backup
         }
-    } catch {
-        // ignore localStorage restrictions
     }
 
     _customIcons = Array.from(byId.values());
+    _customIconById = byId;
 }
 
 function persistIconsToHostAndLocal() {
@@ -329,6 +403,8 @@ function persistIconsToHostAndLocal() {
             dataUrl: x.dataUrl,
         }));
 
+    rebuildCustomIconIndex();
+
     // Primary persistence: Luker / SillyTavern server-side settings.json (survives app restarts & dynamic ports)
     const host = getHostExtensionBucket();
     if (host?.bucket) {
@@ -337,11 +413,48 @@ function persistIconsToHostAndLocal() {
     }
 
     // Secondary backup: localStorage
+    let serializedLs = null;
     try {
-        globalThis.localStorage?.setItem?.(LS_KEY, JSON.stringify(serializable));
+        serializedLs = JSON.stringify(serializable);
+        globalThis.localStorage?.setItem?.(LS_KEY, serializedLs);
     } catch {
         // ignore quota errors
+        serializedLs = undefined;
     }
+
+    invalidateHydrationMemo();
+    if (host?.bucket) {
+        _lastHostIconsRef = host.bucket.customModelIcons;
+        _lastHostIconsLen = serializable.length;
+        _lastHostPresetsRef = Array.isArray(host.bucket.modelPresets) ? host.bucket.modelPresets : null;
+        _lastHostPresetsLen = _lastHostPresetsRef ? _lastHostPresetsRef.length : 0;
+    }
+    if (serializedLs !== undefined) {
+        _lastRawLs = serializedLs;
+    }
+}
+
+async function upsertCachedIconRecord(record) {
+    try {
+        const db = await openIconDb(1200);
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            const req = tx.objectStore(IDB_STORE).put(record);
+            req.onsuccess = () => resolve();
+            req.onerror = () => reject(req.error);
+        });
+    } catch {
+        // Primary persistence is settings.json below
+    }
+    _customIcons = _customIcons.filter(x => x.id !== record.id);
+    _customIcons.push({
+        id: record.id,
+        name: record.name,
+        fileName: record.fileName || '',
+        mime: record.mime || '',
+        dataUrl: record.dataUrl,
+    });
+    persistIconsToHostAndLocal();
 }
 
 export function getCustomModelIcons() {
@@ -530,28 +643,15 @@ export function searchLobeIcons(query = '', filterMode = 'all', limit = 120) {
 }
 
 function normalizeFetchedLobeSvg(rawSvg, isColor) {
-    let s = String(rawSvg || '').trim()
-        .replace(/\s+height="1em"/g, '')
-        .replace(/\s+width="1em"/g, '');
-    if (!isColor) {
-        s = s
-            .replace(/currentColor/g, '#F8FAFC')
-            .replace(/fill="#000(?:000)?"/gi, 'fill="#F8FAFC"')
-            .replace(/stroke="#000(?:000)?"/gi, 'stroke="#F8FAFC"');
-        if (!/\bfill=/i.test(s)) {
-            s = s.replace(/^<svg\b/i, '<svg fill="#F8FAFC"');
-        } else if (!/^<svg[^>]*\bfill=/i.test(s) && /<path(?![^>]*\bfill=)/i.test(s)) {
-            s = s.replace(/^<svg\b/i, '<svg fill="#F8FAFC"');
-        }
-    }
-    return s;
+    return sanitizeAndNormalizeSvg(rawSvg, { monochrome: !isColor, tintHex: isColor ? '' : 'f8fafc' });
 }
 
 export async function ensureLobeIconCached(slug) {
     const meta = _lobeMap.get(slug);
     if (!meta || meta.bundled) return 'lobe:' + slug;
     const id = 'lobe:' + slug;
-    if (_customIcons.some(x => x.id === id)) return id;
+    hydrateIconsSyncFromHostAndStorage();
+    if (_customIconById.has(id)) return id;
 
     const cdnUrls = [
         `https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@${LOBEHUB_NPM_VERSION}/icons/${slug}.svg`,
@@ -562,54 +662,90 @@ export async function ensureLobeIconCached(slug) {
             const resp = await fetch(url);
             if (!resp.ok) continue;
             const raw = await resp.text();
-            if (!raw.includes('<svg')) continue;
             const clean = normalizeFetchedLobeSvg(raw, meta.isColor);
-            const dataUrl = svgToDataUri(clean);
-            const record = {
+            if (!clean) continue;
+            await upsertCachedIconRecord({
                 id,
                 name: `${meta.brandTitle} (${meta.isColor ? '彩色' : '单色'})`,
                 fileName: `${slug}.svg`,
                 mime: 'image/svg+xml',
-                dataUrl,
+                dataUrl: svgMarkupToDataUri(clean),
                 createdAt: Date.now(),
-            };
-            try {
-                const db = await openIconDb(1200);
-                await new Promise((resolve, reject) => {
-                    const tx = db.transaction(IDB_STORE, 'readwrite');
-                    const req = tx.objectStore(IDB_STORE).put(record);
-                    req.onsuccess = () => resolve();
-                    req.onerror = () => reject(req.error);
-                });
-            } catch {}
-            _customIcons = _customIcons.filter(x => x.id !== record.id);
-            _customIcons.push({
-                id: record.id,
-                name: record.name,
-                fileName: record.fileName,
-                mime: record.mime,
-                dataUrl: record.dataUrl,
             });
-            persistIconsToHostAndLocal();
             return id;
         } catch {}
     }
     return id;
 }
 
+export async function ensureExternalIconCached(iconId, displayLabel = '', itemMeta = {}) {
+    const target = String(iconId || '').trim();
+    if (!target.startsWith('ext:')) return target;
+    hydrateIconsSyncFromHostAndStorage();
+    if (_customIconById.has(target)) {
+        return { id: target, cachedOffline: true };
+    }
+    const fetched = await fetchExternalIconAsDataUrl(target, itemMeta);
+    if (fetched?.dataUrl) {
+        const compacted = await compactOversizedIconDataUrl(fetched.dataUrl, fetched.mime || '');
+        const spec = resolveExternalIconSpec(target, GEMINI_4COLOR_SVG_URI);
+        await upsertCachedIconRecord({
+            id: target,
+            name: String(displayLabel || spec?.label || target.slice(4)).trim(),
+            fileName: `${target.replace(/[^a-z0-9._-]+/gi, '_')}.${fetched.mime === 'image/svg+xml' ? 'svg' : 'img'}`,
+            mime: fetched.mime || '',
+            dataUrl: compacted,
+            createdAt: Date.now(),
+        });
+        return { id: target, cachedOffline: true };
+    }
+    return { id: target, cachedOffline: false };
+}
+
+export async function importWebsiteFavicon(rawInput) {
+    const domain = sanitizeDomainInput(rawInput);
+    if (!domain) {
+        return { ok: false, error: '请输入有效的域名或网址（例如 bilibili.com）' };
+    }
+    const id = `ext:favicon:${domain}`;
+    const res = await ensureExternalIconCached(id, domain, { monochrome: false });
+    if (res.cachedOffline) {
+        return { ok: true, id, domain, cachedOffline: true };
+    }
+    const spec = resolveExternalIconSpec(id, GEMINI_4COLOR_SVG_URI);
+    const loadedPrimary = await probeImageUrlLoadable(spec.src, 5500);
+    const loadedFallback = loadedPrimary ? true : await probeImageUrlLoadable(spec.fallbackSrc, 5500);
+    if (!loadedFallback) {
+        return { ok: false, error: `未能读取 ${domain} 的站点图标，请检查域名或网络` };
+    }
+    return { ok: true, id, domain, cachedOffline: false };
+}
+
 export function resolveModelIconSpec(iconId) {
     const target = String(iconId || 'builtin:gemini-4color').trim();
-    if (target.startsWith('ICO:') || target.startsWith('lobe:')) {
-        if (!_customIcons.some(x => x.id === target)) {
-            hydrateIconsSyncFromHostAndStorage();
-        }
-        const cached = _customIcons.find(x => x.id === target);
+    if (target.startsWith('ICO:') || target.startsWith('lobe:') || target.startsWith('ext:')) {
+        hydrateIconsSyncFromHostAndStorage();
+        const cached = _customIconById.get(target);
         if (cached) {
             return {
                 src: cached.dataUrl,
                 fallbackSrc: GEMINI_4COLOR_SVG_URI,
                 tintCss: '',
+                fallbackTintCss: '',
                 label: cached.name,
+            };
+        }
+    }
+
+    if (target.startsWith('ext:')) {
+        const extSpec = resolveExternalIconSpec(target, GEMINI_4COLOR_SVG_URI);
+        if (extSpec) {
+            return {
+                src: extSpec.src,
+                fallbackSrc: extSpec.fallbackSrc || GEMINI_4COLOR_SVG_URI,
+                tintCss: extSpec.tintCss || '',
+                fallbackTintCss: extSpec.fallbackTintCss || '',
+                label: extSpec.label || target.slice(4),
             };
         }
     }
@@ -623,14 +759,17 @@ export function resolveModelIconSpec(iconId) {
                 src: `${base}/icons/lobehub/${slug}.svg`,
                 fallbackSrc: GEMINI_4COLOR_SVG_URI,
                 tintCss: '',
+                fallbackTintCss: '',
                 label: `${meta.brandTitle} (${meta.isColor ? '彩色' : '单色'})`,
             };
         }
         const cdnSrc = `https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@${LOBEHUB_NPM_VERSION}/icons/${slug}.svg`;
+        const monoTint = meta && !meta.isColor ? 'brightness(0) invert(1)' : '';
         return {
             src: cdnSrc,
             fallbackSrc: `https://unpkg.com/@lobehub/icons-static-svg@${LOBEHUB_NPM_VERSION}/icons/${slug}.svg`,
-            tintCss: meta && !meta.isColor ? 'brightness(0) invert(1)' : '',
+            tintCss: monoTint,
+            fallbackTintCss: monoTint,
             label: meta ? meta.brandTitle : slug,
         };
     }

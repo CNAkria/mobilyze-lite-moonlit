@@ -1,0 +1,616 @@
+/**
+ * @file mobilyze-lite-moonlit/top-bar.css
+ * @description Fused, conflict-free, on-demand Chat Top Info Bar (inspired by SillyTavern/Extension-TopInfoBar).
+ *              Mounts a compact toggle icon directly into #top-settings-holder and docks collapsed by default
+ *              flush below #top-bar via overlay (or optional push-down) positioning with zero reflow conflict.
+ */
+
+:root {
+    --mlm-topbar-offset: 39px;
+    --mlm-topbar-height: 0px;
+}
+
+/* ─── Hide Legacy Standalone Extension-TopInfoBar When Suppressed ────────────── */
+
+body.mlm-active.mlm-topbar-enabled.mlm-topbar-hide-legacy #extensionTopBar,
+body.mlm-active.mlm-topbar-enabled.mlm-topbar-hide-legacy #extensionConnectionProfiles,
+body.mlm-active.mlm-topbar-enabled.mlm-topbar-hide-legacy #extensionSideBar {
+    display: none !important;
+}
+
+/* ─── Top Toolbar Trigger Button Inside #top-settings-holder ─────────────────── */
+
+#mlm-topbar-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+#mlm-topbar-trigger .mlm-topbar-toggle-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+    color: inherit;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#mlm-topbar-trigger .mlm-topbar-toggle-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.16s ease, color 0.16s ease, filter 0.16s ease, transform 0.16s ease;
+    pointer-events: none;
+}
+
+#mlm-topbar-trigger.is-open .mlm-topbar-toggle-icon {
+    opacity: 1 !important;
+    color: var(--mlm-card-left-color, #00ff7d) !important;
+    filter: drop-shadow(0 0 6px var(--mlm-card-left-color, #00ff7d));
+    transform: translateY(1px);
+}
+
+/* Keep all 10 top toolbar icons inside narrow phone viewports (e.g. 394px Luker) without clipping drawers */
+@media screen and (max-width: 560px) {
+    body.mlm-active.mlm-topbar-enabled #top-settings-holder {
+        justify-content: space-between !important;
+        flex-wrap: nowrap !important;
+        overflow: visible !important;
+    }
+
+    body.mlm-active.mlm-topbar-enabled #top-settings-holder > .drawer {
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
+        width: auto !important;
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+    }
+
+    body.mlm-active.mlm-topbar-enabled #top-settings-holder > .drawer > .drawer-toggle,
+    body.mlm-active.mlm-topbar-enabled #top-settings-holder > .drawer > .mlm-topbar-toggle-btn {
+        width: 100% !important;
+        height: 100% !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        min-width: 0 !important;
+    }
+
+    body.mlm-active.mlm-topbar-enabled #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon,
+    body.mlm-active.mlm-topbar-enabled #top-settings-holder > .drawer > .mlm-topbar-toggle-btn > .drawer-icon {
+        width: auto !important;
+        min-width: 0 !important;
+        padding-left: 1px !important;
+        padding-right: 1px !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        font-size: clamp(17px, calc(var(--mainFontSize, 16px) * 1.52), 27px) !important;
+    }
+}
+
+/* ─── Drop-Down Floating Top Info Bar Panel ──────────────────────────────────── */
+
+#mlm-topbar-panel {
+    position: fixed;
+    top: var(--mlm-topbar-offset, 39px);
+    left: 50%;
+    transform: translate3d(-50%, -8px, 0);
+    width: min(var(--sheldWidth, 100%), 100%);
+    max-width: 100%;
+    box-sizing: border-box;
+    z-index: 3004;
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: 7px 9px 8px;
+    background: rgba(8, 12, 22, 0.9);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid rgba(148, 163, 184, 0.2);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.34);
+    border-left: 1px solid rgba(148, 163, 184, 0.16);
+    border-right: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 0 0 11px 11px;
+    box-shadow:
+        0 10px 26px rgba(0, 0, 0, 0.56),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    color: var(--SmartThemeBodyColor, #f1f5f9);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+#mlm-topbar-panel::after {
+    content: '';
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 0;
+    height: 1.5px;
+    border-radius: 999px;
+    background: linear-gradient(
+        90deg,
+        var(--mlm-card-left-color, #00ff7d),
+        var(--mlm-card-right-color, #be5aff)
+    );
+    opacity: 0.72;
+    pointer-events: none;
+}
+
+#mlm-topbar-panel.is-open {
+    display: flex;
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0);
+    pointer-events: auto;
+}
+
+body.reduced-motion #mlm-topbar-panel,
+body.no_animation #mlm-topbar-panel {
+    transition: none !important;
+}
+
+/* Optional push-down layout mode (only adds chat padding while actually expanded) */
+body.mlm-active.mlm-topbar-enabled.mlm-topbar-push.mlm-topbar-open #chat {
+    padding-top: calc(var(--mlm-topbar-offset, 39px) + var(--mlm-topbar-height, 0px)) !important;
+    box-sizing: border-box !important;
+}
+
+/* Rows inside panel */
+.mlm-tb-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    width: 100%;
+}
+
+.mlm-tb-main-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+}
+
+.mlm-tb-select-wrap {
+    flex: 1 1 160px;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    position: relative;
+}
+
+#mlm-topbar-chat-select,
+#mlm-topbar-conn-select {
+    width: 100%;
+    min-width: 0;
+    height: 31px;
+    padding: 0 24px 0 9px;
+    margin: 0;
+    border-radius: 7px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background-color: rgba(15, 23, 42, 0.78);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1.5 1.75L6 6.25L10.5 1.75' stroke='%23cbd5e1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 10px 7px;
+    appearance: none;
+    -webkit-appearance: none;
+    color: #f8fafc;
+    font-size: 12.5px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+#mlm-topbar-chat-select:disabled,
+#mlm-topbar-conn-select:disabled {
+    opacity: 0.56;
+    cursor: default;
+}
+
+#mlm-topbar-chat-select:focus,
+#mlm-topbar-conn-select:focus,
+#mlm-topbar-search-input:focus,
+#mlm-topbar-sb-filter:focus {
+    outline: none;
+    border-color: var(--mlm-card-left-color, #00ff7d);
+    box-shadow: 0 0 0 1px rgba(0, 255, 125, 0.25);
+}
+
+.mlm-tb-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    flex: 0 0 auto;
+}
+
+@media screen and (max-width: 640px) {
+    .mlm-tb-select-wrap {
+        flex: 1 1 100%;
+    }
+
+    .mlm-tb-actions {
+        flex: 1 1 100%;
+    }
+}
+
+.mlm-tb-btn {
+    flex: 1 1 0;
+    min-width: 31px;
+    height: 31px;
+    padding: 0 6px;
+    margin: 0;
+    border-radius: 7px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: rgba(15, 23, 42, 0.68);
+    color: #dbe6f5;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.mlm-tb-btn:hover,
+.mlm-tb-btn:active {
+    background: rgba(51, 65, 85, 0.85);
+    border-color: rgba(148, 163, 184, 0.48);
+    color: #ffffff;
+}
+
+.mlm-tb-btn.is-active {
+    background: rgba(0, 255, 125, 0.14);
+    border-color: var(--mlm-card-left-color, #00ff7d);
+    color: var(--mlm-card-left-color, #00ff7d);
+}
+
+.mlm-tb-btn.is-danger:hover,
+.mlm-tb-btn.is-danger:active {
+    background: rgba(239, 68, 68, 0.22);
+    border-color: rgba(248, 113, 113, 0.6);
+    color: #fecaca;
+}
+
+.mlm-tb-btn.is-disabled {
+    opacity: 0.36;
+    pointer-events: none;
+}
+
+/* Search row */
+#mlm-topbar-search-row {
+    gap: 4px;
+}
+
+#mlm-topbar-search-row.is-hidden {
+    display: none;
+}
+
+.mlm-tb-search-box {
+    flex: 1 1 auto;
+    min-width: 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.mlm-tb-search-ico {
+    position: absolute;
+    left: 9px;
+    font-size: 11.5px;
+    opacity: 0.55;
+    pointer-events: none;
+}
+
+#mlm-topbar-search-input {
+    width: 100%;
+    min-width: 0;
+    height: 29px;
+    padding: 0 54px 0 27px;
+    margin: 0;
+    border-radius: 7px;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(15, 23, 42, 0.72);
+    color: #f8fafc;
+    font-size: 12.5px;
+    box-sizing: border-box;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+#mlm-topbar-search-input::placeholder {
+    color: rgba(148, 163, 184, 0.65);
+    font-style: normal;
+}
+
+#mlm-topbar-search-count {
+    position: absolute;
+    right: 8px;
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    color: #94a3b8;
+    pointer-events: none;
+}
+
+.mlm-tb-mini-btn {
+    flex: 0 0 28px;
+    width: 28px;
+    height: 29px;
+    min-width: 28px;
+    padding: 0;
+    font-size: 11.5px;
+}
+
+/* Connection profiles sub-row */
+#mlm-topbar-conn-row {
+    display: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 5px;
+    border-top: 1px dashed rgba(148, 163, 184, 0.22);
+}
+
+#mlm-topbar-conn-row.is-visible {
+    display: flex;
+}
+
+.mlm-tb-conn-select-wrap {
+    flex: 1 1 155px;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.mlm-tb-conn-select-wrap.is-hidden {
+    display: none;
+}
+
+.mlm-tb-conn-ico {
+    font-size: 12px;
+    color: var(--mlm-card-right-color, #be5aff);
+    flex: 0 0 auto;
+}
+
+.mlm-tb-conn-status-wrap {
+    flex: 1 1 140px;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+}
+
+#mlm-topbar-conn-status {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#mlm-topbar-conn-status.is-offline {
+    font-style: italic;
+    color: #94a3b8;
+    opacity: 0.72;
+}
+
+#mlm-topbar-conn-api-img {
+    width: 15px;
+    height: 15px;
+    object-fit: contain;
+    flex: 0 0 auto;
+    display: none;
+}
+
+#mlm-topbar-conn-api-img.is-visible {
+    display: inline-block;
+}
+
+/* Desktop compact single-line main row */
+@media screen and (min-width: 768px) {
+    .mlm-tb-btn:not(.mlm-tb-mini-btn) {
+        flex: 0 0 32px;
+        width: 32px;
+    }
+}
+
+/* ─── Chat Search Match Highlighting ─────────────────────────────────────────── */
+
+mark.mlm-tb-hl {
+    background: rgba(250, 204, 21, 0.38);
+    color: inherit;
+    border-radius: 3px;
+    padding: 0 1px;
+    box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.45);
+}
+
+mark.mlm-tb-hl.is-current {
+    background: rgba(0, 255, 125, 0.42);
+    color: #ffffff;
+    box-shadow: 0 0 8px rgba(0, 255, 125, 0.65), 0 0 0 1px #00ff7d;
+}
+
+/* ─── Mobile-Friendly Chat History Side Sheet ────────────────────────────────── */
+
+#mlm-topbar-sb-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 3006;
+    background: rgba(0, 0, 0, 0.48);
+    display: none;
+}
+
+#mlm-topbar-sb-backdrop.is-open {
+    display: block;
+}
+
+#mlm-topbar-sidebar {
+    position: fixed;
+    top: var(--mlm-topbar-offset, 39px);
+    left: 0;
+    bottom: 0;
+    width: min(320px, 86vw);
+    z-index: 3007;
+    display: none;
+    flex-direction: column;
+    background: rgba(8, 12, 22, 0.96);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-right: 1px solid rgba(148, 163, 184, 0.3);
+    border-top: 1px solid rgba(148, 163, 184, 0.22);
+    box-shadow: 12px 0 32px rgba(0, 0, 0, 0.62);
+    color: #f1f5f9;
+    padding: 8px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 10px));
+    gap: 7px;
+    box-sizing: border-box;
+}
+
+#mlm-topbar-sidebar.is-open {
+    display: flex;
+}
+
+.mlm-tb-sb-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.mlm-tb-sb-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #e2e8f0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#mlm-topbar-sb-filter {
+    width: 100%;
+    height: 30px;
+    padding: 0 9px;
+    border-radius: 7px;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(15, 23, 42, 0.78);
+    color: #f8fafc;
+    font-size: 12px;
+    box-sizing: border-box;
+}
+
+#mlm-topbar-sb-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-right: 2px;
+}
+
+.mlm-tb-sb-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(15, 23, 42, 0.62);
+    cursor: pointer;
+    text-align: left;
+    color: inherit;
+    touch-action: manipulation;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.mlm-tb-sb-item:hover,
+.mlm-tb-sb-item:active {
+    background: rgba(30, 41, 59, 0.88);
+    border-color: rgba(148, 163, 184, 0.44);
+}
+
+.mlm-tb-sb-item.is-selected {
+    background: rgba(0, 255, 125, 0.12);
+    border-color: var(--mlm-card-left-color, #00ff7d);
+}
+
+.mlm-tb-sb-row1 {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.mlm-tb-sb-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #f8fafc;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.mlm-tb-sb-date {
+    font-size: 10.5px;
+    color: #94a3b8;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+.mlm-tb-sb-row2 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: #cbd5e1;
+    opacity: 0.85;
+}
+
+.mlm-tb-sb-preview {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.mlm-tb-sb-stats {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    flex: 0 0 auto;
+    font-size: 10.5px;
+    color: #94a3b8;
+}
+
+.mlm-tb-sb-empty {
+    text-align: center;
+    font-size: 12px;
+    color: #94a3b8;
+    padding: 26px 8px;
+}

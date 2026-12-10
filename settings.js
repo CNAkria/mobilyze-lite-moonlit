@@ -38,6 +38,8 @@ import {
 import {
     BUILTIN_MODEL_ICONS,
     DEFAULT_MODEL_PRESETS,
+    ICON_SOURCES,
+    getIconSourceMeta,
     getCustomModelIcons,
     importCustomModelIconFiles,
     removeCustomModelIcon,
@@ -45,10 +47,16 @@ import {
     getBundledLobeIcons,
     searchLobeIcons,
     ensureLobeIconCached,
+    searchRemoteIconSource,
+    ensureExternalIconCached,
+    importWebsiteFavicon,
+    clearRemoteIconCatalogCache,
+    normalizeHex6,
     getExtensionBaseUrl,
 } from './model-badge.js';
 import { setTypingPreviewForced, isTypingPreviewForced } from './typing-indicator.js';
 import { ACTION_ICON_DEFS, discoverExtraActionButtons } from './mes-meta.js';
+import { hasLegacyTopBarInstalled, isTopBarOpen, setTopBarOpen } from './top-bar.js';
 
 const MODULE               = 'settings';
 const EXT_NAME             = 'mobilyze_moonlit';
@@ -62,7 +70,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             19,
+    schemaVersion:             20,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -309,6 +317,15 @@ export const DEFAULTS = Object.freeze({
     notifierAlertForeground:   false,
     notifierFloatingBadge:     false,
 
+    // Module 13: Fused On-Demand Chat Top Info Bar (TopInfoBar)
+    topBarEnabled:             true,
+    topBarButtonPos:           'end',     // 'end' | 'before_right_nav' | 'start'
+    topBarMode:                'overlay', // 'overlay' | 'push'
+    topBarShowSearch:          true,
+    topBarRememberOpen:        false,
+    topBarAutoCloseOutside:    true,
+    topBarHideLegacy:          true,
+
     // Full Config Save-Slot Presets (MLM + Media Background)
     configProfiles:            Object.freeze([]),
     activeConfigProfileId:     '',
@@ -316,6 +333,8 @@ export const DEFAULTS = Object.freeze({
 
 let _panelObserver = null;
 let _callbacks = { onToggle: null, onDebugToggle: null, onSync: null };
+let _iconSearchTimer = null;
+let _iconRenderSeq = 0;
 
 function getHostContext() {
     return globalThis.SillyTavern?.getContext?.() ?? null;
@@ -462,6 +481,55 @@ export function getSettings() {
         settings.schemaVersion = 19;
         dirty = true;
     }
+    if ((settings.schemaVersion ?? 1) < 20) {
+        // Rescue any custom icons stored solely inside saved configProfiles or modelPresets before deduplicating
+        if (!Array.isArray(settings.customModelIcons)) settings.customModelIcons = [];
+        const knownIconIds = new Set(settings.customModelIcons.map(x => x?.id).filter(Boolean));
+        if (Array.isArray(settings.configProfiles)) {
+            let strippedProfiles = false;
+            for (const prof of settings.configProfiles) {
+                const profIcons = prof?.settings?.customModelIcons;
+                if (Array.isArray(profIcons)) {
+                    for (const ico of profIcons) {
+                        if (ico?.id && typeof ico.dataUrl === 'string' && ico.dataUrl.startsWith('data:') && !knownIconIds.has(ico.id)) {
+                            settings.customModelIcons.push({
+                                id: ico.id,
+                                name: ico.name || 'Custom Icon',
+                                fileName: ico.fileName || '',
+                                mime: ico.mime || '',
+                                dataUrl: ico.dataUrl,
+                            });
+                            knownIconIds.add(ico.id);
+                        }
+                    }
+                    delete prof.settings.customModelIcons;
+                    strippedProfiles = true;
+                }
+            }
+            if (strippedProfiles) {
+                persistProfilesBackup(settings.configProfiles);
+            }
+        }
+        if (Array.isArray(settings.modelPresets)) {
+            for (const p of settings.modelPresets) {
+                if (p?.iconId && typeof p.iconDataUrl === 'string' && p.iconDataUrl.startsWith('data:')) {
+                    if (!knownIconIds.has(p.iconId)) {
+                        settings.customModelIcons.push({
+                            id: p.iconId,
+                            name: p.name || String(p.iconId).slice(4),
+                            fileName: '',
+                            mime: '',
+                            dataUrl: p.iconDataUrl,
+                        });
+                        knownIconIds.add(p.iconId);
+                    }
+                    delete p.iconDataUrl;
+                }
+            }
+        }
+        settings.schemaVersion = 20;
+        dirty = true;
+    }
 
     for (const [key, defaultVal] of Object.entries(DEFAULTS)) {
         if (settings[key] === undefined) {
@@ -582,17 +650,21 @@ function buildFontOptionsHtml(currentVal = '', starredList = []) {
 function buildModelIconOptionsHtml(desiredIconId = '') {
     const allCustom = getCustomModelIcons();
     const custom = allCustom.filter(c => String(c.id).startsWith('ICO:'));
-    const cachedLobe = allCustom.filter(c => String(c.id).startsWith('lobe:'));
+    const cachedRemote = allCustom.filter(c => String(c.id).startsWith('lobe:') || String(c.id).startsWith('ext:'));
     const lobeBundled = getBundledLobeIcons();
+    const desired = String(desiredIconId || '');
 
-    if (String(desiredIconId).startsWith('ICO:') && !custom.some(c => c.id === desiredIconId)) {
-        custom.unshift({ id: desiredIconId, name: desiredIconId.slice(4) });
+    if (desired.startsWith('ICO:') && !custom.some(c => c.id === desired)) {
+        custom.unshift({ id: desired, name: desired.slice(4) });
+    } else if (desired.startsWith('ext:') && !cachedRemote.some(c => c.id === desired)) {
+        const spec = resolveModelIconSpec(desired);
+        cachedRemote.unshift({ id: desired, name: `${spec.label || desired.slice(4)} (在线直连)` });
     } else if (
-        String(desiredIconId).startsWith('lobe:')
-        && !cachedLobe.some(c => c.id === desiredIconId)
-        && !lobeBundled.some(c => c.id === desiredIconId)
+        desired.startsWith('lobe:')
+        && !cachedRemote.some(c => c.id === desired)
+        && !lobeBundled.some(c => c.id === desired)
     ) {
-        cachedLobe.unshift({ id: desiredIconId, name: desiredIconId.slice(5) });
+        cachedRemote.unshift({ id: desired, name: desired.slice(5) });
     }
 
     const parts = [];
@@ -600,9 +672,12 @@ function buildModelIconOptionsHtml(desiredIconId = '') {
         const cOpts = custom.map(c => `<option value="${escapeHtml(c.id)}">[自上传] ${escapeHtml(c.name)}</option>`).join('');
         parts.push(`<optgroup label="本地上传图标 (SVG / PNG / GIF / WebP)">${cOpts}</optgroup>`);
     }
-    if (cachedLobe.length) {
-        const lOpts = cachedLobe.map(c => `<option value="${escapeHtml(c.id)}">[已缓存] ${escapeHtml(c.name)}</option>`).join('');
-        parts.push(`<optgroup label="LobeHub 已离线缓存图标">${lOpts}</optgroup>`);
+    if (cachedRemote.length) {
+        const lOpts = cachedRemote.map(c => {
+            const tag = String(c.id).startsWith('ext:') ? `[${String(c.id).split(':')[1]}]` : '[LobeHub]';
+            return `<option value="${escapeHtml(c.id)}">${escapeHtml(tag)} ${escapeHtml(c.name)}</option>`;
+        }).join('');
+        parts.push(`<optgroup label="已缓存 / 外部图标库图标 (${cachedRemote.length})">${lOpts}</optgroup>`);
     }
     const bOpts = BUILTIN_MODEL_ICONS.map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.label)}</option>`).join('');
     parts.push(`<optgroup label="精选预设模型图标">${bOpts}</optgroup>`);
@@ -1021,23 +1096,51 @@ function injectSettingsPanelHtml() {
                                 <span>屏蔽原生问号图标</span>
                             </label>
                         </div>
+                        <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+                            <input type="text" class="mlm-text-input" id="mlm-favicon-domain-input" style="flex:1 1 150px;" placeholder="从任意网址抓图标：bilibili.com / steam...">
+                            <button type="button" class="menu_button" id="mlm-favicon-fetch-btn" style="white-space:nowrap;padding:4px 9px;font-size:0.84em;">
+                                <i class="fa-solid fa-globe"></i> 获取网页图标
+                            </button>
+                        </div>
                         <div class="mlm-font-chips" id="mlm-custom-icon-chips" style="margin:0;"></div>
 
                         <details id="mlm-lobe-picker-box" style="border:1px solid rgba(148,163,184,0.22);border-radius:7px;padding:6px 8px;background:rgba(8,11,20,0.48);">
                             <summary style="cursor:pointer;font-size:0.84em;font-weight:600;color:#c4b5fd;user-select:none;">
-                                ✦ 展开内置 LobeHub AI 模型图标集（127 枚离线秒开 · 全库 597 枚可搜缓存）
+                                ✦ 展开多源开源图标库（12 大 GitHub 仓库 · 离线 + 懒加载缓存 · 支持染色）
                             </summary>
                             <div style="display:flex;flex-direction:column;gap:6px;margin-top:7px;">
                                 <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
-                                    <input type="text" class="mlm-text-input" id="mlm-lobe-search" style="flex:1 1 140px;" placeholder="搜品牌名：Gemini / 双子座 / Claude / 反重力 / 豆包...">
-                                    <select class="mlm-font-select" id="mlm-lobe-filter" style="width:94px;max-width:94px;">
+                                    <select class="mlm-font-select" id="mlm-icon-source" style="flex:1 1 180px;max-width:none;">
+                                        ${ICON_SOURCES.map(src => `<option value="${escapeHtml(src.id)}">${escapeHtml(src.label)}</option>`).join('')}
+                                    </select>
+                                    <button type="button" class="menu_button" id="mlm-icon-clear-cache-btn" title="清除已缓存的远程图标目录索引并重新拉取" style="white-space:nowrap;padding:3px 7px;font-size:0.78em;">
+                                        ↺ 刷新索引
+                                    </button>
+                                </div>
+                                <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+                                    <input type="text" class="mlm-text-input" id="mlm-lobe-search" style="flex:1 1 135px;" placeholder="搜品牌/软件/游戏/奇幻词（支持常用中文）...">
+                                    <select class="mlm-font-select" id="mlm-lobe-filter" style="width:88px;max-width:88px;">
                                         <option value="all">全部样式</option>
                                         <option value="color">彩色优先</option>
                                         <option value="mono">单色极简</option>
+                                        <option value="light">浅色变体</option>
+                                        <option value="dark">深色变体</option>
                                         <option value="offline">仅离线包</option>
                                     </select>
                                 </div>
-                                <div id="mlm-lobe-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:5px;max-height:195px;overflow-y:auto;padding:2px;"></div>
+                                <div id="mlm-icon-tint-row" style="display:none;gap:5px;align-items:center;flex-wrap:wrap;font-size:0.8em;">
+                                    <span style="opacity:0.82;white-space:nowrap;">单色染色</span>
+                                    <select class="mlm-font-select" id="mlm-icon-tint-mode" style="flex:1 1 120px;max-width:none;">
+                                        <option value="auto">默认 / 品牌原色</option>
+                                        <option value="white">纯白 (#F8FAFC)</option>
+                                        <option value="glow">跟随徽章发光色</option>
+                                        <option value="text">跟随模型文字色</option>
+                                        <option value="custom">自定义颜色</option>
+                                    </select>
+                                    <input type="color" id="mlm-icon-tint-custom" value="#c084fc" style="display:none;width:28px;height:24px;padding:0;border:none;background:transparent;cursor:pointer;">
+                                </div>
+                                <div id="mlm-icon-hub-status" style="font-size:0.75em;opacity:0.76;line-height:1.3;">展开后按需加载所选仓库索引（点选图标自动清洗并离线缓存）</div>
+                                <div id="mlm-lobe-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:5px;max-height:215px;overflow-y:auto;padding:2px;"></div>
                             </div>
                         </details>
 
@@ -1346,17 +1449,75 @@ function injectSettingsPanelHtml() {
                     <div id="mlm-media-bg-mount"></div>
                 </div>
             </details>
+
+            <!-- 模块 13：融合聊天顶栏 TopInfoBar（顶栏按钮按需展开 · 零冲突） -->
+            <details class="mlm-mod-card">
+                <summary>⑬ 融合聊天顶栏 TopInfoBar（按需展开 · 不常驻）</summary>
+                <div class="mlm-mod-body">
+                    <div id="mlm-topbar-legacy-box" style="display:none;font-size:0.78em;padding:6px 8px;border-radius:6px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.42);color:#fde68a;line-height:1.45;">
+                        检测到独立扩展 <b>Extension-TopInfoBar</b> 也在运行，勾选下方「自动隐藏旧版独立顶栏」即可消除双顶栏冲突，推荐直接关闭或卸载旧版插件。
+                    </div>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-topbar-enabled">
+                        <span>在 Luker 最顶部工具栏添加展开按钮（默认收起不占屏幕，点击后下拉聊天顶栏）</span>
+                    </label>
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">按钮位置</span>
+                        <select class="mlm-font-select" id="mlm-topbar-button-pos">
+                            <option value="end">工具栏最右侧（默认 · 单手顺手）</option>
+                            <option value="before_right_nav">角色卡列表图标左侧</option>
+                            <option value="start">工具栏最左侧</option>
+                        </select>
+                    </div>
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">展开方式</span>
+                        <select class="mlm-font-select" id="mlm-topbar-mode">
+                            <option value="overlay">悬浮覆盖在顶栏正下方（默认 · 零重排不挤压聊天）</option>
+                            <option value="push">展开时顺势下推聊天区（不遮挡最上方文字）</option>
+                        </select>
+                    </div>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-topbar-show-search">
+                        <span>显示楼层内高亮搜索框（支持命中计数与上/下一处跳转）</span>
+                    </label>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-topbar-autoclose">
+                        <span>点击聊天区空白处自动收起顶栏（搜索高亮进行中保持展开）</span>
+                    </label>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-topbar-remember-open">
+                        <span>刷新后记住上次展开状态（默认关闭：每次进入均收起不常驻）</span>
+                    </label>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-topbar-hide-legacy">
+                        <span>自动隐藏旧版独立 Extension-TopInfoBar 防止重影冲突</span>
+                    </label>
+                    <div style="font-size:0.76em;opacity:0.78;line-height:1.45;">
+                        集成功能：快速下拉切换聊天、移动端适配的历史聊天侧滑抽屉（含筛选与大聊天 3.5s 超时保护）、Connection Profiles API 状态与切换子栏、管理聊天文件、新建/重命名/删除/关闭聊天及楼层关键词高亮跳转。
+                    </div>
+                    <div class="mlm-reset-row" style="justify-content:flex-start;margin-top:2px;">
+                        <button type="button" class="menu_button menu_button_icon" id="mlm-topbar-preview-toggle-btn">
+                            <i class="fa-solid fa-bars-staggered"></i>
+                            <span>立即展开 / 收起聊天顶栏</span>
+                        </button>
+                    </div>
+                </div>
+            </details>
         </div>
     </div>
 </div>`;
     $('#extensions_settings').append(html);
-    log(MODULE, 'Modular settings panel v14 (12 unified cards) injected');
+    log(MODULE, 'Modular settings panel v15 (13 unified cards) injected');
 }
 
 export function removeSettingsPanel() {
     if (_panelObserver) {
         _panelObserver.disconnect();
         _panelObserver = null;
+    }
+    if (_iconSearchTimer) {
+        clearTimeout(_iconSearchTimer);
+        _iconSearchTimer = null;
     }
     $('#mlm-settings').remove();
 }
@@ -1417,6 +1578,11 @@ const BOOL_BINDINGS = [
     ['#mlm-feather-user-bottom',      'featherUserBottom'],
     ['#mlm-feather-user-left',        'featherUserLeft'],
     ['#mlm-feather-user-right',       'featherUserRight'],
+    ['#mlm-topbar-enabled',           'topBarEnabled'],
+    ['#mlm-topbar-show-search',       'topBarShowSearch'],
+    ['#mlm-topbar-autoclose',         'topBarAutoCloseOutside'],
+    ['#mlm-topbar-remember-open',     'topBarRememberOpen'],
+    ['#mlm-topbar-hide-legacy',       'topBarHideLegacy'],
 ];
 
 const ACTION_CONTROL_KEYS = new Set([
@@ -1760,72 +1926,249 @@ function refreshModelBadgeControls(settings) {
     const iconChips = document.getElementById('mlm-custom-icon-chips');
     if (iconChips) {
         iconChips.innerHTML = '';
-        const customIcons = getCustomModelIcons().filter(c => String(c.id).startsWith('ICO:'));
-        for (const ico of customIcons) {
+        const savedIcons = getCustomModelIcons();
+        for (const ico of savedIcons) {
             const chip = document.createElement('span');
             chip.className = 'mlm-font-chip';
-            chip.innerHTML = `<img src="${ico.dataUrl}" alt="" style="width:13px;height:13px;object-fit:contain;"><span></span><button type="button" title="移除图标">✕</button>`;
-            chip.querySelector('span').textContent = ico.name;
-            chip.querySelector('button').addEventListener('click', async () => {
+            chip.style.cursor = 'pointer';
+            if (settings.modelIconId === ico.id) {
+                chip.style.borderColor = '#a855f7';
+            }
+            const img = document.createElement('img');
+            img.src = ico.dataUrl;
+            img.alt = '';
+            img.style.cssText = 'width:13px;height:13px;object-fit:contain;';
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = ico.name;
+            const rmBtn = document.createElement('button');
+            rmBtn.type = 'button';
+            rmBtn.title = '移除离线缓存图标';
+            rmBtn.textContent = '✕';
+            chip.addEventListener('click', (ev) => {
+                if (ev.target === rmBtn) return;
+                const s = getSettings();
+                s.modelIconId = ico.id;
+                saveSettings();
+                refreshModelBadgeControls(s);
+                if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
+            });
+            rmBtn.addEventListener('click', async (ev) => {
+                ev.stopPropagation();
                 await removeCustomModelIcon(ico.id);
                 const s = getSettings();
                 if (s.modelIconId === ico.id) s.modelIconId = 'builtin:gemini-4color';
                 saveSettings();
-                syncSettingsDrawerUI();
+                refreshModelBadgeControls(s);
                 if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
             });
+            chip.append(img, nameSpan, rmBtn);
             iconChips.appendChild(chip);
         }
     }
 
-    renderLobePickerGrid(settings);
+    const pickerBox = document.getElementById('mlm-lobe-picker-box');
+    if (pickerBox?.open) {
+        void renderLobePickerGrid(settings);
+    }
 }
 
-function renderLobePickerGrid(settings) {
+function syncModelPresetActiveChips(settings) {
+    const presetsRow = document.getElementById('mlm-model-presets-row');
+    if (!presetsRow) return;
+    const presets = Array.isArray(settings.modelPresets) ? settings.modelPresets : [];
+    const chips = presetsRow.querySelectorAll(':scope > .mlm-preset-chip');
+    chips.forEach((chip, idx) => {
+        const p = presets[idx];
+        if (!p) return;
+        const isActive = (settings.modelCustomName === p.name) && (settings.modelIconId === p.iconId);
+        chip.classList.toggle('active', isActive);
+    });
+}
+
+function resolvePickerTintHex(settings, sourceMeta) {
+    if (!sourceMeta?.tintable) return '';
+    const mode = document.getElementById('mlm-icon-tint-mode')?.value || 'auto';
+    if (mode === 'white') return 'f8fafc';
+    if (mode === 'glow') return normalizeHex6(settings.modelGlowColor || DEFAULTS.modelGlowColor);
+    if (mode === 'text') return normalizeHex6(settings.modelTextColor || DEFAULTS.modelTextColor);
+    if (mode === 'custom') return normalizeHex6(document.getElementById('mlm-icon-tint-custom')?.value || '#c084fc');
+    return '';
+}
+
+function syncIconHubToolbarUi() {
+    const sourceId = document.getElementById('mlm-icon-source')?.value || 'lobe';
+    const meta = getIconSourceMeta(sourceId);
+    const searchEl = document.getElementById('mlm-lobe-search');
+    if (searchEl && meta.hint) {
+        searchEl.placeholder = meta.hint;
+    }
+    const tintRow = document.getElementById('mlm-icon-tint-row');
+    if (tintRow) {
+        tintRow.style.display = meta.tintable ? 'flex' : 'none';
+    }
+    const tintMode = document.getElementById('mlm-icon-tint-mode')?.value || 'auto';
+    const tintCustom = document.getElementById('mlm-icon-tint-custom');
+    if (tintCustom) {
+        tintCustom.style.display = (meta.tintable && tintMode === 'custom') ? '' : 'none';
+    }
+}
+
+function createIconTileButton(entry, isActive, onPick) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.title = entry.subtitle ? `${entry.title} (${entry.subtitle})` : entry.title;
+    btn.style.cssText = `display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;border-radius:6px;cursor:pointer;background:${isActive ? 'rgba(139,92,246,0.26)' : 'rgba(15,23,42,0.65)'};border:1px solid ${isActive ? '#a855f7' : 'rgba(148,163,184,0.18)'};color:#e2e8f0;min-width:0;`;
+    const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.src = entry.previewUrl;
+    img.style.width = '20px';
+    img.style.height = '20px';
+    img.style.objectFit = 'contain';
+    if (entry.tintCss) img.style.filter = entry.tintCss;
+    img.onerror = () => {
+        if (entry.fallbackUrl && img.src !== entry.fallbackUrl) {
+            img.src = entry.fallbackUrl;
+        }
+    };
+    const lbl = document.createElement('span');
+    lbl.style.cssText = 'font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:0.88;';
+    lbl.textContent = entry.title;
+    btn.append(img, lbl);
+    btn.addEventListener('click', () => void onPick(btn));
+    return btn;
+}
+
+async function renderLobePickerGrid(settings) {
     const grid = document.getElementById('mlm-lobe-grid');
     if (!grid) return;
+    syncIconHubToolbarUi();
+    const statusEl = document.getElementById('mlm-icon-hub-status');
+    const sourceId = document.getElementById('mlm-icon-source')?.value || 'lobe';
+    const meta = getIconSourceMeta(sourceId);
     const q = document.getElementById('mlm-lobe-search')?.value || '';
     const flt = document.getElementById('mlm-lobe-filter')?.value || 'all';
-    const items = searchLobeIcons(q, flt, 120);
     const base = getExtensionBaseUrl();
-    grid.innerHTML = '';
-    if (!items.length) {
-        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.65;padding:12px 0;">未找到匹配的 LobeHub 图标</div>';
+    const reqSeq = ++_iconRenderSeq;
+
+    if (sourceId === 'lobe') {
+        const lobeFilter = (flt === 'color' || flt === 'mono' || flt === 'offline') ? flt : 'all';
+        const items = searchLobeIcons(q, lobeFilter, 120);
+        grid.textContent = '';
+        if (statusEl) {
+            statusEl.textContent = q.trim()
+                ? `LobeHub 匹配 ${items.length} 枚（点选冷门图标自动转存离线缓存）`
+                : `LobeHub 显示 ${items.length} 枚（内置 127 枚离线秒开，输入关键词检索全库 597 枚）`;
+        }
+        if (!items.length) {
+            grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.65;padding:12px 0;">未找到匹配的 LobeHub 图标</div>';
+            return;
+        }
+        const frag = document.createDocumentFragment();
+        for (const item of items) {
+            const id = 'lobe:' + item.slug;
+            const spec = resolveModelIconSpec(id);
+            frag.appendChild(createIconTileButton({
+                title: item.brandTitle,
+                subtitle: item.slug,
+                previewUrl: item.bundled ? `${base}/icons/lobehub/${item.slug}.svg` : spec.src,
+                fallbackUrl: spec.fallbackSrc,
+                tintCss: !item.bundled ? spec.tintCss : '',
+            }, settings.modelIconId === id, async () => {
+                const finalId = await ensureLobeIconCached(item.slug);
+                const s = getSettings();
+                s.modelIconId = finalId;
+                if (!String(s.modelCustomName || '').trim()) {
+                    s.modelCustomName = item.brandTitle;
+                }
+                saveSettings();
+                refreshModelBadgeControls(s);
+                if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
+            }));
+        }
+        grid.appendChild(frag);
         return;
     }
-    for (const item of items) {
-        const id = 'lobe:' + item.slug;
-        const isAct = settings.modelIconId === id;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.title = `${item.brandTitle} (${item.slug})`;
-        btn.style.cssText = `display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;border-radius:6px;cursor:pointer;background:${isAct ? 'rgba(139,92,246,0.26)' : 'rgba(15,23,42,0.65)'};border:1px solid ${isAct ? '#a855f7' : 'rgba(148,163,184,0.18)'};color:#e2e8f0;min-width:0;`;
-        const spec = resolveModelIconSpec(id);
-        const img = document.createElement('img');
-        img.loading = 'lazy';
-        img.src = item.bundled ? `${base}/icons/lobehub/${item.slug}.svg` : spec.src;
-        if (!item.bundled && spec.tintCss) img.style.filter = spec.tintCss;
-        img.style.cssText = (img.style.cssText || '') + ';width:20px;height:20px;object-fit:contain;';
-        img.onerror = () => {
-            if (spec.fallbackSrc && img.src !== spec.fallbackSrc) img.src = spec.fallbackSrc;
-        };
-        const lbl = document.createElement('span');
-        lbl.style.cssText = 'font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:0.88;';
-        lbl.textContent = item.brandTitle;
-        btn.append(img, lbl);
-        btn.addEventListener('click', async () => {
-            const finalId = await ensureLobeIconCached(item.slug);
-            const s = getSettings();
-            s.modelIconId = finalId;
-            if (!String(s.modelCustomName || '').trim()) {
-                s.modelCustomName = item.brandTitle;
-            }
-            saveSettings();
-            syncSettingsDrawerUI();
-            if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
-        });
-        grid.appendChild(btn);
+
+    const tintHex = resolvePickerTintHex(settings, meta);
+    if (statusEl) {
+        statusEl.textContent = meta.remoteSearch
+            ? `正在通过 Iconify 实时检索「${q.trim() || 'star'}」...`
+            : `正在加载 ${meta.label} 索引（首次拉取后自动本地缓存 7 天）...`;
     }
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.7;padding:16px 0;"><i class="fa-solid fa-spinner fa-spin"></i> 加载图标目录...</div>';
+
+    try {
+        const res = await searchRemoteIconSource(sourceId, {
+            query: q,
+            filterMode: flt,
+            tintHex,
+            limit: 72,
+            extBaseUrl: base,
+        });
+        if (reqSeq !== _iconRenderSeq) return;
+        const items = res.items || [];
+        grid.textContent = '';
+        if (statusEl) {
+            statusEl.textContent = meta.remoteSearch
+                ? `Iconify「${res.queryUsed}」返回 ${items.length} 枚结果（点选自动清洗并离线缓存）`
+                : `索引就绪（共 ${res.totalCount.toLocaleString()} 枚）· 当前展示 ${items.length} 枚${tintHex ? ` · 染色 #${tintHex}` : ''}`;
+        }
+        if (!items.length) {
+            grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.65;padding:14px 0;">未找到匹配图标，可尝试英文关键词、切换样式或改用 Iconify 全网聚合</div>';
+            return;
+        }
+        const frag = document.createDocumentFragment();
+        for (const item of items) {
+            frag.appendChild(createIconTileButton(item, settings.modelIconId === item.id, async (btnEl) => {
+                const prevOpacity = btnEl.style.opacity;
+                btnEl.style.opacity = '0.5';
+                if (statusEl) statusEl.textContent = `正在下载并离线缓存「${item.title}」...`;
+                const cached = await ensureExternalIconCached(item.id, item.title, {
+                    monochrome: item.monochrome,
+                    tintHex: item.tintHex,
+                });
+                btnEl.style.opacity = prevOpacity;
+                const s = getSettings();
+                s.modelIconId = cached.id;
+                if (!String(s.modelCustomName || '').trim()) {
+                    s.modelCustomName = item.title;
+                }
+                saveSettings();
+                refreshModelBadgeControls(s);
+                if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
+                if (statusEl) {
+                    statusEl.textContent = cached.cachedOffline
+                        ? `已应用并离线缓存：${item.title}`
+                        : `已应用在线直连：${item.title}（跨域或网络限制未转存离线）`;
+                }
+            }));
+        }
+        grid.appendChild(frag);
+    } catch (err) {
+        if (reqSeq !== _iconRenderSeq) return;
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;color:#fca5a5;padding:12px 6px;">目录加载失败，请检查手机网络后点「刷新索引」，或切换到其他图标源 / 使用网址抓取图标。</div>';
+        if (statusEl) statusEl.textContent = `加载失败：${err?.message || err}`;
+    }
+}
+
+function scheduleIconPickerRender(immediate = false) {
+    const pickerBox = document.getElementById('mlm-lobe-picker-box');
+    if (!pickerBox?.open) return;
+    if (_iconSearchTimer) {
+        clearTimeout(_iconSearchTimer);
+        _iconSearchTimer = null;
+    }
+    const sourceId = document.getElementById('mlm-icon-source')?.value || 'lobe';
+    const delay = immediate ? 0 : (sourceId === 'iconify' ? 320 : 180);
+    if (delay === 0) {
+        void renderLobePickerGrid(getSettings());
+        return;
+    }
+    _iconSearchTimer = setTimeout(() => {
+        _iconSearchTimer = null;
+        void renderLobePickerGrid(getSettings());
+    }, delay);
 }
 
 function refreshFontSelectsAndChips(settings) {
@@ -1949,7 +2292,7 @@ function formatSpecialRangeLabel(key, val, unit, dec) {
     return formatRangeVal(val, unit, dec);
 }
 
-const PROFILE_EXCLUDED_KEYS = new Set(['schemaVersion', 'configProfiles', 'activeConfigProfileId']);
+const PROFILE_EXCLUDED_KEYS = new Set(['schemaVersion', 'configProfiles', 'activeConfigProfileId', 'customModelIcons']);
 
 function deepCloneJson(obj) {
     try {
@@ -2313,6 +2656,15 @@ export function syncSettingsDrawerUI(forceHeavy = false) {
     const ratioModeSel = document.getElementById('mlm-ripple-ratio-mode');
     if (ratioModeSel) ratioModeSel.value = settings.rippleRatioMode || 'fixed';
 
+    const tbPosSel = document.getElementById('mlm-topbar-button-pos');
+    if (tbPosSel) tbPosSel.value = settings.topBarButtonPos || 'end';
+
+    const tbModeSel = document.getElementById('mlm-topbar-mode');
+    if (tbModeSel) tbModeSel.value = settings.topBarMode || 'overlay';
+
+    const tbLegacyBox = document.getElementById('mlm-topbar-legacy-box');
+    if (tbLegacyBox) tbLegacyBox.style.display = hasLegacyTopBarInstalled() ? '' : 'none';
+
     const ratioSliderWrap = document.getElementById('mlm-ripple-ratio-slider-wrap');
     if (ratioSliderWrap) {
         const isFixed = (settings.rippleRatioMode || 'fixed') === 'fixed';
@@ -2610,7 +2962,7 @@ function bindSettingsPanelListeners() {
     $('#mlm-model-custom-name').on('input', function () {
         const s = getSettings();
         s.modelCustomName = this.value;
-        refreshModelBadgeControls(s);
+        syncModelPresetActiveChips(s);
         notifySync();
     }).on('change', saveSettings);
 
@@ -2622,8 +2974,86 @@ function bindSettingsPanelListeners() {
         notifySync();
     });
 
-    $('#mlm-lobe-search').on('input', () => renderLobePickerGrid(getSettings()));
-    $('#mlm-lobe-filter').on('change', () => renderLobePickerGrid(getSettings()));
+    const pickerBoxEl = document.getElementById('mlm-lobe-picker-box');
+    pickerBoxEl?.addEventListener('toggle', () => {
+        if (pickerBoxEl.open) {
+            scheduleIconPickerRender(true);
+        }
+    });
+    $('#mlm-icon-source').on('change', () => scheduleIconPickerRender(true));
+    $('#mlm-lobe-search').on('input', () => scheduleIconPickerRender(false));
+    $('#mlm-lobe-filter').on('change', () => scheduleIconPickerRender(true));
+    $('#mlm-icon-tint-mode').on('change', () => scheduleIconPickerRender(true));
+    $('#mlm-icon-tint-custom').on('input', () => scheduleIconPickerRender(false));
+    $('#mlm-icon-clear-cache-btn').on('click', async () => {
+        await clearRemoteIconCatalogCache();
+        globalThis.toastr?.info?.('已清除远程图标索引缓存，正在重新加载', 'Mobilyze Lite');
+        scheduleIconPickerRender(true);
+    });
+
+    const runFaviconImport = async () => {
+        const inp = document.getElementById('mlm-favicon-domain-input');
+        const btn = document.getElementById('mlm-favicon-fetch-btn');
+        const raw = inp?.value || '';
+        if (!raw.trim()) {
+            globalThis.toastr?.warning?.('请先输入网站域名或完整网址', 'Mobilyze Lite');
+            return;
+        }
+        if (btn) btn.disabled = true;
+        try {
+            const res = await importWebsiteFavicon(raw);
+            if (!res.ok) {
+                globalThis.toastr?.error?.(res.error || '获取网页图标失败', 'Mobilyze Lite');
+                return;
+            }
+            const s = getSettings();
+            s.modelIconId = res.id;
+            if (!String(s.modelCustomName || '').trim()) {
+                s.modelCustomName = res.domain;
+            }
+            if (inp) inp.value = '';
+            saveSettings();
+            refreshModelBadgeControls(s);
+            notifySync();
+            globalThis.toastr?.success?.(
+                res.cachedOffline ? `已抓取并离线缓存 ${res.domain} 图标` : `已应用 ${res.domain} 在线站点图标`,
+                'Mobilyze Lite',
+            );
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    };
+    $('#mlm-favicon-fetch-btn').on('click', () => void runFaviconImport());
+    $('#mlm-favicon-domain-input').on('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+            ev.preventDefault();
+            void runFaviconImport();
+        }
+    });
+
+    // Module 13: Fused On-Demand Chat Top Info Bar
+    $('#mlm-topbar-button-pos').on('change', function () {
+        const s = getSettings();
+        s.topBarButtonPos = this.value || 'end';
+        saveSettings();
+        notifySync();
+    });
+    $('#mlm-topbar-mode').on('change', function () {
+        const s = getSettings();
+        s.topBarMode = this.value === 'push' ? 'push' : 'overlay';
+        saveSettings();
+        notifySync();
+    });
+    $('#mlm-topbar-preview-toggle-btn').on('click', () => {
+        const s = getSettings();
+        if (s.topBarEnabled === false) {
+            s.topBarEnabled = true;
+            $('#mlm-topbar-enabled').prop('checked', true);
+            saveSettings();
+            notifySync();
+        }
+        setTopBarOpen(!isTopBarOpen());
+    });
 
     $('#mlm-model-badge-display').on('change', function () {
         const s = getSettings();
@@ -2648,22 +3078,13 @@ function bindSettingsPanelListeners() {
         const label = String(s.modelCustomName ?? '').trim();
         s.modelPresets = Array.isArray(s.modelPresets) ? s.modelPresets : [];
         const iconId = s.modelIconId || 'builtin:gemini-4color';
-        const customHit = String(iconId).startsWith('ICO:')
-            ? getCustomModelIcons().find(c => c.id === iconId)
-            : null;
         const existing = s.modelPresets.find(p => p.name === label && p.iconId === iconId);
         if (!existing) {
-            const entry = {
+            s.modelPresets.push({
                 id: 'preset-' + Date.now().toString(36),
                 name: label,
                 iconId,
-            };
-            if (customHit?.dataUrl) {
-                entry.iconDataUrl = customHit.dataUrl;
-            }
-            s.modelPresets.push(entry);
-        } else if (customHit?.dataUrl && !existing.iconDataUrl) {
-            existing.iconDataUrl = customHit.dataUrl;
+            });
         }
         saveSettings();
         syncSettingsDrawerUI();
@@ -2988,7 +3409,7 @@ export function ensureSettingsPanel() {
     const bgMount = document.getElementById('mlm-media-bg-mount');
     if (bgMount) mountMediaBackgroundSettings(bgMount);
     bindSettingsPanelListeners();
-    syncSettingsDrawerUI(true);
+    syncSettingsDrawerUI(false);
     return true;
 }
 

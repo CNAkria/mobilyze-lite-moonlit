@@ -306,7 +306,7 @@ function populateModelCellContent(modelCell, spec, labelText, showIcon, showName
         }
         img.addEventListener('error', () => {
             if (spec.fallbackSrc && img.src !== spec.fallbackSrc) {
-                img.style.filter = '';
+                img.style.filter = spec.fallbackTintCss || '';
                 img.src = spec.fallbackSrc;
             }
         }, { once: true });
