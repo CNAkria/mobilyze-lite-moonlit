@@ -74,25 +74,34 @@ body.mlm-active.mlm-auto-allow-slow-regex .popup:has(.regex-redos-warn) {
 }
 
 /* Optional user-controlled host top bar icon size & bar height (independent of TopInfoBar toggle) */
-body.mlm-active.mlm-topbar-custom-icon-size #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon,
-body.mlm-active.mlm-topbar-custom-icon-size #top-settings-holder > .drawer > .mlm-topbar-toggle-btn > .drawer-icon {
+body.mlm-topbar-custom-icon-size:not(.mlm-topbar-autofit) #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon,
+body.mlm-topbar-custom-icon-size:not(.mlm-topbar-autofit) #top-settings-holder > .drawer > .mlm-topbar-toggle-btn > .drawer-icon {
     font-size: var(--mlm-host-topbar-icon-size) !important;
 }
 
-body.mlm-active.mlm-topbar-custom-height #top-bar,
-body.mlm-active.mlm-topbar-custom-height #top-settings-holder {
+body.mlm-topbar-custom-icon-size.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot > .drawer-toggle > .drawer-icon,
+body.mlm-topbar-custom-icon-size.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot > .mlm-topbar-toggle-btn > .drawer-icon,
+body.mlm-topbar-custom-icon-size.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot.drawer-icon,
+body.mlm-topbar-custom-icon-size.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot > .drawer-icon,
+body.mlm-topbar-custom-icon-size.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot > i {
+    font-size: min(var(--mlm-host-topbar-icon-size), var(--mlm-auto-topbar-safe-max, 999px)) !important;
+}
+
+body.mlm-active.mlm-topbar-custom-height #top-bar:not(:has(#top-settings-holder[data-mlm-tb-dir="col"])),
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder:not([data-mlm-tb-dir="col"]) {
     height: var(--mlm-host-topbar-height) !important;
     min-height: var(--mlm-host-topbar-height) !important;
 }
 
-body.mlm-active.mlm-topbar-custom-height #top-settings-holder > .drawer,
-body.mlm-active.mlm-topbar-custom-height #top-settings-holder > .drawer > .drawer-toggle,
-body.mlm-active.mlm-topbar-custom-height #top-settings-holder > .drawer > .mlm-topbar-toggle-btn {
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder:not([data-mlm-tb-dir="col"]) > .mlm-tb-slot,
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder:not([data-mlm-tb-dir="col"]) > .drawer,
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder:not([data-mlm-tb-dir="col"]) > .drawer > .drawer-toggle,
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder:not([data-mlm-tb-dir="col"]) > .drawer > .mlm-topbar-toggle-btn {
     height: var(--mlm-host-topbar-height) !important;
 }
 
-body.mlm-active.mlm-topbar-custom-height #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon,
-body.mlm-active.mlm-topbar-custom-height #top-settings-holder > .drawer > .mlm-topbar-toggle-btn > .drawer-icon {
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder:not([data-mlm-tb-dir="col"]) > .drawer > .drawer-toggle > .drawer-icon,
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder:not([data-mlm-tb-dir="col"]) > .drawer > .mlm-topbar-toggle-btn > .drawer-icon {
     height: var(--mlm-host-topbar-height) !important;
     line-height: var(--mlm-host-topbar-height) !important;
     display: inline-flex !important;
@@ -100,58 +109,87 @@ body.mlm-active.mlm-topbar-custom-height #top-settings-holder > .drawer > .mlm-t
     justify-content: center !important;
 }
 
-body.mlm-active.mlm-topbar-custom-height #top-settings-holder .drawer-content.openDrawer {
+body.mlm-active.mlm-topbar-custom-height #top-settings-holder:not([data-mlm-tb-dir="col"]) .drawer-content.openDrawer {
     top: var(--mlm-host-topbar-height) !important;
 }
 
-/* Auto-fit all top toolbar icons equally without overlap across any icon count (9, 10, 11, ...) on narrow viewports */
-@media screen and (max-width: 640px) {
-    body.mlm-active #top-settings-holder {
-        justify-content: space-between !important;
-        flex-wrap: nowrap !important;
-        overflow: visible !important;
-    }
+/* Universal equal-distribution & anti-overlap auto-fit across BOTH horizontal top bars (all widths) and vertical sidebars */
+body.mlm-topbar-autofit #top-settings-holder[data-mlm-tb-dir="row"] {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    gap: 0 !important;
+    overflow: visible !important;
+}
 
-    body.mlm-active #top-settings-holder > .drawer {
-        flex: 1 1 0 !important;
-        min-width: 0 !important;
-        width: auto !important;
-        display: flex !important;
-        justify-content: center !important;
-        align-items: center !important;
-    }
+body.mlm-topbar-autofit #top-settings-holder[data-mlm-tb-dir="row"] > .mlm-tb-slot {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    width: auto !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+}
 
-    body.mlm-active #top-settings-holder > .drawer > .drawer-toggle,
-    body.mlm-active #top-settings-holder > .drawer > .mlm-topbar-toggle-btn {
-        width: 100% !important;
-        height: 100% !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        min-width: 0 !important;
-        padding-left: 0 !important;
-        padding-right: 0 !important;
-    }
+body.mlm-topbar-autofit #top-settings-holder[data-mlm-tb-dir="col"] {
+    display: flex !important;
+    justify-content: space-around !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    gap: 0 !important;
+    overflow: visible !important;
+}
 
-    body.mlm-active #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon,
-    body.mlm-active #top-settings-holder > .drawer > .mlm-topbar-toggle-btn > .drawer-icon {
-        width: auto !important;
-        max-width: 100% !important;
-        min-width: 0 !important;
-        padding-left: 0 !important;
-        padding-right: 0 !important;
-        margin-left: 0 !important;
-        margin-right: 0 !important;
-        display: inline-flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        text-align: center !important;
-    }
+body.mlm-topbar-autofit #top-settings-holder[data-mlm-tb-dir="col"] > .mlm-tb-slot {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+}
 
-    body.mlm-active:not(.mlm-topbar-custom-icon-size) #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon,
-    body.mlm-active:not(.mlm-topbar-custom-icon-size) #top-settings-holder > .drawer > .mlm-topbar-toggle-btn > .drawer-icon {
-        font-size: var(--mlm-auto-topbar-icon-size, inherit) !important;
-    }
+body.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot > .drawer-toggle,
+body.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot > .mlm-topbar-toggle-btn {
+    width: 100% !important;
+    height: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+}
+
+body.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot > .drawer-toggle > .drawer-icon,
+body.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot > .mlm-topbar-toggle-btn > .drawer-icon,
+body.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot.drawer-icon,
+body.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot > .drawer-icon {
+    width: auto !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+}
+
+body.mlm-topbar-autofit:not(.mlm-topbar-custom-icon-size) #top-settings-holder[data-mlm-tb-autofit-fs="1"] > .mlm-tb-slot > .drawer-toggle > .drawer-icon,
+body.mlm-topbar-autofit:not(.mlm-topbar-custom-icon-size) #top-settings-holder[data-mlm-tb-autofit-fs="1"] > .mlm-tb-slot > .mlm-topbar-toggle-btn > .drawer-icon,
+body.mlm-topbar-autofit:not(.mlm-topbar-custom-icon-size) #top-settings-holder[data-mlm-tb-autofit-fs="1"] > .mlm-tb-slot.drawer-icon,
+body.mlm-topbar-autofit:not(.mlm-topbar-custom-icon-size) #top-settings-holder[data-mlm-tb-autofit-fs="1"] > .mlm-tb-slot > .drawer-icon,
+body.mlm-topbar-autofit:not(.mlm-topbar-custom-icon-size) #top-settings-holder[data-mlm-tb-autofit-fs="1"] > .mlm-tb-slot > i {
+    font-size: var(--mlm-auto-topbar-icon-size) !important;
 }
 
 /* ─── Drop-Down Floating Top Info Bar Panel ──────────────────────────────────── */

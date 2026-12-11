@@ -319,19 +319,21 @@ export const DEFAULTS = Object.freeze({
     notifierAlertForeground:   false,
     notifierFloatingBadge:     false,
 
-    // Module 13: Fused On-Demand Chat Top Info Bar (TopInfoBar) & Host Top Bar Sizing
+    // Module 13: Fused On-Demand Chat Top Info Bar (TopInfoBar) & Host Top Bar / Sidebar Auto-Fit
     topBarEnabled:             true,
+    topBarAutoFitEnabled:      true,      // evenly divide & auto-fit native top bar / vertical sidebar icons
     topBarButtonPos:           'end',     // 'end' | 'before_right_nav' | 'start'
     topBarMode:                'overlay', // 'overlay' | 'push'
-    topBarIconSize:            0,         // 0 = follow native size, 16..40 px
-    topBarHeight:              0,         // 0 = follow native height, 28..64 px
+    topBarIconSize:            0,         // 0 = auto-fit, 12..40 px (clamped against overlap when auto-fit is on)
+    topBarHeight:              0,         // 0 = follow native height, 24..64 px
     topBarShowSearch:          true,
     topBarRememberOpen:        false,
     topBarAutoCloseOutside:    true,
     topBarHideLegacy:          true,
 
-    // Luker regex slow-execution popup guard (auto-clicks built-in "Allow anyway")
+    // Luker regex slow-execution popup guard & mobile swipe-counter tap fix
     autoAllowSlowRegex:        true,
+    swipeCounterTapFixEnabled: true,
 
     // Full Config Save-Slot Presets (MLM + Media Background)
     configProfiles:            Object.freeze([]),
@@ -1459,6 +1461,13 @@ function injectSettingsPanelHtml() {
                     <div style="font-size:0.74em;opacity:0.72;line-height:1.4;margin-top:-2px;">
                         Luker 内置「始终允许」仅保存在内存中、刷新即失效；开启后会自动确认放行。若某条正则存在真实死循环回溯导致页面卡死，请关闭此项并优化该正则写法。
                     </div>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-swipe-tap-fix">
+                        <span>修复手机端点击 Swipe 数字打开选择界面（扩大热区、支持单击与防抖长按，不误触翻页）</span>
+                    </label>
+                    <div style="font-size:0.74em;opacity:0.72;line-height:1.4;margin-top:-2px;">
+                        修复酒馆原生 <code>addLongPressEvent</code> 在手机高分屏微抖动或系统选字下无法弹出 Swipe 选择界面的问题；回复有 2 条及以上 Swipe 时点按右下角数字即可打开。
+                    </div>
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-debug"><span>启用控制台调试日志</span></label>
                     <div class="mlm-reset-row" style="justify-content:flex-start;margin-top:4px;">
                         <button type="button" class="menu_button menu_button_icon" id="mlm-ripple-reset">
@@ -1531,7 +1540,11 @@ function injectSettingsPanelHtml() {
                             <option value="push">展开时顺势下推聊天区（不遮挡最上方文字）</option>
                         </select>
                     </div>
-                    ${renderSlider('mlm-topbar-icon-size', '顶部工具栏图标大小（0 = 自动适配不重叠，手调可覆盖）', 0, 40, 0.5, 'px')}
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-topbar-autofit">
+                        <span>原生顶栏 / 竖排侧边栏图标自动等分与防重叠缩放（兼容电脑与手机、第三方扩展新增图标自动平分）</span>
+                    </label>
+                    ${renderSlider('mlm-topbar-icon-size', '顶部工具栏图标大小（0 = 全自动适配，手动设置时仍防重叠裁边）', 0, 40, 0.5, 'px')}
                     ${renderSlider('mlm-topbar-height', '顶部工具栏整体高度（0 = 原生默认，同步更新主页避让距离）', 0, 64, 1, 'px')}
                     <label class="checkbox_label flexGap5">
                         <input type="checkbox" id="mlm-topbar-show-search">
@@ -1636,11 +1649,13 @@ const BOOL_BINDINGS = [
     ['#mlm-feather-user-left',        'featherUserLeft'],
     ['#mlm-feather-user-right',       'featherUserRight'],
     ['#mlm-topbar-enabled',           'topBarEnabled'],
+    ['#mlm-topbar-autofit',           'topBarAutoFitEnabled'],
     ['#mlm-topbar-show-search',       'topBarShowSearch'],
     ['#mlm-topbar-autoclose',         'topBarAutoCloseOutside'],
     ['#mlm-topbar-remember-open',     'topBarRememberOpen'],
     ['#mlm-topbar-hide-legacy',       'topBarHideLegacy'],
     ['#mlm-auto-allow-slow-regex',    'autoAllowSlowRegex'],
+    ['#mlm-swipe-tap-fix',            'swipeCounterTapFixEnabled'],
 ];
 
 const ACTION_CONTROL_KEYS = new Set([

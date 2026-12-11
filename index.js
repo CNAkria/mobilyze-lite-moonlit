@@ -19,6 +19,7 @@ import { activateSmoothCaret, deactivateSmoothCaret }                           
 import { activateLukerNotifier, deactivateLukerNotifier }                                                                  from './luker-notifier.js';
 import { activateMediaBackground, deactivateMediaBackground }                                                              from './media-background.js';
 import { activateTopBar, deactivateTopBar, refreshTopBarOffset, ensureHostTopBarChildObserver }                            from './top-bar.js';
+import { activateSwipePickerFix, deactivateSwipePickerFix }                                                                from './swipe-picker-fix.js';
 import { closeFontGalleryModal }                                                                                           from './font-gallery.js';
 import { initFontManager, resolveFontValueToCss, isFontStoreHydrated, setActiveFontVaultRepo }                             from './font-manager.js';
 import { initModelBadges, isModelIconStoreHydrated }                                                                       from './model-badge.js';
@@ -60,9 +61,11 @@ const CLASS_FONT_MODEL     = 'mlm-font-model-on';
 const CLASS_FONT_TYPING    = 'mlm-font-typing-on';
 const CLASS_FONT_BODY      = 'mlm-font-body-on';
 const CLASS_FONT_PH         = 'mlm-font-placeholder-on';
-const CLASS_TB_CUSTOM_ICON  = 'mlm-topbar-custom-icon-size';
-const CLASS_TB_CUSTOM_H     = 'mlm-topbar-custom-height';
-const CLASS_AUTO_ALLOW_RE   = 'mlm-auto-allow-slow-regex';
+const CLASS_TB_AUTOFIT        = 'mlm-topbar-autofit';
+const CLASS_TB_CUSTOM_ICON    = 'mlm-topbar-custom-icon-size';
+const CLASS_TB_CUSTOM_H       = 'mlm-topbar-custom-height';
+const CLASS_AUTO_ALLOW_RE     = 'mlm-auto-allow-slow-regex';
+const CLASS_SWIPE_TAP_FIX     = 'mlm-swipe-tap-fix';
 
 const ALL_MANAGED_CLASSES = [
     CLASS_ACTIVE,
@@ -101,9 +104,11 @@ const ALL_MANAGED_CLASSES = [
     CLASS_FONT_TYPING,
     CLASS_FONT_BODY,
     CLASS_FONT_PH,
+    CLASS_TB_AUTOFIT,
     CLASS_TB_CUSTOM_ICON,
     CLASS_TB_CUSTOM_H,
     CLASS_AUTO_ALLOW_RE,
+    CLASS_SWIPE_TAP_FIX,
 ];
 
 const WIDTH_BREAKPOINT = 1000;
@@ -568,9 +573,11 @@ function computeExpectedBodyClasses(settings) {
         [CLASS_FONT_TYPING]:    layoutOn && !!resolveFontValueToCss(settings.fontTyping, repoSlug),
         [CLASS_FONT_BODY]:      layoutOn && !!resolveFontValueToCss(settings.fontBody, repoSlug),
         [CLASS_FONT_PH]:        layoutOn && !!resolveFontValueToCss(settings.fontPlaceholder, repoSlug),
+        [CLASS_TB_AUTOFIT]:     !_disabledByHook && !!settings.enabled && settings.topBarAutoFitEnabled !== false,
         [CLASS_TB_CUSTOM_ICON]: !_disabledByHook && !!settings.enabled && clampNumber(settings.topBarIconSize, 0, 40, 0) >= 12,
         [CLASS_TB_CUSTOM_H]:    !_disabledByHook && !!settings.enabled && clampNumber(settings.topBarHeight, 0, 64, 0) >= 24,
         [CLASS_AUTO_ALLOW_RE]:  !_disabledByHook && !!settings.enabled && !!settings.autoAllowSlowRegex,
+        [CLASS_SWIPE_TAP_FIX]:  !_disabledByHook && !!settings.enabled && settings.swipeCounterTapFixEnabled !== false,
     };
 }
 
@@ -721,7 +728,12 @@ function syncModules(settings) {
         refreshTopBarOffset();
     }
 
-    ensureHostTopBarChildObserver(active);
+    ensureHostTopBarChildObserver(active && settings.topBarAutoFitEnabled !== false);
+    if (active && settings.swipeCounterTapFixEnabled !== false) {
+        activateSwipePickerFix();
+    } else {
+        deactivateSwipePickerFix();
+    }
     syncSlowRegexAutoAllow(active && !!settings.autoAllowSlowRegex);
 }
 
@@ -929,7 +941,7 @@ async function bootstrap() {
         syncSettingsDrawerUI();
         syncAll();
     }
-    log(MODULE, 'Extension v1.5.2 modular visual engine initialized');
+    log(MODULE, 'Extension v1.5.3 modular visual engine initialized');
 }
 
 export function onEnable() {
@@ -977,6 +989,7 @@ export function onDisable() {
     deactivateMediaBackground();
     deactivateTopBar();
     ensureHostTopBarChildObserver(false);
+    deactivateSwipePickerFix();
     syncSlowRegexAutoAllow(false);
     closeFontGalleryModal();
 }
