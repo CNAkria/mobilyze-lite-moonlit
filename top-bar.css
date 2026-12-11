@@ -104,15 +104,15 @@ body.mlm-active.mlm-topbar-custom-height #top-settings-holder .drawer-content.op
     top: var(--mlm-host-topbar-height) !important;
 }
 
-/* Keep all 10 top toolbar slots aligned inside narrow phone viewports without forcing icon shrink */
-@media screen and (max-width: 560px) {
-    body.mlm-active.mlm-topbar-enabled #top-settings-holder {
+/* Auto-fit all top toolbar icons equally without overlap across any icon count (9, 10, 11, ...) on narrow viewports */
+@media screen and (max-width: 640px) {
+    body.mlm-active #top-settings-holder {
         justify-content: space-between !important;
         flex-wrap: nowrap !important;
         overflow: visible !important;
     }
 
-    body.mlm-active.mlm-topbar-enabled #top-settings-holder > .drawer {
+    body.mlm-active #top-settings-holder > .drawer {
         flex: 1 1 0 !important;
         min-width: 0 !important;
         width: auto !important;
@@ -121,25 +121,36 @@ body.mlm-active.mlm-topbar-custom-height #top-settings-holder .drawer-content.op
         align-items: center !important;
     }
 
-    body.mlm-active.mlm-topbar-enabled #top-settings-holder > .drawer > .drawer-toggle,
-    body.mlm-active.mlm-topbar-enabled #top-settings-holder > .drawer > .mlm-topbar-toggle-btn {
+    body.mlm-active #top-settings-holder > .drawer > .drawer-toggle,
+    body.mlm-active #top-settings-holder > .drawer > .mlm-topbar-toggle-btn {
         width: 100% !important;
         height: 100% !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
         min-width: 0 !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
     }
 
-    body.mlm-active.mlm-topbar-enabled #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon,
-    body.mlm-active.mlm-topbar-enabled #top-settings-holder > .drawer > .mlm-topbar-toggle-btn > .drawer-icon {
-        width: 100% !important;
+    body.mlm-active #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon,
+    body.mlm-active #top-settings-holder > .drawer > .mlm-topbar-toggle-btn > .drawer-icon {
+        width: auto !important;
+        max-width: 100% !important;
         min-width: 0 !important;
         padding-left: 0 !important;
         padding-right: 0 !important;
         margin-left: 0 !important;
         margin-right: 0 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
         text-align: center !important;
+    }
+
+    body.mlm-active:not(.mlm-topbar-custom-icon-size) #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon,
+    body.mlm-active:not(.mlm-topbar-custom-icon-size) #top-settings-holder > .drawer > .mlm-topbar-toggle-btn > .drawer-icon {
+        font-size: var(--mlm-auto-topbar-icon-size, inherit) !important;
     }
 }
 

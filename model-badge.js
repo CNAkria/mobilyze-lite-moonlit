@@ -623,8 +623,15 @@ export function getBundledLobeIcons() {
 }
 
 export function searchLobeIcons(query = '', filterMode = 'all', limit = 120) {
+    return searchLobeIconsPaged(query, filterMode, 0, limit).items;
+}
+
+export function searchLobeIconsPaged(query = '', filterMode = 'all', offset = 0, limit = 60) {
     const q = String(query || '').trim().toLowerCase();
-    const out = [];
+    const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
+    const safeLimit = Math.max(12, Math.min(200, Math.floor(Number(limit) || 60)));
+    const bundledMatches = [];
+    const onlineMatches = [];
     for (const item of _lobeMap.values()) {
         if (filterMode === 'color' && !item.isColor) continue;
         if (filterMode === 'mono' && item.isColor) continue;
@@ -632,14 +639,18 @@ export function searchLobeIcons(query = '', filterMode = 'all', limit = 120) {
         if (q) {
             const hay = `${item.brandTitle} ${item.slug} ${item.zhAliases}`.toLowerCase();
             if (!hay.includes(q)) continue;
-        } else if (!item.bundled && filterMode === 'all') {
-            // When search box is empty, show the 127 bundled mainstream icons first for instant offline rendering
-            continue;
         }
-        out.push(item);
-        if (out.length >= limit) break;
+        if (item.bundled) bundledMatches.push(item);
+        else onlineMatches.push(item);
     }
-    return out;
+    const all = bundledMatches.concat(onlineMatches);
+    const items = all.slice(safeOffset, safeOffset + safeLimit);
+    return {
+        items,
+        totalMatched: all.length,
+        totalCount: _lobeMap.size,
+        hasMore: safeOffset + items.length < all.length,
+    };
 }
 
 function normalizeFetchedLobeSvg(rawSvg, isColor) {

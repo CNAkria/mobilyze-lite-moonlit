@@ -45,7 +45,7 @@ import {
     removeCustomModelIcon,
     resolveModelIconSpec,
     getBundledLobeIcons,
-    searchLobeIcons,
+    searchLobeIconsPaged,
     ensureLobeIconCached,
     searchRemoteIconSource,
     ensureExternalIconCached,
@@ -342,6 +342,21 @@ let _panelObserver = null;
 let _callbacks = { onToggle: null, onDebugToggle: null, onSync: null };
 let _iconSearchTimer = null;
 let _iconRenderSeq = 0;
+const ICON_PAGE_SIZE = 60;
+let _iconBrowseState = {
+    seq: 0,
+    sourceId: 'lobe',
+    query: '',
+    filterMode: 'all',
+    tintHex: '',
+    offset: 0,
+    loadedCount: 0,
+    totalMatched: 0,
+    totalCount: 0,
+    hasMore: false,
+    loading: false,
+    queryUsed: '',
+};
 
 function getHostContext() {
     return globalThis.SillyTavern?.getContext?.() ?? null;
@@ -1516,7 +1531,7 @@ function injectSettingsPanelHtml() {
                             <option value="push">展开时顺势下推聊天区（不遮挡最上方文字）</option>
                         </select>
                     </div>
-                    ${renderSlider('mlm-topbar-icon-size', '顶部工具栏图标大小（0 = 原生默认，关闭上方按钮亦可独立调节）', 0, 40, 0.5, 'px')}
+                    ${renderSlider('mlm-topbar-icon-size', '顶部工具栏图标大小（0 = 自动适配不重叠，手调可覆盖）', 0, 40, 0.5, 'px')}
                     ${renderSlider('mlm-topbar-height', '顶部工具栏整体高度（0 = 原生默认，同步更新主页避让距离）', 0, 64, 1, 'px')}
                     <label class="checkbox_label flexGap5">
                         <input type="checkbox" id="mlm-topbar-show-search">
@@ -2013,8 +2028,26 @@ function refreshModelBadgeControls(settings) {
 
     const pickerBox = document.getElementById('mlm-lobe-picker-box');
     if (pickerBox?.open) {
-        void renderLobePickerGrid(settings);
+        const grid = document.getElementById('mlm-lobe-grid');
+        const curSourceId = document.getElementById('mlm-icon-source')?.value || 'lobe';
+        const curTintHex = resolvePickerTintHex(settings, getIconSourceMeta(curSourceId));
+        if (grid && grid.querySelector('[data-icon-id]') && _iconBrowseState.sourceId === curSourceId && _iconBrowseState.tintHex === curTintHex) {
+            highlightActiveIconTile(settings.modelIconId);
+        } else {
+            void renderLobePickerGrid(settings);
+        }
     }
+}
+
+function highlightActiveIconTile(activeIconId) {
+    const grid = document.getElementById('mlm-lobe-grid');
+    if (!grid) return;
+    const target = String(activeIconId || '');
+    grid.querySelectorAll('button[data-icon-id]').forEach(btn => {
+        const isAct = btn.dataset.iconId === target;
+        btn.style.background = isAct ? 'rgba(139,92,246,0.26)' : 'rgba(15,23,42,0.65)';
+        btn.style.borderColor = isAct ? '#a855f7' : 'rgba(148,163,184,0.18)';
+    });
 }
 
 function syncModelPresetActiveChips(settings) {
@@ -2061,6 +2094,7 @@ function syncIconHubToolbarUi() {
 function createIconTileButton(entry, isActive, onPick) {
     const btn = document.createElement('button');
     btn.type = 'button';
+    if (entry.id) btn.dataset.iconId = entry.id;
     btn.title = entry.subtitle ? `${entry.title} (${entry.subtitle})` : entry.title;
     btn.style.cssText = `display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;border-radius:6px;cursor:pointer;background:${isActive ? 'rgba(139,92,246,0.26)' : 'rgba(15,23,42,0.65)'};border:1px solid ${isActive ? '#a855f7' : 'rgba(148,163,184,0.18)'};color:#e2e8f0;min-width:0;`;
     const img = document.createElement('img');
@@ -2084,85 +2118,119 @@ function createIconTileButton(entry, isActive, onPick) {
     return btn;
 }
 
-async function renderLobePickerGrid(settings) {
+function updateIconGridFooterAndStatus() {
     const grid = document.getElementById('mlm-lobe-grid');
-    if (!grid) return;
-    syncIconHubToolbarUi();
     const statusEl = document.getElementById('mlm-icon-hub-status');
-    const sourceId = document.getElementById('mlm-icon-source')?.value || 'lobe';
-    const meta = getIconSourceMeta(sourceId);
-    const q = document.getElementById('mlm-lobe-search')?.value || '';
-    const flt = document.getElementById('mlm-lobe-filter')?.value || 'all';
-    const base = getExtensionBaseUrl();
-    const reqSeq = ++_iconRenderSeq;
+    const st = _iconBrowseState;
+    if (!grid) return;
 
-    if (sourceId === 'lobe') {
-        const lobeFilter = (flt === 'color' || flt === 'mono' || flt === 'offline') ? flt : 'all';
-        const items = searchLobeIcons(q, lobeFilter, 120);
-        grid.textContent = '';
-        if (statusEl) {
-            statusEl.textContent = q.trim()
-                ? `LobeHub 匹配 ${items.length} 枚（点选冷门图标自动转存离线缓存）`
-                : `LobeHub 显示 ${items.length} 枚（内置 127 枚离线秒开，输入关键词检索全库 597 枚）`;
-        }
-        if (!items.length) {
-            grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.65;padding:12px 0;">未找到匹配的 LobeHub 图标</div>';
-            return;
-        }
-        const frag = document.createDocumentFragment();
-        for (const item of items) {
-            const id = 'lobe:' + item.slug;
-            const spec = resolveModelIconSpec(id);
-            frag.appendChild(createIconTileButton({
-                title: item.brandTitle,
-                subtitle: item.slug,
-                previewUrl: item.bundled ? `${base}/icons/lobehub/${item.slug}.svg` : spec.src,
-                fallbackUrl: spec.fallbackSrc,
-                tintCss: !item.bundled ? spec.tintCss : '',
-            }, settings.modelIconId === id, async () => {
-                const finalId = await ensureLobeIconCached(item.slug);
-                const s = getSettings();
-                s.modelIconId = finalId;
-                if (!String(s.modelCustomName || '').trim()) {
-                    s.modelCustomName = item.brandTitle;
-                }
-                saveSettings();
-                refreshModelBadgeControls(s);
-                if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
-            }));
-        }
-        grid.appendChild(frag);
-        return;
-    }
+    grid.querySelector('.mlm-icon-loadmore-row')?.remove();
 
-    const tintHex = resolvePickerTintHex(settings, meta);
+    const meta = getIconSourceMeta(st.sourceId);
     if (statusEl) {
-        statusEl.textContent = meta.remoteSearch
-            ? `正在通过 Iconify 实时检索「${q.trim() || 'star'}」...`
-            : `正在加载 ${meta.label} 索引（首次拉取后自动本地缓存 7 天）...`;
+        if (st.sourceId === 'lobe') {
+            statusEl.textContent = st.query.trim()
+                ? `LobeHub 匹配 ${st.totalMatched} 枚 · 已加载 ${st.loadedCount} 枚${st.hasMore ? '（下滑自动续载）' : ''}`
+                : `LobeHub 全库 ${st.totalCount} 枚（前 127 枚离线）· 已加载 ${st.loadedCount} / ${st.totalMatched} 枚${st.hasMore ? '（下滑自动续载）' : ''}`;
+        } else if (meta.remoteSearch) {
+            statusEl.textContent = `Iconify「${st.queryUsed}」共 ${st.totalMatched.toLocaleString()} 枚 · 已加载 ${st.loadedCount} 枚${st.hasMore ? '（下滑自动续载）' : ''}`;
+        } else {
+            const tintNote = st.tintHex ? ` · 染色 #${st.tintHex}` : '';
+            statusEl.textContent = `索引就绪（全库 ${st.totalCount.toLocaleString()} 枚）· 已加载 ${st.loadedCount} / ${st.totalMatched.toLocaleString()} 枚${tintNote}${st.hasMore ? '（下滑自动续载）' : ''}`;
+        }
     }
-    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.7;padding:16px 0;"><i class="fa-solid fa-spinner fa-spin"></i> 加载图标目录...</div>';
+
+    if (st.loadedCount === 0) return;
+
+    const footer = document.createElement('div');
+    footer.className = 'mlm-icon-loadmore-row';
+    footer.style.cssText = 'grid-column:1/-1;display:flex;justify-content:center;align-items:center;padding:6px 2px 2px;';
+
+    if (st.hasMore) {
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'menu_button';
+        moreBtn.style.cssText = 'font-size:11px;padding:4px 10px;opacity:0.9;';
+        moreBtn.textContent = st.loading
+            ? '正在加载下一批图标...'
+            : `下滑自动续载 · 或点此加载更多 (${st.loadedCount} / ${st.totalMatched.toLocaleString()})`;
+        moreBtn.disabled = st.loading;
+        moreBtn.addEventListener('click', () => void appendNextIconPage());
+        footer.appendChild(moreBtn);
+    } else {
+        const endSpan = document.createElement('span');
+        endSpan.style.cssText = 'font-size:10.5px;opacity:0.55;';
+        endSpan.textContent = `已加载全部 ${st.loadedCount.toLocaleString()} 枚图标`;
+        footer.appendChild(endSpan);
+    }
+    grid.appendChild(footer);
+}
+
+async function appendNextIconPage() {
+    const grid = document.getElementById('mlm-lobe-grid');
+    const st = _iconBrowseState;
+    if (!grid || st.loading || !st.hasMore) return;
+
+    const reqSeq = st.seq;
+    st.loading = true;
+    updateIconGridFooterAndStatus();
+
+    const settings = getSettings();
+    const base = getExtensionBaseUrl();
+    const statusEl = document.getElementById('mlm-icon-hub-status');
 
     try {
-        const res = await searchRemoteIconSource(sourceId, {
-            query: q,
-            filterMode: flt,
-            tintHex,
-            limit: 72,
+        if (st.sourceId === 'lobe') {
+            const lobeFilter = (st.filterMode === 'color' || st.filterMode === 'mono' || st.filterMode === 'offline')
+                ? st.filterMode
+                : 'all';
+            const res = searchLobeIconsPaged(st.query, lobeFilter, st.offset, ICON_PAGE_SIZE);
+            if (reqSeq !== _iconRenderSeq) return;
+            const frag = document.createDocumentFragment();
+            for (const item of res.items) {
+                const id = 'lobe:' + item.slug;
+                const spec = resolveModelIconSpec(id);
+                frag.appendChild(createIconTileButton({
+                    id,
+                    title: item.brandTitle,
+                    subtitle: item.slug,
+                    previewUrl: item.bundled ? `${base}/icons/lobehub/${item.slug}.svg` : spec.src,
+                    fallbackUrl: spec.fallbackSrc,
+                    tintCss: !item.bundled ? spec.tintCss : '',
+                }, settings.modelIconId === id, async () => {
+                    const finalId = await ensureLobeIconCached(item.slug);
+                    const s = getSettings();
+                    s.modelIconId = finalId;
+                    if (!String(s.modelCustomName || '').trim()) {
+                        s.modelCustomName = item.brandTitle;
+                    }
+                    saveSettings();
+                    refreshModelBadgeControls(s);
+                    if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
+                }));
+            }
+            grid.querySelector('.mlm-icon-loadmore-row')?.remove();
+            grid.appendChild(frag);
+            st.offset += res.items.length;
+            st.loadedCount += res.items.length;
+            st.totalMatched = res.totalMatched;
+            st.totalCount = res.totalCount;
+            st.hasMore = res.hasMore;
+            st.loading = false;
+            updateIconGridFooterAndStatus();
+            return;
+        }
+
+        const res = await searchRemoteIconSource(st.sourceId, {
+            query: st.query,
+            filterMode: st.filterMode,
+            tintHex: st.tintHex,
+            offset: st.offset,
+            limit: ICON_PAGE_SIZE,
             extBaseUrl: base,
         });
         if (reqSeq !== _iconRenderSeq) return;
         const items = res.items || [];
-        grid.textContent = '';
-        if (statusEl) {
-            statusEl.textContent = meta.remoteSearch
-                ? `Iconify「${res.queryUsed}」返回 ${items.length} 枚结果（点选自动清洗并离线缓存）`
-                : `索引就绪（共 ${res.totalCount.toLocaleString()} 枚）· 当前展示 ${items.length} 枚${tintHex ? ` · 染色 #${tintHex}` : ''}`;
-        }
-        if (!items.length) {
-            grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.65;padding:14px 0;">未找到匹配图标，可尝试英文关键词、切换样式或改用 Iconify 全网聚合</div>';
-            return;
-        }
         const frag = document.createDocumentFragment();
         for (const item of items) {
             frag.appendChild(createIconTileButton(item, settings.modelIconId === item.id, async (btnEl) => {
@@ -2189,11 +2257,71 @@ async function renderLobePickerGrid(settings) {
                 }
             }));
         }
+        grid.querySelector('.mlm-icon-loadmore-row')?.remove();
         grid.appendChild(frag);
+        st.offset += items.length;
+        st.loadedCount += items.length;
+        st.totalMatched = res.totalMatched ?? st.loadedCount;
+        st.totalCount = res.totalCount ?? st.totalMatched;
+        st.hasMore = Boolean(res.hasMore);
+        if (res.queryUsed) st.queryUsed = res.queryUsed;
+        st.loading = false;
+        updateIconGridFooterAndStatus();
     } catch (err) {
         if (reqSeq !== _iconRenderSeq) return;
-        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;color:#fca5a5;padding:12px 6px;">目录加载失败，请检查手机网络后点「刷新索引」，或切换到其他图标源 / 使用网址抓取图标。</div>';
+        st.loading = false;
+        if (st.loadedCount === 0) {
+            grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;color:#fca5a5;padding:12px 6px;">目录加载失败，请检查手机网络后点「刷新索引」，或切换到其他图标源 / 使用网址抓取图标。</div>';
+        } else {
+            updateIconGridFooterAndStatus();
+        }
         if (statusEl) statusEl.textContent = `加载失败：${err?.message || err}`;
+    }
+}
+
+async function renderLobePickerGrid(settings) {
+    const grid = document.getElementById('mlm-lobe-grid');
+    if (!grid) return;
+    syncIconHubToolbarUi();
+    const statusEl = document.getElementById('mlm-icon-hub-status');
+    const sourceId = document.getElementById('mlm-icon-source')?.value || 'lobe';
+    const meta = getIconSourceMeta(sourceId);
+    const q = document.getElementById('mlm-lobe-search')?.value || '';
+    const flt = document.getElementById('mlm-lobe-filter')?.value || 'all';
+    const tintHex = resolvePickerTintHex(settings, meta);
+    const reqSeq = ++_iconRenderSeq;
+
+    _iconBrowseState = {
+        seq: reqSeq,
+        sourceId,
+        query: q,
+        filterMode: flt,
+        tintHex,
+        offset: 0,
+        loadedCount: 0,
+        totalMatched: 0,
+        totalCount: 0,
+        hasMore: true,
+        loading: false,
+        queryUsed: q.trim() || 'star',
+    };
+
+    grid.scrollTop = 0;
+    grid.textContent = '';
+
+    if (sourceId !== 'lobe') {
+        if (statusEl) {
+            statusEl.textContent = meta.remoteSearch
+                ? `正在通过 Iconify 实时检索「${q.trim() || 'star'}」...`
+                : `正在加载 ${meta.label} 索引（首次拉取后自动本地缓存 7 天）...`;
+        }
+        grid.innerHTML = '<div class="mlm-icon-loadmore-row" style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.7;padding:16px 0;"><i class="fa-solid fa-spinner fa-spin"></i> 加载图标目录...</div>';
+    }
+
+    await appendNextIconPage();
+    if (reqSeq !== _iconRenderSeq) return;
+    if (_iconBrowseState.loadedCount === 0 && !grid.querySelector('.mlm-icon-loadmore-row')) {
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.65;padding:14px 0;">未找到匹配图标，可尝试英文关键词、切换样式或改用 Iconify 全网聚合</div>';
     }
 }
 
@@ -2387,9 +2515,8 @@ function refreshLeftMenuVisControls(settings) {
 }
 
 function formatSpecialRangeLabel(key, val, unit, dec) {
-    if ((key === 'topBarIconSize' || key === 'topBarHeight') && val === 0) return '原生默认';
-    if (key === 'topBarIconSize' && val > 0 && val < 12) return '原生默认';
-    if (key === 'topBarHeight' && val > 0 && val < 24) return '原生默认';
+    if (key === 'topBarIconSize' && val < 12) return '自动适配';
+    if (key === 'topBarHeight' && val < 24) return '原生默认';
     if (key === 'nameFontSize' && val === 0) return '默认';
     if (key === 'hazardSpeed' && val === 0) return '静止';
     if ((key === 'rippleAvatarHeight' || key === 'rippleAvatarMobileHeight' || key === 'headerCardHeight') && val === 0) {
@@ -2942,6 +3069,16 @@ function bindSettingsPanelListeners() {
                 s.inputPlaceholderStyleEnabled = true;
                 $('#mlm-input-ph-style-enabled').prop('checked', true);
             }
+            if (key === 'modelGlowColor' || key === 'modelTextColor') {
+                const pickerBox = document.getElementById('mlm-lobe-picker-box');
+                if (pickerBox?.open) {
+                    const curSourceId = document.getElementById('mlm-icon-source')?.value || 'lobe';
+                    const nextTintHex = resolvePickerTintHex(s, getIconSourceMeta(curSourceId));
+                    if (nextTintHex !== _iconBrowseState.tintHex) {
+                        scheduleIconPickerRender(false);
+                    }
+                }
+            }
             notifySync();
         }).on('change', saveSettings);
     }
@@ -3115,6 +3252,13 @@ function bindSettingsPanelListeners() {
             scheduleIconPickerRender(true);
         }
     });
+    const iconGridEl = document.getElementById('mlm-lobe-grid');
+    iconGridEl?.addEventListener('scroll', () => {
+        if (!_iconBrowseState.hasMore || _iconBrowseState.loading) return;
+        if (iconGridEl.scrollTop + iconGridEl.clientHeight >= iconGridEl.scrollHeight - 140) {
+            void appendNextIconPage();
+        }
+    }, { passive: true });
     $('#mlm-icon-source').on('change', () => scheduleIconPickerRender(true));
     $('#mlm-lobe-search').on('input', () => scheduleIconPickerRender(false));
     $('#mlm-lobe-filter').on('change', () => scheduleIconPickerRender(true));

@@ -89,6 +89,7 @@ let _catalogDbPromise = null;
 const _memCatalog = new Map();
 const _inflightCatalog = new Map();
 const _iconifySearchCache = new Map();
+let _lastMatchCache = { key: '', rows: [] };
 
 export function getIconSourceMeta(sourceId) {
     return ICON_SOURCE_MAP.get(sourceId) || ICON_SOURCES[0];
@@ -285,6 +286,7 @@ async function writeCachedCatalog(sourceId, items) {
 export async function clearRemoteIconCatalogCache() {
     _memCatalog.clear();
     _iconifySearchCache.clear();
+    _lastMatchCache = { key: '', rows: [] };
     try {
         const db = await openCatalogDb();
         await new Promise((resolve, reject) => {
@@ -685,7 +687,7 @@ function scoreMatch(slugLower, hayLower, terms) {
     return best;
 }
 
-function pickTopMatches(list, limit, getFields) {
+function rankAllMatches(list, getFields) {
     const scored = [];
     for (let i = 0; i < list.length; i++) {
         const entry = getFields(list[i]);
@@ -693,43 +695,57 @@ function pickTopMatches(list, limit, getFields) {
         scored.push(entry);
     }
     scored.sort((a, b) => (b.score - a.score) || (a.title.length - b.title.length) || a.title.localeCompare(b.title));
-    return scored.slice(0, limit);
+    return scored;
 }
 
-function makeSimpleItems(sourceId, names, query, filterMode, tintHex, limit) {
-    const terms = expandSearchTerms(query);
-    let chosen;
-    if (terms.length === 0) {
-        const featured = FEATURED_DEFAULT_SLUGS[sourceId] || [];
-        if (featured.length > 0) {
+function getOrBuildMatchedRows(cacheKey, builder) {
+    if (_lastMatchCache.key === cacheKey) {
+        return _lastMatchCache.rows;
+    }
+    const rows = builder();
+    _lastMatchCache = { key: cacheKey, rows };
+    return rows;
+}
+
+function makeSimpleItemsPaged(sourceId, names, query, filterMode, tintHex, offset, limit) {
+    const cacheKey = `${sourceId}|${query.trim().toLowerCase()}|${filterMode}|${names.length}`;
+    const matched = getOrBuildMatchedRows(cacheKey, () => {
+        const terms = expandSearchTerms(query);
+        const matchesFilter = (slug) => {
+            if (filterMode === 'light' && !slug.endsWith('-light')) return false;
+            if (filterMode === 'dark' && !slug.endsWith('-dark')) return false;
+            return true;
+        };
+        if (terms.length === 0) {
+            const featured = FEATURED_DEFAULT_SLUGS[sourceId] || [];
             const nameSet = new Set(names);
-            const list = featured.filter(s => nameSet.has(s));
-            if (list.length < Math.min(48, limit)) {
-                const seen = new Set(list);
-                for (const n of names) {
-                    if (seen.has(n)) continue;
-                    list.push(n);
-                    if (list.length >= Math.min(60, limit)) break;
+            const ordered = [];
+            const seen = new Set();
+            for (const f of featured) {
+                if (nameSet.has(f) && matchesFilter(f) && !seen.has(f)) {
+                    ordered.push(f);
+                    seen.add(f);
                 }
             }
-            chosen = list;
-        } else {
-            chosen = names.slice(0, Math.min(72, limit));
+            for (const n of names) {
+                if (!seen.has(n) && matchesFilter(n)) {
+                    ordered.push(n);
+                }
+            }
+            return ordered;
         }
-    } else {
-        const hits = pickTopMatches(names, limit, (slug) => {
-            if (filterMode === 'light' && !slug.endsWith('-light')) return null;
-            if (filterMode === 'dark' && !slug.endsWith('-dark')) return null;
+        return rankAllMatches(names, (slug) => {
+            if (!matchesFilter(slug)) return null;
             const low = slug.toLowerCase();
             const score = scoreMatch(low, low, terms);
             if (!score) return null;
             return { slug, title: slug, score };
-        });
-        chosen = hits.map(h => h.slug);
-    }
+        }).map(h => h.slug);
+    });
 
+    const slice = matched.slice(offset, offset + limit);
     const hexSuffix = tintHex && ICON_SOURCE_MAP.get(sourceId)?.tintable ? `@${tintHex}` : '';
-    return chosen.map(slug => {
+    const items = slice.map(slug => {
         const id = `ext:${sourceId}:${slug}${hexSuffix}`;
         const spec = resolveExternalIconSpec(id, '');
         return {
@@ -743,29 +759,39 @@ function makeSimpleItems(sourceId, names, query, filterMode, tintHex, limit) {
             tintHex: spec.tintHex,
         };
     });
+    return {
+        items,
+        totalMatched: matched.length,
+        hasMore: offset + items.length < matched.length,
+    };
 }
 
 export async function searchRemoteIconSource(sourceId, options = {}) {
-    const { query = '', filterMode = 'all', tintHex = '', limit = 72, extBaseUrl = '' } = options;
+    const { query = '', filterMode = 'all', tintHex = '', offset = 0, limit = 60, extBaseUrl = '' } = options;
     const cleanHex = normalizeHex6(tintHex);
+    const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
+    const safeLimit = Math.max(12, Math.min(200, Math.floor(Number(limit) || 60)));
 
     if (sourceId === 'iconify') {
         const terms = expandSearchTerms(query);
         const searchKey = (terms.find(t => /^[a-z0-9_-]+$/i.test(t)) || String(query || '').trim() || 'star');
-        const cacheKey = `${searchKey}|${limit}`;
-        let iconNames = _iconifySearchCache.get(cacheKey);
-        if (!iconNames) {
-            const url = `https://api.iconify.design/search?query=${encodeURIComponent(searchKey)}&limit=${Math.min(80, limit)}`;
+        let cached = _iconifySearchCache.get(searchKey);
+        if (!cached) {
+            // Public api.iconify.design clamps limit to its server ceiling (128) and rejects start >= limit.
+            // Fetch the full server-permitted result set once per query and paginate locally in slices.
+            const url = `https://api.iconify.design/search?query=${encodeURIComponent(searchKey)}&limit=999`;
             const resp = await fetchWithTimeout(url, 12000);
             const data = await resp.json();
-            iconNames = Array.isArray(data?.icons) ? data.icons : [];
-            if (_iconifySearchCache.size > 40) {
+            const icons = Array.isArray(data?.icons) ? data.icons : [];
+            cached = { icons, total: icons.length };
+            if (_iconifySearchCache.size > 60) {
                 const firstKey = _iconifySearchCache.keys().next().value;
                 _iconifySearchCache.delete(firstKey);
             }
-            _iconifySearchCache.set(cacheKey, iconNames);
+            _iconifySearchCache.set(searchKey, cached);
         }
-        const items = iconNames.map(full => {
+        const pageSlice = cached.icons.slice(safeOffset, safeOffset + safeLimit);
+        const items = pageSlice.map(full => {
             const pathKey = String(full).replace(':', '/');
             const colorPart = cleanHex ? `@${cleanHex}` : '';
             const id = `ext:iconify:${pathKey}${colorPart}`;
@@ -782,18 +808,25 @@ export async function searchRemoteIconSource(sourceId, options = {}) {
                 tintHex: cleanHex,
             };
         });
-        return { items, totalCount: iconNames.length, queryUsed: searchKey };
+        return {
+            items,
+            totalMatched: cached.total,
+            totalCount: cached.total,
+            hasMore: safeOffset + items.length < cached.total,
+            queryUsed: searchKey,
+        };
     }
 
     const catalog = await ensureRemoteCatalog(sourceId, extBaseUrl);
     const totalCount = catalog.length;
 
     if (sourceId === 'dashboard' || sourceId === 'logos_apps' || sourceId === 'papirus' || sourceId === 'arcticons' || sourceId === 'game_icons' || sourceId === 'mono_gaming') {
-        const items = makeSimpleItems(sourceId, catalog, query, filterMode, cleanHex, limit);
-        return { items, totalCount };
+        const paged = makeSimpleItemsPaged(sourceId, catalog, query, filterMode, cleanHex, safeOffset, safeLimit);
+        return { ...paged, totalCount };
     }
 
-    const terms = expandSearchTerms(query);
+    const qNorm = String(query || '').trim().toLowerCase();
+    const cacheKey = `${sourceId}|${qNorm}|${filterMode}|${totalCount}`;
 
     if (sourceId === 'thesvg') {
         const pickRel = (row) => {
@@ -803,29 +836,34 @@ export async function searchRemoteIconSource(sourceId, options = {}) {
             if (filterMode === 'dark') return dark || '';
             return def;
         };
-        let rows;
-        if (terms.length === 0) {
-            const bySlug = new Map(catalog.map(r => [r[0], r]));
-            rows = [];
-            for (const slug of FEATURED_DEFAULT_SLUGS.thesvg) {
-                const hit = bySlug.get(slug);
-                if (hit && pickRel(hit)) rows.push(hit);
+        const matched = getOrBuildMatchedRows(cacheKey, () => {
+            const terms = expandSearchTerms(query);
+            if (terms.length === 0) {
+                const bySlug = new Map(catalog.map(r => [r[0], r]));
+                const ordered = [];
+                const seen = new Set();
+                for (const slug of FEATURED_DEFAULT_SLUGS.thesvg) {
+                    const hit = bySlug.get(slug);
+                    if (hit && pickRel(hit) && !seen.has(hit)) {
+                        ordered.push(hit);
+                        seen.add(hit);
+                    }
+                }
+                for (const r of catalog) {
+                    if (!seen.has(r) && pickRel(r)) ordered.push(r);
+                }
+                return ordered;
             }
-            for (const r of catalog) {
-                if (rows.length >= Math.min(60, limit)) break;
-                if (pickRel(r) && !rows.includes(r)) rows.push(r);
-            }
-        } else {
-            rows = pickTopMatches(catalog, limit, (r) => {
-                const rel = pickRel(r);
-                if (!rel) return null;
+            return rankAllMatches(catalog, (r) => {
+                if (!pickRel(r)) return null;
                 const slugLow = r[0].toLowerCase();
                 const hayLow = `${slugLow} ${r[1].toLowerCase()} ${r[2].toLowerCase()}`;
                 const score = scoreMatch(slugLow, hayLow, terms);
                 return score ? { row: r, title: r[1], score } : null;
             }).map(h => h.row);
-        }
-        const items = rows.map(r => {
+        });
+        const slice = matched.slice(safeOffset, safeOffset + safeLimit);
+        const items = slice.map(r => {
             const rel = pickRel(r);
             const id = `ext:thesvg:${rel}`;
             const spec = resolveExternalIconSpec(id, '');
@@ -840,7 +878,7 @@ export async function searchRemoteIconSource(sourceId, options = {}) {
                 tintHex: '',
             };
         });
-        return { items, totalCount };
+        return { items, totalMatched: matched.length, totalCount, hasMore: safeOffset + items.length < matched.length };
     }
 
     if (sourceId === 'selfhst') {
@@ -850,28 +888,34 @@ export async function searchRemoteIconSource(sourceId, options = {}) {
             if (filterMode === 'dark') return hasDark ? `${ref}-dark` : '';
             return ref;
         };
-        let rows;
-        if (terms.length === 0) {
-            const byRef = new Map(catalog.map(r => [r[0], r]));
-            rows = [];
-            for (const ref of FEATURED_DEFAULT_SLUGS.selfhst) {
-                const hit = byRef.get(ref);
-                if (hit && pickRef(hit)) rows.push(hit);
+        const matched = getOrBuildMatchedRows(cacheKey, () => {
+            const terms = expandSearchTerms(query);
+            if (terms.length === 0) {
+                const byRef = new Map(catalog.map(r => [r[0], r]));
+                const ordered = [];
+                const seen = new Set();
+                for (const ref of FEATURED_DEFAULT_SLUGS.selfhst) {
+                    const hit = byRef.get(ref);
+                    if (hit && pickRef(hit) && !seen.has(hit)) {
+                        ordered.push(hit);
+                        seen.add(hit);
+                    }
+                }
+                for (const r of catalog) {
+                    if (!seen.has(r) && pickRef(r)) ordered.push(r);
+                }
+                return ordered;
             }
-            for (const r of catalog) {
-                if (rows.length >= Math.min(60, limit)) break;
-                if (pickRef(r) && !rows.includes(r)) rows.push(r);
-            }
-        } else {
-            rows = pickTopMatches(catalog, limit, (r) => {
+            return rankAllMatches(catalog, (r) => {
                 if (!pickRef(r)) return null;
                 const refLow = r[0].toLowerCase();
                 const hayLow = `${refLow} ${r[1].toLowerCase()} ${r[4].toLowerCase()}`;
                 const score = scoreMatch(refLow, hayLow, terms);
                 return score ? { row: r, title: r[1], score } : null;
             }).map(h => h.row);
-        }
-        const items = rows.map(r => {
+        });
+        const slice = matched.slice(safeOffset, safeOffset + safeLimit);
+        const items = slice.map(r => {
             const finalRef = pickRef(r);
             const id = `ext:selfhst:${finalRef}`;
             const spec = resolveExternalIconSpec(id, '');
@@ -886,7 +930,7 @@ export async function searchRemoteIconSource(sourceId, options = {}) {
                 tintHex: '',
             };
         });
-        return { items, totalCount };
+        return { items, totalMatched: matched.length, totalCount, hasMore: safeOffset + items.length < matched.length };
     }
 
     if (sourceId === 'svgl') {
@@ -895,15 +939,18 @@ export async function searchRemoteIconSource(sourceId, options = {}) {
             if (filterMode === 'dark') return dark || light;
             return light;
         };
-        const rows = terms.length === 0
-            ? catalog.slice(0, Math.min(72, limit))
-            : pickTopMatches(catalog, limit, (r) => {
+        const matched = getOrBuildMatchedRows(cacheKey, () => {
+            const terms = expandSearchTerms(query);
+            if (terms.length === 0) return catalog;
+            return rankAllMatches(catalog, (r) => {
                 const tLow = r[0].toLowerCase();
                 const hayLow = `${tLow} ${r[1].toLowerCase()}`;
                 const score = scoreMatch(tLow, hayLow, terms);
                 return score ? { row: r, title: r[0], score } : null;
             }).map(h => h.row);
-        const items = rows.map(r => {
+        });
+        const slice = matched.slice(safeOffset, safeOffset + safeLimit);
+        const items = slice.map(r => {
             const file = pickFile(r);
             const id = `ext:svgl:${file}`;
             const spec = resolveExternalIconSpec(id, '');
@@ -912,37 +959,43 @@ export async function searchRemoteIconSource(sourceId, options = {}) {
                 title: r[0],
                 subtitle: r[1] || file,
                 previewUrl: spec.src,
-                fallbackUrl: '',
+                fallbackUrl: spec.fallbackSrc,
                 tintCss: '',
                 monochrome: false,
                 tintHex: '',
             };
         });
-        return { items, totalCount };
+        return { items, totalMatched: matched.length, totalCount, hasMore: safeOffset + items.length < matched.length };
     }
 
     if (sourceId === 'simple') {
-        let rows;
-        if (terms.length === 0) {
-            const bySlug = new Map(catalog.map(r => [r[0], r]));
-            rows = [];
-            for (const slug of FEATURED_DEFAULT_SLUGS.simple) {
-                const hit = bySlug.get(slug);
-                if (hit) rows.push(hit);
+        const matched = getOrBuildMatchedRows(cacheKey, () => {
+            const terms = expandSearchTerms(query);
+            if (terms.length === 0) {
+                const bySlug = new Map(catalog.map(r => [r[0], r]));
+                const ordered = [];
+                const seen = new Set();
+                for (const slug of FEATURED_DEFAULT_SLUGS.simple) {
+                    const hit = bySlug.get(slug);
+                    if (hit && !seen.has(hit)) {
+                        ordered.push(hit);
+                        seen.add(hit);
+                    }
+                }
+                for (const r of catalog) {
+                    if (!seen.has(r)) ordered.push(r);
+                }
+                return ordered;
             }
-            for (const r of catalog) {
-                if (rows.length >= Math.min(60, limit)) break;
-                if (!rows.includes(r)) rows.push(r);
-            }
-        } else {
-            rows = pickTopMatches(catalog, limit, (r) => {
+            return rankAllMatches(catalog, (r) => {
                 const slugLow = r[0].toLowerCase();
                 const hayLow = `${slugLow} ${r[1].toLowerCase()} ${r[3].toLowerCase()}`;
                 const score = scoreMatch(slugLow, hayLow, terms);
                 return score ? { row: r, title: r[1], score } : null;
             }).map(h => h.row);
-        }
-        const items = rows.map(r => {
+        });
+        const slice = matched.slice(safeOffset, safeOffset + safeLimit);
+        const items = slice.map(r => {
             const useHex = cleanHex || (filterMode === 'mono' ? 'f8fafc' : r[2]);
             const id = `ext:simple:${r[0]}${useHex ? '@' + useHex : ''}`;
             const spec = resolveExternalIconSpec(id, '');
@@ -957,10 +1010,10 @@ export async function searchRemoteIconSource(sourceId, options = {}) {
                 tintHex: useHex || 'f8fafc',
             };
         });
-        return { items, totalCount };
+        return { items, totalMatched: matched.length, totalCount, hasMore: safeOffset + items.length < matched.length };
     }
 
-    return { items: [], totalCount: 0 };
+    return { items: [], totalMatched: 0, totalCount: 0, hasMore: false };
 }
 
 export function sanitizeDomainInput(raw) {

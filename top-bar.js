@@ -68,6 +68,8 @@ let _connMainSelect = null;
 let _connMainChangeHandler = null;
 let _apiBlockListeners = [];
 let _holderClickHandler = null;
+let _holderChildObserver = null;
+let _holderResizeObserver = null;
 let _docPointerHandler = null;
 let _docKeyHandler = null;
 let _stateRestored = false;
@@ -111,8 +113,77 @@ function syncBodyFlags() {
     document.body.classList.toggle('mlm-topbar-hide-legacy', _active && _opts.hideLegacy);
 }
 
+export function syncHostTopBarAutoFit() {
+    if (typeof document === 'undefined') return;
+    const holder = document.getElementById('top-settings-holder');
+    const rootStyle = document.documentElement.style;
+    if (!holder) return;
+
+    const cs = getComputedStyle(holder);
+    // Do not shrink icons when a desktop/custom CSS vertical sidebar lays out icons in a column
+    if (cs.flexDirection && cs.flexDirection.startsWith('column')) {
+        rootStyle.removeProperty('--mlm-auto-topbar-icon-size');
+        return;
+    }
+
+    let visibleCount = 0;
+    for (const child of holder.children) {
+        if (!(child instanceof HTMLElement)) continue;
+        if (child.classList.contains('displayNone') || child.style.display === 'none') continue;
+        if (getComputedStyle(child).display === 'none') continue;
+        visibleCount++;
+    }
+    if (visibleCount <= 0) {
+        rootStyle.removeProperty('--mlm-auto-topbar-icon-size');
+        return;
+    }
+
+    const holderW = holder.clientWidth || window.innerWidth || 394;
+    const slotW = holderW / visibleCount;
+    rootStyle.setProperty('--mlm-topbar-cols', String(visibleCount));
+
+    // Widest FontAwesome solid glyph (fa-panorama / fa-cubes / fa-user-cog) spans ~1.25em.
+    // Reserve ~6px breathing room per slot so neighbors never collide regardless of icon count.
+    if (holderW <= 640 && slotW < 50) {
+        const autoPx = Math.max(14, Math.min(33.6, +(((slotW - 6) / 1.28)).toFixed(1)));
+        rootStyle.setProperty('--mlm-auto-topbar-icon-size', `${autoPx}px`);
+    } else {
+        rootStyle.removeProperty('--mlm-auto-topbar-icon-size');
+    }
+}
+
+export function ensureHostTopBarChildObserver(enable) {
+    if (!enable) {
+        if (_holderChildObserver) {
+            _holderChildObserver.disconnect();
+            _holderChildObserver = null;
+        }
+        if (_holderResizeObserver) {
+            _holderResizeObserver.disconnect();
+            _holderResizeObserver = null;
+        }
+        if (typeof document !== 'undefined') {
+            document.documentElement.style.removeProperty('--mlm-auto-topbar-icon-size');
+            document.documentElement.style.removeProperty('--mlm-topbar-cols');
+        }
+        return;
+    }
+    syncHostTopBarAutoFit();
+    const holder = document.getElementById('top-settings-holder');
+    if (!holder) return;
+    if (!_holderChildObserver) {
+        _holderChildObserver = new MutationObserver(() => syncHostTopBarAutoFit());
+        _holderChildObserver.observe(holder, { childList: true });
+    }
+    if (!_holderResizeObserver && typeof ResizeObserver === 'function') {
+        _holderResizeObserver = new ResizeObserver(() => syncHostTopBarAutoFit());
+        _holderResizeObserver.observe(holder);
+    }
+}
+
 export function refreshTopBarOffset() {
     if (typeof document === 'undefined') return;
+    syncHostTopBarAutoFit();
     const topBarEl = document.getElementById('top-bar') || document.getElementById('top-settings-holder');
     let offset = 39;
     if (topBarEl) {

@@ -18,7 +18,7 @@ import { activateFloorNavigator, deactivateFloorNavigator }                     
 import { activateSmoothCaret, deactivateSmoothCaret }                                                                      from './smooth-caret.js';
 import { activateLukerNotifier, deactivateLukerNotifier }                                                                  from './luker-notifier.js';
 import { activateMediaBackground, deactivateMediaBackground }                                                              from './media-background.js';
-import { activateTopBar, deactivateTopBar, refreshTopBarOffset }                                                           from './top-bar.js';
+import { activateTopBar, deactivateTopBar, refreshTopBarOffset, ensureHostTopBarChildObserver }                            from './top-bar.js';
 import { closeFontGalleryModal }                                                                                           from './font-gallery.js';
 import { initFontManager, resolveFontValueToCss, isFontStoreHydrated, setActiveFontVaultRepo }                             from './font-manager.js';
 import { initModelBadges, isModelIconStoreHydrated }                                                                       from './model-badge.js';
@@ -721,6 +721,7 @@ function syncModules(settings) {
         refreshTopBarOffset();
     }
 
+    ensureHostTopBarChildObserver(active);
     syncSlowRegexAutoAllow(active && !!settings.autoAllowSlowRegex);
 }
 
@@ -928,7 +929,7 @@ async function bootstrap() {
         syncSettingsDrawerUI();
         syncAll();
     }
-    log(MODULE, 'Extension v1.5.1 modular visual engine initialized');
+    log(MODULE, 'Extension v1.5.2 modular visual engine initialized');
 }
 
 export function onEnable() {
@@ -975,6 +976,7 @@ export function onDisable() {
     deactivateLukerNotifier();
     deactivateMediaBackground();
     deactivateTopBar();
+    ensureHostTopBarChildObserver(false);
     syncSlowRegexAutoAllow(false);
     closeFontGalleryModal();
 }
