@@ -66,6 +66,7 @@ const CLASS_TB_CUSTOM_ICON    = 'mlm-topbar-custom-icon-size';
 const CLASS_TB_CUSTOM_H       = 'mlm-topbar-custom-height';
 const CLASS_AUTO_ALLOW_RE     = 'mlm-auto-allow-slow-regex';
 const CLASS_SWIPE_TAP_FIX     = 'mlm-swipe-tap-fix';
+const CLASS_PAGE_HIDDEN       = 'mlm-page-hidden';
 
 const ALL_MANAGED_CLASSES = [
     CLASS_ACTIVE,
@@ -119,6 +120,7 @@ let _disabledByHook      = false;
 let _isSyncingBody       = false;
 let _resizeBound         = false;
 let _loadBound           = false;
+let _visibilityBound     = false;
 let _bodyClassObserver   = null;
 let _slowRegexObserver   = null;
 let _hostLifecycleEvents = [];
@@ -903,9 +905,37 @@ function onWindowLoad() {
     fullResyncFromHost();
 }
 
+function syncPageHiddenState() {
+    if (!document.body) return;
+    document.body.classList.toggle(CLASS_PAGE_HIDDEN, !_disabledByHook && Boolean(document.hidden));
+}
+
+function onVisibilityChange() {
+    syncPageHiddenState();
+}
+
+function bindVisibilityListener() {
+    if (!_visibilityBound) {
+        _visibilityBound = true;
+        document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+    syncPageHiddenState();
+}
+
+function unbindVisibilityListener() {
+    if (_visibilityBound) {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        _visibilityBound = false;
+    }
+    if (document.body) {
+        document.body.classList.remove(CLASS_PAGE_HIDDEN);
+    }
+}
+
 async function bootstrap() {
     _disabledByHook = false;
     if (_initialized) {
+        bindVisibilityListener();
         fullResyncFromHost();
         return;
     }
@@ -925,6 +955,7 @@ async function bootstrap() {
         _loadBound = true;
         window.addEventListener('load', onWindowLoad);
     }
+    bindVisibilityListener();
 
     _lastWasWide = isWideViewport();
     ensureBodyClassGuard();
@@ -941,7 +972,7 @@ async function bootstrap() {
         syncSettingsDrawerUI();
         syncAll();
     }
-    log(MODULE, 'Extension v1.5.3 modular visual engine initialized');
+    log(MODULE, 'Extension v1.5.4 modular visual engine initialized');
 }
 
 export function onEnable() {
@@ -950,12 +981,14 @@ export function onEnable() {
         jQuery(() => bootstrap());
         return;
     }
+    bindVisibilityListener();
     fullResyncFromHost();
 }
 
 export function onDisable() {
     _disabledByHook = true;
     clearStartupTimers();
+    unbindVisibilityListener();
     if (_resizeTimer) {
         clearTimeout(_resizeTimer);
         _resizeTimer = null;
@@ -971,7 +1004,7 @@ export function onDisable() {
     if (document.body) {
         _isSyncingBody = true;
         try {
-            document.body.classList.remove(...ALL_MANAGED_CLASSES);
+            document.body.classList.remove(...ALL_MANAGED_CLASSES, CLASS_PAGE_HIDDEN);
             delete document.body.dataset.mlmInputFx;
             delete document.body.dataset.mlmLastFx;
         } finally {

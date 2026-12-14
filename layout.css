@@ -244,3 +244,9 @@ body.mlm-active.mlm-text-justify #chat .mes:not(.smallSysMes) .mes_block .mes_te
     text-align:      start;
     text-align-last: auto;
 }
+
+/* Pause all GPU/CSS animations while Luker / browser tab is hidden in background */
+body.mlm-page-hidden,
+body.mlm-page-hidden * {
+    animation-play-state: paused !important;
+}

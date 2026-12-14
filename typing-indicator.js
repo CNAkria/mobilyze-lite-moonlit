@@ -24,6 +24,7 @@ let _streamSeen              = false;
 let _previewForced           = false;
 let _dismissedForCurrentTurn = false;
 let _genStartMs              = 0;
+let _lastStreamSyncAt        = 0;
 let _tickerId                = null;
 let _boundEvents             = [];
 let _onPreviewChange         = null;
@@ -260,19 +261,34 @@ function onGenStart(type, _params, dryRun) {
     _isGenerating = true;
     _streamSeen = false;
     _dismissedForCurrentTurn = false;
+    _lastStreamSyncAt = 0;
     _genStartMs = _genStartMs || Date.now();
     syncIndicatorDom();
     startElapsedTickerIfNeeded();
 }
 
 function onStreamToken(text) {
+    let stateChanged = false;
     if (!_isGenerating) {
         _isGenerating = true;
         _genStartMs = _genStartMs || Date.now();
+        stateChanged = true;
     }
-    if (text && String(text).trim() && String(text) !== '...') {
+    if (!_streamSeen && text && String(text).trim() && String(text) !== '...') {
         _streamSeen = true;
+        stateChanged = true;
     }
+    if (stateChanged) {
+        _lastStreamSyncAt = Date.now();
+        syncIndicatorDom();
+        startElapsedTickerIfNeeded();
+        return;
+    }
+    // Already active: short-circuit when hidden or dismissed, otherwise throttle DOM sync to 250ms
+    if ((_options.hideOnStream && _streamSeen) || _dismissedForCurrentTurn) return;
+    const now = Date.now();
+    if (now - _lastStreamSyncAt < 250) return;
+    _lastStreamSyncAt = now;
     syncIndicatorDom();
 }
 
@@ -281,6 +297,7 @@ function onGenEnd() {
     _streamSeen = false;
     _dismissedForCurrentTurn = false;
     _genStartMs = 0;
+    _lastStreamSyncAt = 0;
     if (!_previewForced) {
         stopElapsedTicker();
     }
@@ -366,6 +383,7 @@ export function deactivateTypingIndicator() {
     _previewForced = false;
     _dismissedForCurrentTurn = false;
     _genStartMs = 0;
+    _lastStreamSyncAt = 0;
     stopElapsedTicker();
     unbindHostEvents();
     removeAllIndicatorNodes();

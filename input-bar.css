@@ -101,7 +101,7 @@ body.mlm-active.mlm-global-blur-on {
     --blurStrength: var(--mlm-global-blur-num, 10) !important;
 }
 
-body.mlm-active.mlm-global-blur-on :is(#bg1, #chat, #top-settings-holder) {
+body.mlm-active.mlm-global-blur-on :is(#bg1, #top-settings-holder) {
     -webkit-backdrop-filter: blur(var(--mlm-global-blur, 10px)) !important;
     backdrop-filter: blur(var(--mlm-global-blur, 10px)) !important;
 }

@@ -83,10 +83,14 @@ let _hostItemizedMod         = null;
 let _hostOpenAiMod           = null;
 let _pendingBackfillIds      = new Set();
 let _captureEpoch            = 0;
+let _turnTokenCaptured       = false;
 
-let _isGenerating    = false;
-let _genStartMs      = 0;
-let _genTimerId      = null;
+let _isGenerating      = false;
+let _genStartMs        = 0;
+let _genTimerId        = null;
+let _streamTickTimer   = null;
+let _lastStreamTickAt  = 0;
+let _postGenSyncTimer  = null;
 
 let _observer         = null;
 let _observedChat     = null;
@@ -903,7 +907,8 @@ function recordPromptTokensOnUserFloor(userIdx, userEntry, totalTokens) {
 }
 
 async function captureTurnPromptTokens(payload) {
-    if (!_active) return;
+    if (!_active || _turnTokenCaptured) return;
+    _turnTokenCaptured = true;
     const myEpoch = ++_captureEpoch;
     const ctx = globalThis.SillyTavern?.getContext?.();
     const chatArr = ctx?.chat;
@@ -911,9 +916,92 @@ async function captureTurnPromptTokens(payload) {
     if (uIdx === -1) return;
     const userEntry = chatArr[uIdx];
 
-    const total = await countPromptPayloadTokensAsync(payload, true);
+    // Prefer zero-overhead live promptManager tokenUsage before falling back to at most 1 tokenization call
+    const pmTotal = getHostPromptManagerTotal();
+    if (pmTotal > 0) {
+        recordPromptTokensOnUserFloor(uIdx, userEntry, pmTotal);
+        return;
+    }
+
+    const total = await countPromptPayloadTokensAsync(payload, false);
     if (!_active || myEpoch !== _captureEpoch || total <= 0) return;
     recordPromptTokensOnUserFloor(uIdx, userEntry, total);
+}
+
+/**
+ * Release heavy rawPrompt / finalPrompt / prompts buffers from historical itemizedPrompts
+ * so Luker mobile WebView heap does not grow monotonically across turns.
+ * - Preserves the latest 2 entries completely untouched.
+ * - For older entries, backs up oaiTotalTokens into the corresponding user floor's
+ *   extra.mlm_prompt_tokens (if missing), then strips rawPrompt / finalPrompt / prompts[].
+ * - Caps total itemizedPrompts length at 40 entries (truncating oldest first).
+ */
+export function pruneStaleItemizedPrompts(itemizedOverride = null, chatOverride = null) {
+    const itemized = Array.isArray(itemizedOverride) ? itemizedOverride : getHostItemizedPromptsArray();
+    if (!Array.isArray(itemized) || itemized.length === 0) {
+        return { pruned: 0, truncated: 0, backedUp: 0, remaining: 0 };
+    }
+    const ctx = globalThis.SillyTavern?.getContext?.();
+    const chatArr = Array.isArray(chatOverride) ? chatOverride : (Array.isArray(ctx?.chat) ? ctx.chat : null);
+
+    const findPrecedingUserForReply = (replyMesId) => {
+        if (!Array.isArray(chatArr) || !Number.isFinite(replyMesId) || replyMesId < 0) return null;
+        let replyIdx = -1;
+        if (chatArr[replyMesId] && (chatArr[replyMesId].mesid === undefined || Number(chatArr[replyMesId].mesid) === replyMesId)) {
+            replyIdx = replyMesId;
+        } else {
+            replyIdx = chatArr.findIndex((m) => Number(m?.mesid) === replyMesId);
+        }
+        if (replyIdx <= 0) return null;
+        for (let i = replyIdx - 1; i >= 0; i--) {
+            const m = chatArr[i];
+            if (!m || m.is_system) continue;
+            if (m.is_user) return m;
+            break;
+        }
+        return null;
+    };
+
+    let pruned = 0;
+    let backedUp = 0;
+    const keepFullFrom = Math.max(0, itemized.length - 2);
+    for (let i = 0; i < keepFullFrom; i++) {
+        const it = itemized[i];
+        if (!it || typeof it !== 'object') continue;
+        const oaiTot = Number(it.oaiTotalTokens);
+        if (Number.isFinite(oaiTot) && oaiTot > 0) {
+            const userEntry = findPrecedingUserForReply(Number(it.mesId));
+            if (userEntry) {
+                userEntry.extra ??= {};
+                if (!Number(userEntry.extra.mlm_prompt_tokens)) {
+                    userEntry.extra.mlm_prompt_tokens = Math.round(oaiTot);
+                    backedUp++;
+                }
+            }
+        }
+        let touched = false;
+        if ('rawPrompt' in it) {
+            delete it.rawPrompt;
+            touched = true;
+        }
+        if ('finalPrompt' in it) {
+            delete it.finalPrompt;
+            touched = true;
+        }
+        if (Array.isArray(it.prompts) && it.prompts.length > 0) {
+            it.prompts.length = 0;
+            touched = true;
+        }
+        if (touched) pruned++;
+    }
+
+    let truncated = 0;
+    if (itemized.length > 40) {
+        truncated = itemized.length - 40;
+        itemized.splice(0, truncated);
+    }
+
+    return { pruned, truncated, backedUp, remaining: itemized.length };
 }
 
 function trySyncFromItemizedForUserIdx(chatArr, uIdx, userEntry) {
@@ -1056,6 +1144,7 @@ export function refreshMesMeta() {
 
 function onGenStart(type, _params, dryRun) {
     if (dryRun || type === 'quiet' || type === 'impersonate') return;
+    _turnTokenCaptured = false;
     if (!_isGenerating) {
         _isGenerating = true;
         _genStartMs = Date.now();
@@ -1078,22 +1167,86 @@ function onGenerateAfterDataEvent(generateData, dryRun) {
 }
 
 function onStreamTick() {
+    const wasGenerating = _isGenerating;
     if (!_isGenerating) {
         _isGenerating = true;
         _genStartMs = _genStartMs || Date.now();
     }
-    applySchemeBMotionToActiveBotMessage();
+    const now = Date.now();
+    if (!wasGenerating || now - _lastStreamTickAt >= 250) {
+        _lastStreamTickAt = now;
+        if (_streamTickTimer) {
+            clearTimeout(_streamTickTimer);
+            _streamTickTimer = null;
+        }
+        applySchemeBMotionToActiveBotMessage();
+        return;
+    }
+    if (_streamTickTimer) return;
+    _streamTickTimer = setTimeout(() => {
+        _streamTickTimer = null;
+        _lastStreamTickAt = Date.now();
+        if (_active && _isGenerating) {
+            applySchemeBMotionToActiveBotMessage();
+        }
+    }, Math.max(20, 250 - (now - _lastStreamTickAt)));
+}
+
+function syncLatestTurnFromItemizedOaiTotal() {
+    const ctx = globalThis.SillyTavern?.getContext?.();
+    const chatArr = ctx?.chat;
+    const uIdx = findLatestUserMessageIndex(chatArr);
+    if (uIdx < 0 || !chatArr[uIdx]) return false;
+    const itemized = getHostItemizedPromptsArray();
+    if (!Array.isArray(itemized) || !itemized.length) return false;
+    let replyMesId = -1;
+    for (let k = uIdx + 1; k < chatArr.length; k++) {
+        const m = chatArr[k];
+        if (!m || m.is_system) continue;
+        if (m.is_user) break;
+        replyMesId = m.mesid !== undefined ? Number(m.mesid) : k;
+        break;
+    }
+    if (replyMesId < 0) return false;
+    const hit = itemized.find((it) => Number(it?.mesId) === replyMesId);
+    const oaiTot = Number(hit?.oaiTotalTokens);
+    if (Number.isFinite(oaiTot) && oaiTot > 0) {
+        recordPromptTokensOnUserFloor(uIdx, chatArr[uIdx], oaiTot);
+        return true;
+    }
+    return false;
 }
 
 function onGenEnd() {
     _isGenerating = false;
     _genStartMs = 0;
+    _turnTokenCaptured = false;
     stopGenTicker();
+    if (_streamTickTimer) {
+        clearTimeout(_streamTickTimer);
+        _streamTickTimer = null;
+    }
+    if (_postGenSyncTimer) {
+        clearTimeout(_postGenSyncTimer);
+        _postGenSyncTimer = null;
+    }
     refreshMesMeta();
-    // Pick up itemizedPrompts (oaiTotalTokens) right after finishGenerating() pushes additionalPromptStuff
-    setTimeout(() => {
-        if (_active && _userShowPromptTokens) refreshMesMeta();
+    // Pick up itemizedPrompts (oaiTotalTokens) right after finishGenerating() pushes additionalPromptStuff,
+    // then prune older heavy rawPrompt/finalPrompt buffers to prevent mobile WebView memory creep.
+    _postGenSyncTimer = setTimeout(() => {
+        _postGenSyncTimer = null;
+        if (!_active) return;
+        if (_userShowPromptTokens) {
+            syncLatestTurnFromItemizedOaiTotal();
+            refreshMesMeta();
+        }
+        pruneStaleItemizedPrompts();
     }, 120);
+}
+
+function onChatChanged() {
+    onGenEnd();
+    pruneStaleItemizedPrompts();
 }
 
 function refreshSingleMesById(mesId) {
@@ -1123,7 +1276,7 @@ function bindHostEvents() {
         [eventTypes.USER_MESSAGE_RENDERED,      (id) => refreshSingleMesById(id)],
         [eventTypes.MESSAGE_SWIPED,             (id) => refreshSingleMesById(id)],
         [eventTypes.MESSAGE_UPDATED,            (id) => refreshSingleMesById(id)],
-        [eventTypes.CHAT_CHANGED,                 () => onGenEnd()],
+        [eventTypes.CHAT_CHANGED,                 onChatChanged],
         [eventTypes.CHAT_COMPLETION_PROMPT_READY, onPromptReadyEvent],
         [eventTypes.GENERATE_AFTER_DATA,          onGenerateAfterDataEvent],
         [eventTypes.GENERATION_AFTER_COMMANDS,    onGenStart],
@@ -1280,7 +1433,16 @@ export function deactivateMesMeta() {
     if (!_active) return;
     _active = false;
     _isGenerating = false;
+    _turnTokenCaptured = false;
     stopGenTicker();
+    if (_streamTickTimer) {
+        clearTimeout(_streamTickTimer);
+        _streamTickTimer = null;
+    }
+    if (_postGenSyncTimer) {
+        clearTimeout(_postGenSyncTimer);
+        _postGenSyncTimer = null;
+    }
 
     if (_observer) {
         _observer.disconnect();
