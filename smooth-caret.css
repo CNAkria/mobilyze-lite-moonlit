@@ -14,6 +14,8 @@ textarea[data-mlm-smooth-caret="1"] {
 
 body.mlm-active :is(#send_textarea, .edit_textarea) {
     line-height: 1.42 !important;
+    text-autospace: no-autospace;
+    text-spacing-trim: normal;
 }
 
 body.mlm-active #send_textarea {

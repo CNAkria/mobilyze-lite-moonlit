@@ -284,14 +284,78 @@ body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > 
     transition: border-color 0.22s ease;
 }
 
+/* Flatten nested .extraMesButtons & unknown 3rd-party multi-button wrapper <div> so icons share one equal Flex row */
+body.mlm-active:is(.expandMessageActions, .mlm-actions-autofit) #chat .mes:not(.smallSysMes) .ch_name .mes_buttons > .extraMesButtons,
+body.mlm-active.mlm-actions-autofit #chat .mes:not(.smallSysMes) .ch_name .mes_buttons > div:not(.mes_button):not(.extraMesButtons):has(> .mes_button ~ .mes_button) {
+    display: contents !important;
+    overflow: visible !important;
+}
+
+body.mlm-active.mlm-actions-autofit #chat .mes:not(.smallSysMes) .ch_name .mes_buttons > .extraMesButtonsHint {
+    display: none !important;
+}
+
+/* Never let hidden native/extension placeholders claim flex slots */
+body.mlm-active #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .extraMesButtons, .lacommon--quickActions) :is([hidden], .displayNone, .hidden) {
+    display: none !important;
+}
+
+/* Auto-fit equal-slot distribution & overflow-proof adaptive font sizing (preserves native display:none on inactive ST buttons) */
+body.mlm-active.mlm-actions-autofit #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions):not(.mlm-actions-row-empty) {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: space-evenly !important;
+    gap: 0 !important;
+    width: 100% !important;
+    padding: 3px 4px !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
+}
+
+body.mlm-active.mlm-actions-autofit #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions) > :not(.extraMesButtons):not(:has(> .mes_button ~ .mes_button)),
+body.mlm-active.mlm-actions-autofit #chat .mes:not(.smallSysMes) .ch_name .mes_buttons > .extraMesButtons > *,
+body.mlm-active.mlm-actions-autofit #chat .mes:not(.smallSysMes) .ch_name .mes_buttons > div:not(.mes_button):not(.extraMesButtons):has(> .mes_button ~ .mes_button) > * {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    padding: 3px 0 !important;
+    margin: 0 !important;
+    text-align: center !important;
+    justify-content: center !important;
+    align-items: center !important;
+    font-size: inherit !important;
+    line-height: 1.15 !important;
+    box-sizing: border-box !important;
+}
+
+/* Protect native edit-mode (.hide() inline display:none) & generating/swiping-mode hiding above all flex rules */
+body.mlm-active:is([data-generating="true"], [data-swiping="true"]) #chat .mes.last_mes .ch_name :is(.mes_buttons, .lacommon--quickActions),
+body.mlm-active.mlm-header-card:is([data-generating="true"], [data-swiping="true"]) #chat .mes.last_mes:not(.smallSysMes) .mlm-header-card > :is(.mes_buttons, .lacommon--quickActions),
+body.mlm-active.mlm-actions-autofit:is([data-generating="true"], [data-swiping="true"]) #chat .mes.last_mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions),
+body.mlm-active #chat .mes .ch_name :is(.mes_buttons, .lacommon--quickActions):is([style*="display: none"], [style*="display:none"], [hidden], .displayNone, .hidden),
+body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > :is(.mes_buttons, .lacommon--quickActions):is([style*="display: none"], [style*="display:none"], [hidden], .displayNone, .hidden),
+body.mlm-active.mlm-actions-autofit #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions):is([style*="display: none"], [style*="display:none"], [hidden], .displayNone, .hidden) {
+    display: none !important;
+}
+
 body.mlm-active #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions).mlm-actions-row-empty,
-body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > :is(.mes_buttons, .lacommon--quickActions).mlm-actions-row-empty {
+body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > :is(.mes_buttons, .lacommon--quickActions).mlm-actions-row-empty,
+body.mlm-active.mlm-actions-autofit #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions).mlm-actions-row-empty {
     display: none !important;
 }
 
 body.mlm-active.mlm-actions-style-on #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions) {
     font-size: var(--mlm-actions-size, 13.5px) !important;
     color: var(--mlm-actions-color, #cbd5e1) !important;
+}
+
+body.mlm-active.mlm-actions-autofit:not(.mlm-actions-style-on) #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions) {
+    font-size: min(14.5px, var(--mlm-row-actions-max-fs, 18px)) !important;
+}
+
+body.mlm-active.mlm-actions-autofit.mlm-actions-style-on #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions) {
+    font-size: min(var(--mlm-actions-size, 13.5px), var(--mlm-row-actions-max-fs, 24px)) !important;
 }
 
 body.mlm-active.mlm-actions-style-on #chat .mes:not(.smallSysMes) .ch_name :is(.mes_buttons, .lacommon--quickActions) :is(.mes_button, .extraMesButtonsHint, i, span, button, a, svg) {
@@ -488,6 +552,9 @@ body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card > 
     }
     body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card.mlm-card-4rows > :is(.mes_buttons, .lacommon--quickActions) {
         padding: 2px 10px !important;
+    }
+    body.mlm-active.mlm-header-card.mlm-actions-autofit #chat .mes:not(.smallSysMes) .mlm-header-card.mlm-card-4rows > :is(.mes_buttons, .lacommon--quickActions) {
+        padding: 2px 4px !important;
     }
     body.mlm-active.mlm-header-card #chat .mes:not(.smallSysMes) .mlm-header-card.mlm-card-4rows > .mlm-mes-meta > :is(.mesIDDisplay, .mes_timer, .tokenCounterDisplay, .mlm-fallback-timer, .mlm-live-diamond-cell) {
         padding: 1px 4px !important;

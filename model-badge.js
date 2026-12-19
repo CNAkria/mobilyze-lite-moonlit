@@ -12,6 +12,7 @@ import { LOBEHUB_NPM_VERSION, LOBEHUB_SQUARE_ICONS } from './lobehub-catalog.js'
 import {
     ICON_SOURCES,
     getIconSourceMeta,
+    expandSearchTerms,
     sanitizeAndNormalizeSvg,
     svgMarkupToDataUri,
     resolveExternalIconSpec,
@@ -627,7 +628,7 @@ export function searchLobeIcons(query = '', filterMode = 'all', limit = 120) {
 }
 
 export function searchLobeIconsPaged(query = '', filterMode = 'all', offset = 0, limit = 60) {
-    const q = String(query || '').trim().toLowerCase();
+    const terms = expandSearchTerms(query);
     const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
     const safeLimit = Math.max(12, Math.min(200, Math.floor(Number(limit) || 60)));
     const bundledMatches = [];
@@ -636,9 +637,9 @@ export function searchLobeIconsPaged(query = '', filterMode = 'all', offset = 0,
         if (filterMode === 'color' && !item.isColor) continue;
         if (filterMode === 'mono' && item.isColor) continue;
         if (filterMode === 'offline' && !item.bundled) continue;
-        if (q) {
+        if (terms.length > 0) {
             const hay = `${item.brandTitle} ${item.slug} ${item.zhAliases}`.toLowerCase();
-            if (!hay.includes(q)) continue;
+            if (!terms.some(t => hay.includes(t))) continue;
         }
         if (item.bundled) bundledMatches.push(item);
         else onlineMatches.push(item);
@@ -700,10 +701,13 @@ export async function ensureExternalIconCached(iconId, displayLabel = '', itemMe
     if (fetched?.dataUrl) {
         const compacted = await compactOversizedIconDataUrl(fetched.dataUrl, fetched.mime || '');
         const spec = resolveExternalIconSpec(target, GEMINI_4COLOR_SVG_URI);
+        const fileExt = fetched.mime === 'image/svg+xml'
+            ? 'svg'
+            : (fetched.mime === 'image/webp' ? 'webp' : 'png');
         await upsertCachedIconRecord({
             id: target,
             name: String(displayLabel || spec?.label || target.slice(4)).trim(),
-            fileName: `${target.replace(/[^a-z0-9._-]+/gi, '_')}.${fetched.mime === 'image/svg+xml' ? 'svg' : 'img'}`,
+            fileName: `${target.replace(/[^a-z0-9._-]+/gi, '_')}.${fileExt}`,
             mime: fetched.mime || '',
             dataUrl: compacted,
             createdAt: Date.now(),

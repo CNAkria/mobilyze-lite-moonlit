@@ -46,6 +46,7 @@ const CLASS_BUILTIN_TYPING = 'mlm-builtin-typing';
 const CLASS_TYPING_DIAMOND = 'mlm-typing-diamond';
 const CLASS_NAME_SIZE      = 'mlm-name-size-on';
 const CLASS_ACTIONS_STYLE  = 'mlm-actions-style-on';
+const CLASS_ACTIONS_AUTOFIT = 'mlm-actions-autofit';
 const CLASS_BODY_SPACING   = 'mlm-body-spacing';
 const CLASS_BODY_STYLE     = 'mlm-body-style-on';
 const CLASS_GLOBAL_BLUR    = 'mlm-global-blur-on';
@@ -90,6 +91,7 @@ const ALL_MANAGED_CLASSES = [
     CLASS_TYPING_DIAMOND,
     CLASS_NAME_SIZE,
     CLASS_ACTIONS_STYLE,
+    CLASS_ACTIONS_AUTOFIT,
     CLASS_BODY_SPACING,
     CLASS_BODY_STYLE,
     CLASS_GLOBAL_BLUR,
@@ -560,6 +562,7 @@ function computeExpectedBodyClasses(settings) {
         [CLASS_TYPING_DIAMOND]: layoutOn && !!settings.enhanceTypingIndicator,
         [CLASS_NAME_SIZE]:      layoutOn && clampNumber(settings.nameFontSize, 0, 30, 0) > 0,
         [CLASS_ACTIONS_STYLE]:  layoutOn && !!settings.actionsStyleEnabled,
+        [CLASS_ACTIONS_AUTOFIT]: layoutOn && settings.actionsAutoFit !== false,
         [CLASS_BODY_SPACING]:   layoutOn && !!settings.bodySpacingEnabled,
         [CLASS_BODY_STYLE]:     layoutOn && !!settings.bodyStyleEnabled,
         [CLASS_GLOBAL_BLUR]:    layoutOn && !!settings.globalBlurEnabled,
@@ -615,13 +618,16 @@ function syncModules(settings) {
         deactivateAvatarEnhancer();
     }
 
-    if (active && (rippleOn || settings.relocateMesMeta || settings.headerCardEnabled || settings.hideAllActionsRow || (Array.isArray(settings.hiddenActionKeys) && settings.hiddenActionKeys.length > 0))) {
+    if (active && (rippleOn || settings.relocateMesMeta || settings.headerCardEnabled || settings.hideAllActionsRow || settings.actionsAutoFit !== false || (Array.isArray(settings.hiddenActionKeys) && settings.hiddenActionKeys.length > 0))) {
         activateMesMeta({
             relocateEnabled:         !!settings.relocateMesMeta,
             headerCardEnabled:       !!settings.headerCardEnabled,
             liveMetaMotionEnabled:   !!settings.liveMetaMotionEnabled,
             forceUserAvatarLeft:     !!settings.forceUserAvatarLeft,
             hideAllActionsRow:       !!settings.hideAllActionsRow,
+            actionsAutoFit:          settings.actionsAutoFit !== false,
+            actionsSize:             clampNumber(settings.actionsSize, 10, 24, DEFAULTS.actionsSize),
+            actionsStyleEnabled:     !!settings.actionsStyleEnabled,
             hiddenActionKeys:        settings.hiddenActionKeys,
             modelBadgeEnabled:       !!settings.modelBadgeEnabled,
             modelCustomName:         settings.modelCustomName,
@@ -972,7 +978,7 @@ async function bootstrap() {
         syncSettingsDrawerUI();
         syncAll();
     }
-    log(MODULE, 'Extension v1.5.4 modular visual engine initialized');
+    log(MODULE, 'Extension v1.5.5 modular visual engine initialized');
 }
 
 export function onEnable() {

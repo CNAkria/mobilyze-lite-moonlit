@@ -71,7 +71,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             21,
+    schemaVersion:             22,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -182,6 +182,7 @@ export const DEFAULTS = Object.freeze({
 
     // Module 3: 2nd-Row Action Icons & Bottom Stats
     hideAllActionsRow:         false,
+    actionsAutoFit:            true,
     hiddenActionKeys:          Object.freeze([]),
     actionsStyleEnabled:       false,
     actionsColor:              '#cbd5e1',
@@ -347,7 +348,7 @@ let _iconRenderSeq = 0;
 const ICON_PAGE_SIZE = 60;
 let _iconBrowseState = {
     seq: 0,
-    sourceId: 'lobe',
+    sourceId: 'all_mix',
     query: '',
     filterMode: 'all',
     tintHex: '',
@@ -355,6 +356,7 @@ let _iconBrowseState = {
     loadedCount: 0,
     totalMatched: 0,
     totalCount: 0,
+    sourcesLoaded: 0,
     hasMore: false,
     loading: false,
     queryUsed: '',
@@ -564,6 +566,11 @@ export function getSettings() {
         settings.schemaVersion = 21;
         dirty = true;
     }
+    if ((settings.schemaVersion ?? 1) < 22) {
+        if (settings.actionsAutoFit === undefined) settings.actionsAutoFit = true;
+        settings.schemaVersion = 22;
+        dirty = true;
+    }
 
     for (const [key, defaultVal] of Object.entries(DEFAULTS)) {
         if (settings[key] === undefined) {
@@ -711,7 +718,11 @@ function buildModelIconOptionsHtml(desiredIconId = '') {
     }
     if (cachedRemote.length) {
         const lOpts = cachedRemote.map(c => {
-            const tag = String(c.id).startsWith('ext:') ? `[${String(c.id).split(':')[1]}]` : '[LobeHub]';
+            const isExt = String(c.id).startsWith('ext:');
+            const srcKey = isExt ? String(c.id).split(':')[1] : '';
+            const tag = isExt
+                ? `[${ICON_SOURCES.find(s => s.id === srcKey)?.shortTag || srcKey}]`
+                : '[LobeHub]';
             return `<option value="${escapeHtml(c.id)}">${escapeHtml(tag)} ${escapeHtml(c.name)}</option>`;
         }).join('');
         parts.push(`<optgroup label="已缓存 / 外部图标库图标 (${cachedRemote.length})">${lOpts}</optgroup>`);
@@ -1035,6 +1046,10 @@ function injectSettingsPanelHtml() {
                         <input type="checkbox" id="mlm-hide-actions-row">
                         <span>隐藏整排第二行操作图标栏（连同分割线收起）</span>
                     </label>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-actions-autofit">
+                        <span>第二排图标自动均分补位与防遮挡全显（隐藏任意图标自动填补空位，开启再多也自动缩放绝不裁切半边）</span>
+                    </label>
                     <div id="mlm-action-vis-box" style="padding:6px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.18);background:rgba(8,12,22,0.45);">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
                             <span style="font-size:0.82em;opacity:0.88;">点选隐藏单个工具图标（亮起=显示，暗灰划线=已隐藏）</span>
@@ -1143,7 +1158,7 @@ function injectSettingsPanelHtml() {
 
                         <details id="mlm-lobe-picker-box" style="border:1px solid rgba(148,163,184,0.22);border-radius:7px;padding:6px 8px;background:rgba(8,11,20,0.48);">
                             <summary style="cursor:pointer;font-size:0.84em;font-weight:600;color:#c4b5fd;user-select:none;">
-                                ✦ 展开多源开源图标库（12 大 GitHub 仓库 · 离线 + 懒加载缓存 · 支持染色）
+                                ✦ 展开多源开源图标库（16 大全彩开源库 · 全库混合搜索 · 零裂图护盾 · 支持染色）
                             </summary>
                             <div style="display:flex;flex-direction:column;gap:6px;margin-top:7px;">
                                 <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
@@ -1155,7 +1170,7 @@ function injectSettingsPanelHtml() {
                                     </button>
                                 </div>
                                 <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
-                                    <input type="text" class="mlm-text-input" id="mlm-lobe-search" style="flex:1 1 135px;" placeholder="搜品牌/软件/游戏/奇幻词（支持常用中文）...">
+                                    <input type="text" class="mlm-text-input" id="mlm-lobe-search" style="flex:1 1 135px;" placeholder="一次搜遍 16 大图标库：品牌 / 游戏 / AI / 奇幻词 / Emoji（支持中文）...">
                                     <select class="mlm-font-select" id="mlm-lobe-filter" style="width:88px;max-width:88px;">
                                         <option value="all">全部样式</option>
                                         <option value="color">彩色优先</option>
@@ -1607,6 +1622,7 @@ const BOOL_BINDINGS = [
     ['#mlm-hazard-bar-enabled',       'hazardBarEnabled'],
     ['#mlm-hazard-glow-enabled',      'hazardGlowEnabled'],
     ['#mlm-hide-actions-row',         'hideAllActionsRow'],
+    ['#mlm-actions-autofit',          'actionsAutoFit'],
     ['#mlm-actions-style-enabled',    'actionsStyleEnabled'],
     ['#mlm-floor-nav-enabled',        'floorNavEnabled'],
     ['#mlm-user-show-prompt-tokens',  'userShowPromptTokens'],
@@ -2044,7 +2060,7 @@ function refreshModelBadgeControls(settings) {
     const pickerBox = document.getElementById('mlm-lobe-picker-box');
     if (pickerBox?.open) {
         const grid = document.getElementById('mlm-lobe-grid');
-        const curSourceId = document.getElementById('mlm-icon-source')?.value || 'lobe';
+        const curSourceId = document.getElementById('mlm-icon-source')?.value || 'all_mix';
         const curTintHex = resolvePickerTintHex(settings, getIconSourceMeta(curSourceId));
         if (grid && grid.querySelector('[data-icon-id]') && _iconBrowseState.sourceId === curSourceId && _iconBrowseState.tintHex === curTintHex) {
             highlightActiveIconTile(settings.modelIconId);
@@ -2089,7 +2105,7 @@ function resolvePickerTintHex(settings, sourceMeta) {
 }
 
 function syncIconHubToolbarUi() {
-    const sourceId = document.getElementById('mlm-icon-source')?.value || 'lobe';
+    const sourceId = document.getElementById('mlm-icon-source')?.value || 'all_mix';
     const meta = getIconSourceMeta(sourceId);
     const searchEl = document.getElementById('mlm-lobe-search');
     if (searchEl && meta.hint) {
@@ -2110,8 +2126,15 @@ function createIconTileButton(entry, isActive, onPick) {
     const btn = document.createElement('button');
     btn.type = 'button';
     if (entry.id) btn.dataset.iconId = entry.id;
-    btn.title = entry.subtitle ? `${entry.title} (${entry.subtitle})` : entry.title;
-    btn.style.cssText = `display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;border-radius:6px;cursor:pointer;background:${isActive ? 'rgba(139,92,246,0.26)' : 'rgba(15,23,42,0.65)'};border:1px solid ${isActive ? '#a855f7' : 'rgba(148,163,184,0.18)'};color:#e2e8f0;min-width:0;`;
+    const tagPrefix = entry.sourceTag ? `[${entry.sourceTag}] ` : '';
+    btn.title = entry.subtitle ? `${tagPrefix}${entry.title} (${entry.subtitle})` : `${tagPrefix}${entry.title}`;
+    btn.style.cssText = `position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;border-radius:6px;cursor:pointer;background:${isActive ? 'rgba(139,92,246,0.26)' : 'rgba(15,23,42,0.65)'};border:1px solid ${isActive ? '#a855f7' : 'rgba(148,163,184,0.18)'};color:#e2e8f0;min-width:0;`;
+    if (entry.sourceTag && _iconBrowseState.sourceId === 'all_mix') {
+        const badge = document.createElement('span');
+        badge.style.cssText = 'position:absolute;top:2px;right:2px;font-size:8px;line-height:1.1;padding:1px 3px;border-radius:3px;background:rgba(15,23,42,0.86);color:#a5b4fc;border:1px solid rgba(148,163,184,0.26);max-width:80%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;';
+        badge.textContent = entry.sourceTag;
+        btn.appendChild(badge);
+    }
     const img = document.createElement('img');
     img.loading = 'lazy';
     img.decoding = 'async';
@@ -2120,10 +2143,16 @@ function createIconTileButton(entry, isActive, onPick) {
     img.style.height = '20px';
     img.style.objectFit = 'contain';
     if (entry.tintCss) img.style.filter = entry.tintCss;
+    if (entry.blendMode) img.style.mixBlendMode = entry.blendMode;
     img.onerror = () => {
-        if (entry.fallbackUrl && img.src !== entry.fallbackUrl) {
+        if (entry.fallbackUrl && img.dataset.mlmFallbackTried !== '1' && img.src !== entry.fallbackUrl) {
+            img.dataset.mlmFallbackTried = '1';
+            img.style.filter = entry.fallbackTintCss || '';
+            img.style.mixBlendMode = '';
             img.src = entry.fallbackUrl;
+            return;
         }
+        btn.style.display = 'none';
     };
     const lbl = document.createElement('span');
     lbl.style.cssText = 'font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:0.88;';
@@ -2141,14 +2170,16 @@ function updateIconGridFooterAndStatus() {
 
     grid.querySelector('.mlm-icon-loadmore-row')?.remove();
 
-    const meta = getIconSourceMeta(st.sourceId);
     if (statusEl) {
-        if (st.sourceId === 'lobe') {
+        if (st.sourceId === 'all_mix') {
+            const loadedLibs = st.sourcesLoaded || 16;
+            statusEl.textContent = st.query.trim()
+                ? `✦ 全库混合（已接入 ${loadedLibs}/16 库）匹配 ${st.totalMatched.toLocaleString()} 枚 · 已加载 ${st.loadedCount} 枚${st.hasMore ? '（下滑自动续载）' : ''}`
+                : `✦ 全库混合（已接入 ${loadedLibs}/16 库 · 共 ${st.totalCount.toLocaleString()} 枚）精选展示 ${st.loadedCount} / ${st.totalMatched.toLocaleString()} 枚${st.hasMore ? '（下滑自动续载）' : ''}`;
+        } else if (st.sourceId === 'lobe') {
             statusEl.textContent = st.query.trim()
                 ? `LobeHub 匹配 ${st.totalMatched} 枚 · 已加载 ${st.loadedCount} 枚${st.hasMore ? '（下滑自动续载）' : ''}`
                 : `LobeHub 全库 ${st.totalCount} 枚（前 127 枚离线）· 已加载 ${st.loadedCount} / ${st.totalMatched} 枚${st.hasMore ? '（下滑自动续载）' : ''}`;
-        } else if (meta.remoteSearch) {
-            statusEl.textContent = `Iconify「${st.queryUsed}」共 ${st.totalMatched.toLocaleString()} 枚 · 已加载 ${st.loadedCount} 枚${st.hasMore ? '（下滑自动续载）' : ''}`;
         } else {
             const tintNote = st.tintHex ? ` · 染色 #${st.tintHex}` : '';
             statusEl.textContent = `索引就绪（全库 ${st.totalCount.toLocaleString()} 枚）· 已加载 ${st.loadedCount} / ${st.totalMatched.toLocaleString()} 枚${tintNote}${st.hasMore ? '（下滑自动续载）' : ''}`;
@@ -2207,11 +2238,13 @@ async function appendNextIconPage() {
                 const spec = resolveModelIconSpec(id);
                 frag.appendChild(createIconTileButton({
                     id,
+                    sourceTag: 'Lobe',
                     title: item.brandTitle,
                     subtitle: item.slug,
                     previewUrl: item.bundled ? `${base}/icons/lobehub/${item.slug}.svg` : spec.src,
                     fallbackUrl: spec.fallbackSrc,
                     tintCss: !item.bundled ? spec.tintCss : '',
+                    fallbackTintCss: !item.bundled ? spec.fallbackTintCss : '',
                 }, settings.modelIconId === id, async () => {
                     const finalId = await ensureLobeIconCached(item.slug);
                     const s = getSettings();
@@ -2252,13 +2285,22 @@ async function appendNextIconPage() {
                 const prevOpacity = btnEl.style.opacity;
                 btnEl.style.opacity = '0.5';
                 if (statusEl) statusEl.textContent = `正在下载并离线缓存「${item.title}」...`;
-                const cached = await ensureExternalIconCached(item.id, item.title, {
-                    monochrome: item.monochrome,
-                    tintHex: item.tintHex,
-                });
+                let finalId = item.id;
+                let cachedOffline = true;
+                if (String(item.id).startsWith('lobe:')) {
+                    finalId = await ensureLobeIconCached(String(item.id).slice(5));
+                } else {
+                    const cached = await ensureExternalIconCached(item.id, item.title, {
+                        monochrome: item.monochrome,
+                        tintHex: item.tintHex,
+                        stripBlackBg: item.stripBlackBg,
+                    });
+                    finalId = cached.id;
+                    cachedOffline = cached.cachedOffline;
+                }
                 btnEl.style.opacity = prevOpacity;
                 const s = getSettings();
-                s.modelIconId = cached.id;
+                s.modelIconId = finalId;
                 if (!String(s.modelCustomName || '').trim()) {
                     s.modelCustomName = item.title;
                 }
@@ -2266,7 +2308,7 @@ async function appendNextIconPage() {
                 refreshModelBadgeControls(s);
                 if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
                 if (statusEl) {
-                    statusEl.textContent = cached.cachedOffline
+                    statusEl.textContent = cachedOffline
                         ? `已应用并离线缓存：${item.title}`
                         : `已应用在线直连：${item.title}（跨域或网络限制未转存离线）`;
                 }
@@ -2278,6 +2320,7 @@ async function appendNextIconPage() {
         st.loadedCount += items.length;
         st.totalMatched = res.totalMatched ?? st.loadedCount;
         st.totalCount = res.totalCount ?? st.totalMatched;
+        if (res.sourcesLoaded !== undefined) st.sourcesLoaded = res.sourcesLoaded;
         st.hasMore = Boolean(res.hasMore);
         if (res.queryUsed) st.queryUsed = res.queryUsed;
         st.loading = false;
@@ -2299,7 +2342,7 @@ async function renderLobePickerGrid(settings) {
     if (!grid) return;
     syncIconHubToolbarUi();
     const statusEl = document.getElementById('mlm-icon-hub-status');
-    const sourceId = document.getElementById('mlm-icon-source')?.value || 'lobe';
+    const sourceId = document.getElementById('mlm-icon-source')?.value || 'all_mix';
     const meta = getIconSourceMeta(sourceId);
     const q = document.getElementById('mlm-lobe-search')?.value || '';
     const flt = document.getElementById('mlm-lobe-filter')?.value || 'all';
@@ -2316,6 +2359,7 @@ async function renderLobePickerGrid(settings) {
         loadedCount: 0,
         totalMatched: 0,
         totalCount: 0,
+        sourcesLoaded: 0,
         hasMore: true,
         loading: false,
         queryUsed: q.trim() || 'star',
@@ -2326,8 +2370,8 @@ async function renderLobePickerGrid(settings) {
 
     if (sourceId !== 'lobe') {
         if (statusEl) {
-            statusEl.textContent = meta.remoteSearch
-                ? `正在通过 Iconify 实时检索「${q.trim() || 'star'}」...`
+            statusEl.textContent = sourceId === 'all_mix'
+                ? '正在并行检索全部 16 大图标库（首次加载后自动本地缓存 7 天）...'
                 : `正在加载 ${meta.label} 索引（首次拉取后自动本地缓存 7 天）...`;
         }
         grid.innerHTML = '<div class="mlm-icon-loadmore-row" style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.7;padding:16px 0;"><i class="fa-solid fa-spinner fa-spin"></i> 加载图标目录...</div>';
@@ -2336,7 +2380,7 @@ async function renderLobePickerGrid(settings) {
     await appendNextIconPage();
     if (reqSeq !== _iconRenderSeq) return;
     if (_iconBrowseState.loadedCount === 0 && !grid.querySelector('.mlm-icon-loadmore-row')) {
-        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.65;padding:14px 0;">未找到匹配图标，可尝试英文关键词、切换样式或改用 Iconify 全网聚合</div>';
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.65;padding:14px 0;">未找到匹配图标，可尝试英文关键词、常用中文、Emoji 或切换到「✦ 全库混合搜索」</div>';
     }
 }
 
@@ -2347,8 +2391,8 @@ function scheduleIconPickerRender(immediate = false) {
         clearTimeout(_iconSearchTimer);
         _iconSearchTimer = null;
     }
-    const sourceId = document.getElementById('mlm-icon-source')?.value || 'lobe';
-    const delay = immediate ? 0 : (sourceId === 'iconify' ? 320 : 180);
+    const sourceId = document.getElementById('mlm-icon-source')?.value || 'all_mix';
+    const delay = immediate ? 0 : (sourceId === 'all_mix' ? 220 : 160);
     if (delay === 0) {
         void renderLobePickerGrid(getSettings());
         return;
@@ -3087,7 +3131,7 @@ function bindSettingsPanelListeners() {
             if (key === 'modelGlowColor' || key === 'modelTextColor') {
                 const pickerBox = document.getElementById('mlm-lobe-picker-box');
                 if (pickerBox?.open) {
-                    const curSourceId = document.getElementById('mlm-icon-source')?.value || 'lobe';
+                    const curSourceId = document.getElementById('mlm-icon-source')?.value || 'all_mix';
                     const nextTintHex = resolvePickerTintHex(s, getIconSourceMeta(curSourceId));
                     if (nextTintHex !== _iconBrowseState.tintHex) {
                         scheduleIconPickerRender(false);

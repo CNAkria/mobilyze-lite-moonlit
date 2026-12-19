@@ -1,33 +1,61 @@
 /**
  * @file mobilyze-lite-moonlit/icon-hub.js
- * @description Lazy-loaded multi-source open-source icon catalog hub (12 repositories + Favicon fallback)
- *              with isolated 7-day IndexedDB catalog caching, Chinese-to-English search expansion,
- *              dynamic monochrome HEX tinting, and SVG sanitization.
+ * @description Lazy-loaded multi-source open-source icon catalog hub (16 repositories + all_mix cross-library
+ *              hybrid search + Favicon fallback) with isolated 7-day IndexedDB catalog caching,
+ *              Chinese-to-English & native Emoji search expansion, dynamic monochrome HEX tinting,
+ *              game-icons black-plate stripping, and SVG sanitization.
  */
 
 'use strict';
 
 import { warn } from './logger.js';
+import { LOBEHUB_NPM_VERSION, LOBEHUB_SQUARE_ICONS } from './lobehub-catalog.js';
 
-const MODULE         = 'icon-hub';
-const CATALOG_DB     = 'mlm_icon_catalog_cache_v1';
-const CATALOG_STORE  = 'catalogs';
-const CATALOG_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const MAX_SVG_BYTES  = 128 * 1024;
+const MODULE             = 'icon-hub';
+const CATALOG_DB         = 'mlm_icon_catalog_cache_v2';
+const CATALOG_STORE      = 'catalogs';
+const CATALOG_TTL_MS     = 7 * 24 * 60 * 60 * 1000;
+const MAX_SVG_BYTES      = 128 * 1024;
+const MIX_SOURCE_TIMEOUT = 8500;
+const MIX_PER_SOURCE_CAP = 120;
 
 export const ICON_SOURCES = Object.freeze([
-    { id: 'lobe',        label: 'LobeHub AI (127离线/597全库)',     kind: 'ai',      tintable: false, remoteSearch: false, hint: '搜 AI 品牌：Gemini / 双子座 / Claude / 反重力 / 豆包...' },
-    { id: 'thesvg',      label: 'theSVG 品牌库 (8,000+ · 多样式)',   kind: 'brand',   tintable: false, remoteSearch: false, hint: '搜软件/App/品牌：discord / steam / 谷歌 / notion / figma...' },
-    { id: 'dashboard',   label: 'Dashboard Icons (3,400+ · 全彩)',   kind: 'app',     tintable: false, remoteSearch: false, hint: '搜桌面软件/自托管/影音：plex / jellyfin / 哔哩 / vscode...' },
-    { id: 'selfhst',     label: 'selfh.st Icons (1,000+ · 全彩)',    kind: 'app',     tintable: false, remoteSearch: false, hint: '搜自托管/工具/Web服务：docker / home-assistant / nextcloud...' },
-    { id: 'logos_apps',  label: 'Logos Apps (15,000+ · 本地索引)',   kind: 'brand',   tintable: false, remoteSearch: false, hint: '搜互联网产品/App：spotify / telegram / openai / github...' },
-    { id: 'svgl',        label: 'SVGL 精品现代库 (500+ · 全彩)',     kind: 'brand',   tintable: false, remoteSearch: false, hint: '搜现代 Web/AI/设计工具：cursor / linear / raycast / react...' },
-    { id: 'simple',      label: 'Simple Icons (3,400+ · 动态染色)',  kind: 'brand',   tintable: true,  remoteSearch: false, hint: '搜主流网站/游戏平台（支持染色）：steam / epic / bilibili / nintendo...' },
-    { id: 'papirus',     label: 'Papirus 桌面与游戏 (3,786 · 全彩)', kind: 'game',    tintable: false, remoteSearch: false, hint: '搜 PC 软件/Steam 游戏/模拟器：steam / minecraft / blender / obs...' },
-    { id: 'arcticons',   label: 'Arcticons 手游与App (15,400+ 线条)',kind: 'mobile',  tintable: true,  remoteSearch: false, hint: '搜手机 App/手游线条标（支持染色）：genshin / arknights / wechat...' },
-    { id: 'game_icons',  label: 'Game Icons 奇幻RPG (4,133 · 单色)', kind: 'fantasy', tintable: true,  remoteSearch: false, hint: '搜奇幻/跑团/技能徽章：dragon / 龙 / sword / 剑 / magic / dice...' },
-    { id: 'mono_gaming', label: 'Gaming Logos 主机厂商 (631 · 单色)',kind: 'game',    tintable: true,  remoteSearch: false, hint: '搜主机/街机/游戏厂商：playstation / xbox / sega / capcom...' },
-    { id: 'iconify',     label: 'Iconify 全网聚合 (25万+ · 实时搜)', kind: 'all',     tintable: true,  remoteSearch: true,  hint: '输入英文或常用中文跨 200+ 图标集实时搜索（如 dragon / steam / star）...' },
+    { id: 'all_mix',       label: '✦ 全库混合搜索 (一次搜遍全部 16 大图标库)',      shortTag: '全库',     kind: 'mix',     tintable: false, remoteSearch: false, hint: '一次搜索全部 16 个图标库：输入品牌 / 游戏 / AI / 奇幻词 / Emoji（支持中文）...' },
+    { id: 'lobe',          label: 'LobeHub AI (127离线/597全库)',                   shortTag: 'Lobe',     kind: 'ai',      tintable: false, remoteSearch: false, hint: '搜 AI 品牌：Gemini / 双子座 / Claude / 反重力 / 豆包...' },
+    { id: 'fluent_3d',     label: 'Fluent Emoji 3D 立体全彩 (1,850+ · 微软高精)',   shortTag: '3D',       kind: 'emoji',   tintable: false, remoteSearch: false, hint: '搜 3D 立体全彩表情/食物/动物/奇幻词或直接输 Emoji（如 🐲 / 🔥 / 肯德基 / 咖啡）...' },
+    { id: 'fluent_modern', label: 'Fluent Emoji 现代渐变矢量 (1,810+ · 全彩SVG)',   shortTag: 'Fluent',   kind: 'emoji',   tintable: false, remoteSearch: false, hint: '搜现代全彩矢量 Emoji 或直接输 Emoji（如 dragon / 火焰 / 皇冠 / 奶茶）...' },
+    { id: 'thesvg',        label: 'theSVG 品牌库 (8,000+ · 多样式)',                 shortTag: 'theSVG',   kind: 'brand',   tintable: false, remoteSearch: false, hint: '搜软件/App/品牌：discord / steam / 谷歌 / notion / figma...' },
+    { id: 'dashboard',     label: 'Dashboard Icons (3,400+ · 全彩)',                 shortTag: 'Dash',     kind: 'app',     tintable: false, remoteSearch: false, hint: '搜桌面软件/自托管/影音：plex / jellyfin / 哔哩 / vscode...' },
+    { id: 'selfhst',       label: 'selfh.st Icons (1,000+ · 全彩)',                  shortTag: 'selfh',    kind: 'app',     tintable: false, remoteSearch: false, hint: '搜自托管/工具/Web服务：docker / home-assistant / nextcloud...' },
+    { id: 'gilbarbara',    label: 'SVG Logos 国际品牌与技术 (1,529 · 全彩矢量)',     shortTag: 'SVGLogos', kind: 'brand',   tintable: false, remoteSearch: false, hint: '搜国际品牌/开发技术矢量标：react / vue / docker / aws / stripe...' },
+    { id: 'svgl',          label: 'SVGL 精品现代库 (500+ · 全彩)',                   shortTag: 'SVGL',     kind: 'brand',   tintable: false, remoteSearch: false, hint: '搜现代 Web/AI/设计工具：cursor / linear / raycast / react...' },
+    { id: 'tela_circle',   label: 'Tela Circle 圆章应用与游戏 (1,322 · 全彩圆标)',   shortTag: 'Tela',     kind: 'app',     tintable: false, remoteSearch: false, hint: '搜圆形全彩应用与游戏图标：steam / discord / firefox / blender...' },
+    { id: 'papirus',       label: 'Papirus 桌面与游戏 (3,786 · 全彩)',               shortTag: 'Papirus',  kind: 'game',    tintable: false, remoteSearch: false, hint: '搜 PC 软件/Steam 游戏/模拟器：steam / minecraft / blender / obs...' },
+    { id: 'devicon',       label: 'Devicon 开发引擎与平台 (657 · 全彩原画)',         shortTag: 'Devicon',  kind: 'brand',   tintable: false, remoteSearch: false, hint: '搜编程语言/引擎/平台原画：python / rust / unity / unreal / godot...' },
+    { id: 'skill_icons',   label: 'Skill Icons 圆角方章 (399 · 全彩徽章)',           shortTag: 'Skill',    kind: 'app',     tintable: false, remoteSearch: false, hint: '搜圆角方形徽章（支持浅/深色变体）：react / python / discord / github...' },
+    { id: 'logos_apps',    label: 'Logos Apps (15,000+ · 本地索引)',                 shortTag: 'Apps',     kind: 'brand',   tintable: false, remoteSearch: false, hint: '搜互联网产品/App：spotify / telegram / openai / github...' },
+    { id: 'simple',        label: 'Simple Icons (3,400+ · 动态染色)',                shortTag: 'Simple',   kind: 'brand',   tintable: true,  remoteSearch: false, hint: '搜主流网站/游戏平台（支持染色）：steam / epic / bilibili / nintendo...' },
+    { id: 'game_icons',    label: 'Game Icons 奇幻RPG (4,235 · 免限流染色)',         shortTag: 'RPG',      kind: 'fantasy', tintable: true,  remoteSearch: false, hint: '搜奇幻/跑团/技能徽章：dragon / 龙 / sword / 剑 / magic / dice...' },
+    { id: 'mono_gaming',   label: 'Gaming Logos 主机厂商 (631 · 单色)',              shortTag: 'Gaming',   kind: 'game',    tintable: true,  remoteSearch: false, hint: '搜主机/街机/游戏厂商：playstation / xbox / sega / capcom...' },
+]);
+
+const MIX_SOURCE_PRIORITY = Object.freeze([
+    'lobe',
+    'fluent_3d',
+    'fluent_modern',
+    'thesvg',
+    'dashboard',
+    'selfhst',
+    'gilbarbara',
+    'svgl',
+    'tela_circle',
+    'papirus',
+    'devicon',
+    'skill_icons',
+    'logos_apps',
+    'simple',
+    'game_icons',
+    'mono_gaming',
 ]);
 
 const ICON_SOURCE_MAP = new Map(ICON_SOURCES.map(s => [s.id, s]));
@@ -51,45 +79,80 @@ const ZH_TO_EN_TERMS = Object.freeze([
     ['艾尔登', 'elden'], ['黑神话', 'wukong'], ['宝可梦', 'pokemon'], ['泰拉瑞亚', 'terraria'],
     ['星露谷', 'stardew'], ['幻兽帕鲁', 'palworld'], ['猛兽派对', 'party'], ['守望先锋', 'overwatch'],
     ['无畏契约', 'valorant'], ['反恐精英', 'counter-strike csgo'], ['酒馆', 'sillytavern tavern'],
-    ['黑曜石', 'obsidian'], ['浏览器', 'chrome firefox edge browser'], ['音乐', 'music spotify'],
+    ['黑曜石', 'obsidian'], ['浏览器', 'chrome firefox edge browser'], ['音乐', 'music note spotify'],
     ['视频', 'video youtube'], ['游戏', 'game gamepad controller'], ['手柄', 'gamepad controller'],
-    ['巨龙', 'dragon'], ['龙', 'dragon'], ['剑', 'sword blade'], ['盾', 'shield'],
-    ['弓', 'bow arrow'], ['法杖', 'staff wand'], ['魔法', 'magic spell rune'],
-    ['法阵', 'pentacle circle rune magic'], ['火焰', 'fire flame'], ['火', 'fire flame'],
-    ['冰', 'ice frost snowflake'], ['雷', 'lightning thunder bolt'], ['风', 'wind'],
+    // Food, drinks & dining brands
+    ['肯德基', 'kfc chicken poultry'], ['炸鸡', 'chicken poultry kfc drumstick'],
+    ['麦当劳', 'mcdonalds burger hamburger'], ['汉堡', 'burger hamburger mcdonalds'],
+    ['星巴克', 'starbucks coffee'], ['咖啡', 'coffee cafe starbucks'],
+    ['奶茶', 'bubble tea boba milk'], ['披萨', 'pizza'], ['寿司', 'sushi'],
+    ['拉面', 'ramen noodle'], ['蛋糕', 'cake dessert'], ['冰淇淋', 'ice cream'],
+    ['草莓', 'strawberry'], ['樱桃', 'cherry'], ['蜜桃', 'peach'], ['西瓜', 'watermelon'],
+    ['糖果', 'candy sweet'], ['巧克力', 'chocolate'], ['啤酒', 'beer'],
+    ['酒', 'wine beer cocktail drink'], ['茶', 'tea'],
+    // Fantasy, animals, nature, weapons, tech & common symbols
+    ['巨龙', 'dragon'], ['龙', 'dragon'], ['独角兽', 'unicorn'], ['凤凰', 'phoenix bird'],
+    ['剑', 'sword blade'], ['匕首', 'dagger knife'], ['斧', 'axe'], ['枪', 'gun pistol'],
+    ['盾', 'shield'], ['弓', 'bow arrow'], ['法杖', 'staff wand'], ['魔法棒', 'wand magic'],
+    ['魔法', 'magic spell rune'], ['法阵', 'pentacle circle rune magic'], ['水晶球', 'crystal ball'],
+    ['火焰', 'fire flame'], ['火', 'fire flame'], ['冰', 'ice frost snowflake'],
+    ['雪', 'snow snowflake'], ['雨', 'rain umbrella'], ['云', 'cloud'], ['彩虹', 'rainbow'],
+    ['闪电', 'lightning thunder bolt zap'], ['雷', 'lightning thunder bolt'], ['风', 'wind'],
     ['水', 'water wave drop'], ['暗', 'shadow dark skull'], ['光', 'sun light star'],
     ['月亮', 'moon crescent'], ['月', 'moon'], ['太阳', 'sun'], ['星', 'star sparkle'],
+    ['地球', 'earth globe world'], ['宇宙', 'galaxy space planet milky'],
+    ['火箭', 'rocket space'], ['外星', 'alien ufo'], ['机器人', 'robot bot'],
     ['王冠', 'crown'], ['皇冠', 'crown'], ['骷髅', 'skull'], ['恶魔', 'demon devil horn'],
     ['天使', 'angel wing feather'], ['羽翼', 'wing feather'], ['翅膀', 'wing'],
-    ['狼', 'wolf'], ['猫', 'cat'], ['狐', 'fox'], ['蛇', 'snake serpent'],
-    ['鸦', 'raven crow'], ['鹰', 'eagle hawk'], ['鹿', 'deer stag'], ['鲨', 'shark'],
-    ['幽灵', 'ghost specter'], ['蝙蝠', 'bat vampire'], ['吸血鬼', 'vampire fang'],
-    ['玫瑰', 'rose'], ['花', 'flower'], ['书', 'book tome grimoire'], ['骰子', 'dice d20'],
-    ['齿轮', 'gear cog'], ['机械', 'gear cyber robot'], ['药水', 'potion vial'],
-    ['心脏', 'heart'], ['心', 'heart'], ['眼', 'eye'], ['钥匙', 'key'],
-    ['城堡', 'castle tower'], ['锚', 'anchor'], ['指南针', 'compass'], ['沙漏', 'hourglass'],
-    ['面具', 'mask'], ['蝴蝶', 'butterfly'], ['蜘蛛', 'spider web'], ['水晶', 'crystal gem'],
+    ['狼', 'wolf'], ['猫', 'cat'], ['狗', 'dog puppy'], ['狐', 'fox'],
+    ['熊猫', 'panda'], ['熊', 'bear'], ['兔', 'rabbit bunny'], ['虎', 'tiger'],
+    ['狮', 'lion'], ['蛇', 'snake serpent'], ['鸦', 'raven crow'], ['鹰', 'eagle hawk'],
+    ['鹿', 'deer stag'], ['鲸', 'whale'], ['海豚', 'dolphin'], ['鲨', 'shark'],
+    ['鱼', 'fish'], ['鸟', 'bird'], ['恐龙', 'dinosaur t-rex'],
+    ['幽灵', 'ghost specter'], ['鬼', 'ghost'], ['蝙蝠', 'bat vampire'], ['吸血鬼', 'vampire fang'],
+    ['樱花', 'cherry blossom sakura'], ['玫瑰', 'rose'], ['花', 'flower'],
+    ['书', 'book tome grimoire'], ['骰子', 'dice d20'], ['齿轮', 'gear cog'],
+    ['机械', 'gear cyber robot'], ['药水', 'potion vial'], ['炸弹', 'bomb'],
+    ['爱心', 'heart love'], ['心脏', 'heart'], ['心', 'heart'], ['吻', 'kiss'],
+    ['眼', 'eye'], ['钥匙', 'key'], ['城堡', 'castle tower'], ['锚', 'anchor'],
+    ['指南针', 'compass'], ['沙漏', 'hourglass'], ['面具', 'mask'],
+    ['蝴蝶', 'butterfly'], ['蜘蛛', 'spider web'], ['钻石', 'diamond gem crystal'],
+    ['宝石', 'gem crystal diamond'], ['水晶', 'crystal gem'], ['金币', 'coin gold money'],
+    ['奖杯', 'trophy medal'], ['礼物', 'gift present'], ['气球', 'balloon party'],
+    ['南瓜', 'pumpkin halloween'], ['圣诞', 'christmas santa'], ['笑脸', 'smile grin happy'],
+    ['哭', 'cry sob tears'], ['电脑', 'computer laptop pc'], ['手机', 'phone mobile smartphone'],
+    ['相机', 'camera photo'], ['耳机', 'headphone audio'], ['代码', 'code dev programming'],
+    ['终端', 'terminal console shell'], ['数据库', 'database sql'],
+]);
+
+const FEATURED_EMOJI_CHARS = Object.freeze([
+    '🐉', '🔥', '👑', '✨', '💎', '🚀', '👾', '🔮',
+    '🦄', '🐱', '🦊', '🐺', '💀', '👻', '🌟', '🌙',
+    '⚡', '❄️', '🌹', '🌸', '🎮', '🎲', '🏆', '🍗',
+    '🍔', '☕', '🧋', '🍕', '🦋', '⚔️', '🪄', '❤️‍🔥',
 ]);
 
 const FEATURED_DEFAULT_SLUGS = Object.freeze({
     thesvg:      ['discord', 'steam', 'github', 'spotify', 'youtube', 'x', 'bilibili', 'telegram', 'notion', 'figma', 'vscode', 'obsidian', 'openai', 'anthropic', 'google', 'apple', 'nintendo', 'playstation', 'xbox', 'twitch', 'reddit', 'netflix', 'cloudflare', 'docker'],
     dashboard:   ['discord', 'steam', 'github', 'spotify', 'youtube', 'bilibili', 'telegram', 'notion', 'figma', 'obsidian', 'plex', 'jellyfin', 'docker', 'home-assistant', 'nextcloud', 'cloudflare', 'nginx', 'grafana', 'open-webui', 'sillytavern', 'comfyui', 'vscode', 'tailscale', 'qbittorrent'],
     selfhst:     ['discord', 'steam', 'github', 'spotify', 'youtube', 'bilibili', 'telegram', 'notion', 'figma', 'obsidian', 'plex', 'jellyfin', 'docker', 'home-assistant', 'nextcloud', 'cloudflare', 'grafana', 'open-webui', 'tailscale', 'immich', 'vaultwarden', 'adguard-home', 'portainer', 'syncthing'],
-    logos_apps:  ['discord', 'steam', 'github', 'spotify', 'youtube', 'telegram', 'notion', 'figma', 'obsidian', 'openai', 'claude', 'google', 'apple', 'microsoft', 'netflix', 'twitch', 'reddit', 'twitter', 'bilibili', 'wechat', 'tiktok', 'playstation', 'xbox', 'nintendo'],
+    gilbarbara:  ['react', 'vue', 'svelte', 'typescript-icon', 'python', 'rust', 'go', 'docker-icon', 'github-icon', 'discord-icon', 'figma', 'notion-icon', 'openai-icon', 'google-icon', 'apple', 'microsoft-icon', 'steam', 'spotify-icon', 'youtube-icon', 'telegram', 'cloudflare-icon', 'aws', 'firebase', 'stripe'],
     svgl:        [],
-    simple:      ['steam', 'epicgames', 'playstation', 'nintendo', 'discord', 'bilibili', 'youtube', 'x', 'telegram', 'spotify', 'netflix', 'twitch', 'github', 'google', 'apple', 'openai', 'anthropic', 'googlegemini', 'obsidian', 'notion', 'figma', 'wechat', 'tiktok', 'cloudflare'],
+    tela_circle: ['steam', 'discord', 'firefox', 'chromium', 'blender', 'obs', 'spotify', 'telegram', 'vscode', 'obsidian', 'minecraft', 'vlc', 'gimp', 'krita', 'godot', 'unity', 'retroarch', 'lutris', 'github', 'notion', 'kdenlive', 'qbittorrent', 'thunderbird', 'audacity'],
     papirus:     ['steam', 'discord', 'minecraft', 'blender', 'obs', 'spotify', 'firefox', 'chromium', 'code', 'obsidian', 'telegram', 'vlc', 'gimp', 'krita', 'godot', 'unityhub', 'lutris', 'heroic', 'retroarch', 'dolphin-emu', 'ppsspp', 'pcsx2', 'terraria', 'stardew-valley'],
-    arcticons:   ['steam', 'discord', 'bilibili', 'wechat', 'qq', 'telegram', 'youtube', 'spotify', 'x', 'github', 'obsidian', 'notion', 'genshin-impact', 'honkai-star-rail', 'arknights', 'wuthering-waves', 'minecraft', 'clash-meta', 'tiktok', 'netease-cloud-music', 'reddit', 'twitch', 'netflix', 'firefox'],
+    devicon:     ['python', 'typescript', 'javascript', 'rust', 'go', 'cplusplus', 'csharp', 'java', 'react', 'vuejs', 'svelte', 'nextjs', 'nodejs', 'docker', 'kubernetes', 'unity', 'unrealengine', 'godot', 'blender', 'figma', 'git', 'linux', 'android', 'apple'],
+    skill_icons: ['React-Dark', 'Python-Dark', 'TypeScript', 'Rust', 'Docker', 'Discord', 'Github-Dark', 'VSCode-Dark', 'Obsidian-Dark', 'Figma-Dark', 'Unity-Dark', 'UnrealEngine', 'Godot-Dark', 'Blender-Dark', 'Linux-Dark', 'AndroidStudio-Dark', 'Cloudflare-Dark', 'TailwindCSS-Dark', 'NodeJS-Dark', 'Vite-Dark', 'VueJS-Dark', 'NextJS-Dark', 'GoLang', 'Java-Dark'],
+    logos_apps:  ['discord', 'steam', 'github', 'spotify', 'youtube', 'telegram', 'notion', 'figma', 'obsidian', 'openai', 'claude', 'google', 'apple', 'microsoft', 'netflix', 'twitch', 'reddit', 'twitter', 'bilibili', 'wechat', 'tiktok', 'playstation', 'xbox', 'nintendo'],
+    simple:      ['steam', 'epicgames', 'playstation', 'nintendo', 'discord', 'bilibili', 'youtube', 'x', 'telegram', 'spotify', 'netflix', 'twitch', 'github', 'google', 'apple', 'openai', 'anthropic', 'googlegemini', 'obsidian', 'notion', 'figma', 'wechat', 'tiktok', 'cloudflare'],
     game_icons:  ['dragon-head', 'crossed-swords', 'magic-swirl', 'crown', 'd20', 'wolf-head', 'angel-wings', 'demon-skull', 'flame', 'snowflake-2', 'lightning-trio', 'crescent-blade', 'spell-book', 'crystal-shine', 'raven', 'serpent', 'rose', 'castle', 'hourglass', 'potion-ball', 'shield', 'key', 'butterfly', 'vampire-dracula'],
     mono_gaming: [],
-    iconify:     [],
 });
 
 let _catalogDbPromise = null;
+let _emojiMetaPromise = null;
 const _memCatalog = new Map();
 const _inflightCatalog = new Map();
-const _iconifySearchCache = new Map();
-let _lastMatchCache = { key: '', rows: [] };
+let _lastMatchCache = { key: '', rows: [], meta: null };
 
 export function getIconSourceMeta(sourceId) {
     return ICON_SOURCE_MAP.get(sourceId) || ICON_SOURCES[0];
@@ -129,6 +192,8 @@ function prettifySlug(slug) {
         .trim() || String(slug || '');
 }
 
+const GAME_ICONS_BLACK_BG_RE = /<path\b[^>]*\bd\s*=\s*["']\s*M0[\s,]+0\s*[hH]\s*512\s*[vV]\s*512\s*[hH]\s*0\s*[zZ]?\s*["'][^>]*?(?:\/>|><\/path>)/gi;
+
 export function sanitizeAndNormalizeSvg(rawSvg, options = {}) {
     const text = String(rawSvg || '').trim();
     const startIdx = text.search(/<svg\b/i);
@@ -163,9 +228,16 @@ export function sanitizeAndNormalizeSvg(rawSvg, options = {}) {
         .replace(/\s+height="1em"/g, '')
         .replace(/\s+width="1em"/g, '');
 
-    const { monochrome = false, tintHex = '' } = options;
+    const { monochrome = false, tintHex = '', stripBlackBg = false } = options;
+    const hadGameIconsBlackBg = GAME_ICONS_BLACK_BG_RE.test(s);
+    GAME_ICONS_BLACK_BG_RE.lastIndex = 0;
+    if (hadGameIconsBlackBg || stripBlackBg) {
+        s = s.replace(GAME_ICONS_BLACK_BG_RE, '');
+    }
+
     const hex = normalizeHex6(tintHex);
-    const targetColor = hex ? `#${hex}` : (monochrome ? '#F8FAFC' : '');
+    const isGameIconsNormalized = hadGameIconsBlackBg || stripBlackBg;
+    const targetColor = hex ? `#${hex}` : ((monochrome || isGameIconsNormalized) ? '#f8fafc' : '');
 
     if (targetColor) {
         s = s
@@ -175,8 +247,8 @@ export function sanitizeAndNormalizeSvg(rawSvg, options = {}) {
             .replace(/fill\s*:\s*(?:#000(?:000)?|black)\b/gi, `fill:${targetColor}`)
             .replace(/stroke\s*:\s*(?:#000(?:000)?|black)\b/gi, `stroke:${targetColor}`);
 
-        if (monochrome && hex) {
-            // Also recolor white-only stroke/fill sets such as Arcticons when user chose an explicit color
+        if ((monochrome && hex) || isGameIconsNormalized) {
+            // Recolor white-only foreground paths (e.g. game-icons/icons #fff paths or white stroke packs)
             s = s
                 .replace(/fill\s*=\s*["'](?:#fff(?:fff)?|white)["']/gi, `fill="${targetColor}"`)
                 .replace(/stroke\s*=\s*["'](?:#fff(?:fff)?|white)["']/gi, `stroke="${targetColor}"`)
@@ -185,7 +257,7 @@ export function sanitizeAndNormalizeSvg(rawSvg, options = {}) {
         }
 
         const head = s.match(/^<svg\b[^>]*>/i)?.[0] || '';
-        if (monochrome && !/\b(?:fill|stroke)=/i.test(head)) {
+        if ((monochrome || isGameIconsNormalized) && !/\b(?:fill|stroke)=/i.test(head)) {
             if (!/\b(?:fill|stroke)\s*[:=]/i.test(s) || /<path(?![^>]*(?:fill|stroke)\s*[:=])/i.test(s)) {
                 s = s.replace(/^<svg\b/i, `<svg fill="${targetColor}"`);
             }
@@ -251,6 +323,20 @@ function openCatalogDb(timeoutMs = 2500) {
     return _catalogDbPromise;
 }
 
+function isCachedCatalogShapeValid(sourceId, items) {
+    if (!Array.isArray(items) || items.length === 0) return false;
+    if (sourceId === 'game_icons') {
+        return typeof items[0] === 'string' && items[0].includes('/');
+    }
+    if (sourceId === 'fluent_3d' || sourceId === 'fluent_modern') {
+        return Array.isArray(items[0]) && items[0].length >= 4;
+    }
+    if (sourceId === 'gilbarbara' || sourceId === 'devicon') {
+        return Array.isArray(items[0]) && items[0].length >= 3;
+    }
+    return true;
+}
+
 async function readCachedCatalog(sourceId) {
     try {
         const db = await openCatalogDb();
@@ -260,7 +346,11 @@ async function readCachedCatalog(sourceId) {
             req.onsuccess = () => resolve(req.result || null);
             req.onerror = () => reject(req.error);
         });
-        if (rec && Array.isArray(rec.items) && (Date.now() - Number(rec.fetchedAt || 0)) < CATALOG_TTL_MS) {
+        if (
+            rec
+            && isCachedCatalogShapeValid(sourceId, rec.items)
+            && (Date.now() - Number(rec.fetchedAt || 0)) < CATALOG_TTL_MS
+        ) {
             return rec.items;
         }
     } catch {
@@ -285,8 +375,8 @@ async function writeCachedCatalog(sourceId, items) {
 
 export async function clearRemoteIconCatalogCache() {
     _memCatalog.clear();
-    _iconifySearchCache.clear();
-    _lastMatchCache = { key: '', rows: [] };
+    _emojiMetaPromise = null;
+    _lastMatchCache = { key: '', rows: [], meta: null };
     try {
         const db = await openCatalogDb();
         await new Promise((resolve, reject) => {
@@ -312,6 +402,16 @@ async function fetchWithTimeout(url, timeoutMs = 15000) {
     }
 }
 
+function withSoftTimeout(promise, ms = MIX_SOURCE_TIMEOUT) {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`Source timeout (${ms}ms)`)), ms);
+        promise.then(
+            (val) => { clearTimeout(timer); resolve(val); },
+            (err) => { clearTimeout(timer); reject(err); },
+        );
+    });
+}
+
 async function fetchLinesWithFallback(urls, gitTreeFallback = '') {
     for (const url of urls) {
         try {
@@ -331,36 +431,117 @@ async function fetchLinesWithFallback(urls, gitTreeFallback = '') {
     throw new Error('Failed to load static icon catalog');
 }
 
-function extractIconifyCollectionNames(data) {
-    const names = new Set();
-    if (Array.isArray(data?.uncategorized)) {
-        for (const n of data.uncategorized) names.add(n);
-    }
-    if (data?.categories && typeof data.categories === 'object') {
-        for (const arr of Object.values(data.categories)) {
-            if (Array.isArray(arr)) {
-                for (const n of arr) names.add(n);
-            }
+/* ─── Shared Emoji Metadata Loader (Reused by fluent_3d & fluent_modern) ────── */
+
+function ensureSharedEmojiMetadata() {
+    if (_emojiMetaPromise) return _emojiMetaPromise;
+    _emojiMetaPromise = Promise.all([
+        fetchWithTimeout('https://cdn.jsdelivr.net/npm/unicode-emoji-json@0.6.0/data-by-emoji.json', 16000).then(r => r.json()),
+        fetchWithTimeout('https://cdn.jsdelivr.net/npm/emojilib@4.0.1/dist/emoji-en-US.json', 16000).then(r => r.json()).catch(() => ({})),
+    ]).then(([byEmoji, libMap]) => ({
+        byEmoji: (byEmoji && typeof byEmoji === 'object') ? byEmoji : {},
+        libMap: (libMap && typeof libMap === 'object') ? libMap : {},
+    })).catch((err) => {
+        _emojiMetaPromise = null;
+        throw err;
+    });
+    return _emojiMetaPromise;
+}
+
+function emojiToCandidateCodes(emojiChar) {
+    const paddedFull = [];
+    const paddedNoFe0f = [];
+    const rawFull = [];
+    const rawNoFe0f = [];
+    for (const ch of String(emojiChar || '')) {
+        const cp = ch.codePointAt(0);
+        if (cp === undefined) continue;
+        const hexRaw = cp.toString(16);
+        const hexPad = hexRaw.padStart(4, '0');
+        paddedFull.push(hexPad);
+        rawFull.push(hexRaw);
+        if (cp !== 0xfe0f) {
+            paddedNoFe0f.push(hexPad);
+            rawNoFe0f.push(hexRaw);
         }
     }
-    return Array.from(names);
+    const out = [
+        paddedFull.join('-'),
+        paddedNoFe0f.join('-'),
+        rawFull.join('-'),
+        rawNoFe0f.join('-'),
+    ];
+    return Array.from(new Set(out.filter(Boolean)));
+}
+
+async function buildFluentEmojiCatalog(manifestUrl, extSuffix) {
+    const [manifestData, emojiMeta] = await Promise.all([
+        fetchWithTimeout(manifestUrl, 18000).then(r => r.json()),
+        ensureSharedEmojiMetadata(),
+    ]);
+    const suffixLen = extSuffix.length;
+    const assetSet = new Set();
+    for (const f of (manifestData?.files || [])) {
+        const n = String(f?.name || '');
+        if (n.startsWith('/assets/') && n.endsWith(extSuffix)) {
+            assetSet.add(n.slice(8, -suffixLen));
+        }
+    }
+
+    const rows = [];
+    const usedCodes = new Set();
+    for (const [emojiChar, info] of Object.entries(emojiMeta.byEmoji)) {
+        const cands = emojiToCandidateCodes(emojiChar);
+        const code = cands.find(c => assetSet.has(c));
+        if (!code || usedCodes.has(code)) continue;
+        usedCodes.add(code);
+        const rawName = String(info?.name || info?.slug || code).trim();
+        const title = prettifySlug(rawName);
+        const kwList = Array.isArray(emojiMeta.libMap?.[emojiChar]) ? emojiMeta.libMap[emojiChar] : [];
+        const tagSet = new Set();
+        for (const kw of kwList) {
+            const cleanKw = String(kw || '').replace(/_/g, ' ').trim();
+            if (cleanKw && !/^[:;=8xX][-^]?[)(DPpOo/\\|3]$/.test(cleanKw)) {
+                tagSet.add(cleanKw);
+            }
+        }
+        if (info?.slug) tagSet.add(String(info.slug).replace(/_/g, ' '));
+        if (info?.group) tagSet.add(String(info.group));
+        rows.push([code, title, emojiChar, Array.from(tagSet).join(' ')]);
+    }
+    return rows;
 }
 
 /**
  * Load compact tuple arrays per source lazily:
- * - thesvg:      [slug, title, searchExtra, hex, defaultRel, monoRel, lightRel, darkRel]
- * - dashboard:   string[] (svg filenames without .svg)
- * - selfhst:     [ref, name, hasLight(1|0), hasDark(1|0), extra]
- * - logos_apps:  string[] (svg filenames without .svg)
- * - svgl:        [title, categoryStr, lightFile, darkFile]
- * - simple:      [slug, title, hex, aliasStr]
- * - papirus:     string[] (svg filenames without .svg)
- * - arcticons:   string[] (iconify icon names)
- * - game_icons:  string[] (iconify icon names)
- * - mono_gaming: string[] (svg filenames without .svg)
+ * - fluent_3d:     [code, title, emojiChar, searchTags]
+ * - fluent_modern: [code, title, emojiChar, searchTags]
+ * - thesvg:        [slug, title, searchExtra, hex, defaultRel, monoRel, lightRel, darkRel]
+ * - dashboard:     string[] (svg filenames without .svg)
+ * - selfhst:       [ref, name, hasLight(1|0), hasDark(1|0), extra]
+ * - gilbarbara:    [fileNoSvg, name, shortname]
+ * - svgl:          [title, categoryStr, lightFile, darkFile]
+ * - tela_circle:   string[] (svg filenames without .svg)
+ * - papirus:       string[] (svg filenames without .svg)
+ * - devicon:       [name, variant, extraTags]
+ * - skill_icons:   string[] (svg filenames without .svg)
+ * - logos_apps:    string[] (svg filenames without .svg)
+ * - simple:        [slug, title, hex, aliasStr]
+ * - game_icons:    string[] ("<author>/<slug>")
+ * - mono_gaming:   string[] (svg filenames without .svg)
  */
 async function fetchSourceCatalogFresh(sourceId, extBaseUrl) {
     switch (sourceId) {
+        case 'fluent_3d':
+            return await buildFluentEmojiCatalog(
+                'https://data.jsdelivr.com/v1/packages/npm/@lobehub/fluent-emoji-3d@1.1.0?structure=flat',
+                '.webp',
+            );
+        case 'fluent_modern':
+            return await buildFluentEmojiCatalog(
+                'https://data.jsdelivr.com/v1/packages/npm/@lobehub/fluent-emoji-modern@1.0.0?structure=flat',
+                '.svg',
+            );
         case 'thesvg': {
             const resp = await fetchWithTimeout('https://cdn.jsdelivr.net/gh/glincker/thesvg@main/src/data/icons.json', 22000);
             const raw = await resp.json();
@@ -397,12 +578,15 @@ async function fetchSourceCatalogFresh(sourceId, extBaseUrl) {
                     `${x.Category || ''} ${x.Tags || ''}`.trim(),
                 ]);
         }
-        case 'logos_apps': {
-            const base = String(extBaseUrl || '').replace(/\/+$/, '');
-            return await fetchLinesWithFallback(
-                base ? [`${base}/icons/catalog-logos-apps.txt`] : [],
-                'https://api.github.com/repos/ln-dev7/logos-apps/git/trees/master:logos',
-            );
+        case 'gilbarbara': {
+            const resp = await fetchWithTimeout('https://cdn.jsdelivr.net/gh/gilbarbara/logos@main/logos.json', 16000);
+            const raw = await resp.json();
+            return (Array.isArray(raw) ? raw : []).map(item => {
+                const files = Array.isArray(item?.files) ? item.files : [];
+                const picked = files.find(f => /-icon\.svg$/i.test(f)) || files[0] || '';
+                const cleanFile = String(picked).replace(/\.svg$/i, '');
+                return [cleanFile, String(item?.name || cleanFile), String(item?.shortname || '')];
+            }).filter(r => r[0]);
         }
         case 'svgl': {
             const resp = await fetchWithTimeout('https://api.svgl.app', 15000);
@@ -415,6 +599,59 @@ async function fetchSourceCatalogFresh(sourceId, extBaseUrl) {
                 return [String(x.title || ''), cat, light, dark];
             }).filter(r => r[0] && r[2]);
         }
+        case 'tela_circle': {
+            const resp = await fetchWithTimeout('https://data.jsdelivr.com/v1/packages/gh/vinceliuice/Tela-circle-icon-theme@master?structure=flat', 18000);
+            const data = await resp.json();
+            const prefix = '/src/scalable/apps/';
+            return (data?.files || [])
+                .map(f => String(f?.name || ''))
+                .filter(n => n.startsWith(prefix) && n.endsWith('.svg'))
+                .map(n => n.slice(prefix.length, -4));
+        }
+        case 'papirus': {
+            const base = String(extBaseUrl || '').replace(/\/+$/, '');
+            return await fetchLinesWithFallback(
+                base ? [`${base}/icons/catalog-papirus.txt`] : [],
+                'https://api.github.com/repos/PapirusDevelopmentTeam/papirus-icon-theme/git/trees/master:Papirus/64x64/apps',
+            );
+        }
+        case 'devicon': {
+            const resp = await fetchWithTimeout('https://cdn.jsdelivr.net/gh/devicons/devicon@master/devicon.json', 16000);
+            const raw = await resp.json();
+            return (Array.isArray(raw) ? raw : []).map(item => {
+                const name = String(item?.name || '').trim();
+                const svgs = Array.isArray(item?.versions?.svg) ? item.versions.svg : [];
+                // Strictly forbid pure 'line' / 'line-wordmark' variants
+                const variant = svgs.includes('original')
+                    ? 'original'
+                    : (svgs.includes('plain')
+                        ? 'plain'
+                        : (svgs.includes('original-wordmark')
+                            ? 'original-wordmark'
+                            : (svgs.includes('plain-wordmark') ? 'plain-wordmark' : '')));
+                if (!name || !variant) return null;
+                const extra = [
+                    ...(Array.isArray(item.altnames) ? item.altnames : []),
+                    ...(Array.isArray(item.tags) ? item.tags : []),
+                ].join(' ');
+                return [name, variant, extra];
+            }).filter(Boolean);
+        }
+        case 'skill_icons': {
+            const resp = await fetchWithTimeout('https://data.jsdelivr.com/v1/packages/gh/tandpfun/skill-icons@main?structure=flat', 15000);
+            const data = await resp.json();
+            return (data?.files || [])
+                .map(f => String(f?.name || ''))
+                .filter(n => n.startsWith('/icons/') && n.endsWith('.svg'))
+                .map(n => n.slice(7, -4));
+        }
+        case 'logos_apps': {
+            const base = String(extBaseUrl || '').replace(/\/+$/, '');
+            return await fetchLinesWithFallback(
+                base ? [`${base}/icons/catalog-logos-apps.txt`] : [],
+                'https://api.github.com/repos/ln-dev7/logos-apps/git/trees/master:logos',
+            );
+        }
         case 'simple': {
             const resp = await fetchWithTimeout('https://cdn.jsdelivr.net/npm/simple-icons@latest/data/simple-icons.json', 16000);
             const raw = await resp.json();
@@ -425,22 +662,13 @@ async function fetchSourceCatalogFresh(sourceId, extBaseUrl) {
                 return [slug, String(x.title || slug), normalizeHex6(x.hex), aka];
             }).filter(r => r[0]);
         }
-        case 'papirus': {
-            const base = String(extBaseUrl || '').replace(/\/+$/, '');
-            return await fetchLinesWithFallback(
-                base ? [`${base}/icons/catalog-papirus.txt`] : [],
-                'https://api.github.com/repos/PapirusDevelopmentTeam/papirus-icon-theme/git/trees/master:Papirus/64x64/apps',
-            );
-        }
-        case 'arcticons': {
-            const resp = await fetchWithTimeout('https://api.iconify.design/collection?prefix=arcticons', 18000);
-            const data = await resp.json();
-            return extractIconifyCollectionNames(data);
-        }
         case 'game_icons': {
-            const resp = await fetchWithTimeout('https://api.iconify.design/collection?prefix=game-icons', 15000);
+            const resp = await fetchWithTimeout('https://data.jsdelivr.com/v1/packages/gh/game-icons/icons@master?structure=flat', 18000);
             const data = await resp.json();
-            return extractIconifyCollectionNames(data);
+            return (data?.files || [])
+                .map(f => String(f?.name || ''))
+                .filter(n => /^\/[^/]+\/[^/]+\.svg$/i.test(n))
+                .map(n => n.slice(1, -4));
         }
         case 'mono_gaming': {
             const resp = await fetchWithTimeout('https://data.jsdelivr.com/v1/packages/gh/HVR88/Monochrome-Gaming-Logos@main?structure=flat', 15000);
@@ -517,9 +745,33 @@ export function resolveExternalIconSpec(iconId, fallbackUri) {
     const encPath = (p) => p.split('/').map(encodeURIComponent).join('/');
 
     switch (source) {
+        case 'fluent_3d': {
+            const code = encodeURIComponent(key);
+            return {
+                src: `https://cdn.jsdelivr.net/npm/@lobehub/fluent-emoji-3d@1.1.0/assets/${code}.webp`,
+                fallbackSrc: `https://unpkg.com/@lobehub/fluent-emoji-3d@1.1.0/assets/${code}.webp`,
+                tintCss: '',
+                fallbackTintCss: '',
+                monochrome: false,
+                tintHex: '',
+                label: prettifySlug(key),
+            };
+        }
+        case 'fluent_modern': {
+            const code = encodeURIComponent(key);
+            return {
+                src: `https://cdn.jsdelivr.net/npm/@lobehub/fluent-emoji-modern@1.0.0/assets/${code}.svg`,
+                fallbackSrc: `https://unpkg.com/@lobehub/fluent-emoji-modern@1.0.0/assets/${code}.svg`,
+                tintCss: '',
+                fallbackTintCss: '',
+                monochrome: false,
+                tintHex: '',
+                label: prettifySlug(key),
+            };
+        }
         case 'thesvg': {
             const rel = encPath(key);
-            const isMono = /\/mono$/i.test(key);
+            const isMono = /(?:^|\/|-)mono$/i.test(key);
             return {
                 src: `https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/${rel}.svg`,
                 fallbackSrc: `https://raw.githubusercontent.com/glincker/thesvg/main/public/icons/${rel}.svg`,
@@ -554,16 +806,17 @@ export function resolveExternalIconSpec(iconId, fallbackUri) {
                 label: prettifySlug(key),
             };
         }
-        case 'logos_apps': {
-            const slug = encodeURIComponent(key);
+        case 'gilbarbara': {
+            const file = key.endsWith('.svg') ? key : `${key}.svg`;
+            const rel = encPath(file);
             return {
-                src: `https://cdn.jsdelivr.net/gh/ln-dev7/logos-apps@master/logos/${slug}.svg`,
-                fallbackSrc: `https://raw.githubusercontent.com/ln-dev7/logos-apps/master/logos/${slug}.svg`,
+                src: `https://cdn.jsdelivr.net/gh/gilbarbara/logos@main/logos/${rel}`,
+                fallbackSrc: `https://raw.githubusercontent.com/gilbarbara/logos/main/logos/${rel}`,
                 tintCss: '',
                 fallbackTintCss: '',
                 monochrome: false,
                 tintHex: '',
-                label: prettifySlug(key),
+                label: prettifySlug(key.replace(/-icon$/i, '').replace(/\.svg$/i, '')),
             };
         }
         case 'svgl': {
@@ -579,16 +832,15 @@ export function resolveExternalIconSpec(iconId, fallbackUri) {
                 label: prettifySlug(key.replace(/\.svg$/i, '')),
             };
         }
-        case 'simple': {
+        case 'tela_circle': {
             const slug = encodeURIComponent(key);
-            const suffix = hex ? `/${hex}` : '';
             return {
-                src: `https://cdn.simpleicons.org/${slug}${suffix}`,
-                fallbackSrc: `https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/${slug}.svg`,
+                src: `https://cdn.jsdelivr.net/gh/vinceliuice/Tela-circle-icon-theme@master/src/scalable/apps/${slug}.svg`,
+                fallbackSrc: `https://raw.githubusercontent.com/vinceliuice/Tela-circle-icon-theme/master/src/scalable/apps/${slug}.svg`,
                 tintCss: '',
-                fallbackTintCss: 'brightness(0) invert(1)',
-                monochrome: true,
-                tintHex: hex,
+                fallbackTintCss: '',
+                monochrome: false,
+                tintHex: '',
                 label: prettifySlug(key),
             };
         }
@@ -604,23 +856,78 @@ export function resolveExternalIconSpec(iconId, fallbackUri) {
                 label: prettifySlug(key),
             };
         }
-        case 'arcticons': {
-            const slug = encodeURIComponent(key);
-            const colorHex = hex || 'f8fafc';
-            const rawSlug = encodeURIComponent(key.replace(/-/g, '_'));
+        case 'devicon': {
+            const parts = key.split('/');
+            const name = parts[0] || key;
+            const variant = parts[1] || 'original';
+            const encName = encodeURIComponent(name);
+            const encVar = encodeURIComponent(variant);
             return {
-                src: `https://api.iconify.design/arcticons/${slug}.svg?color=%23${colorHex}`,
-                fallbackSrc: `https://raw.githubusercontent.com/Arcticons-Team/Arcticons/main/icons/white/${rawSlug}.svg`,
+                src: `https://cdn.jsdelivr.net/gh/devicons/devicon@master/icons/${encName}/${encName}-${encVar}.svg`,
+                fallbackSrc: `https://raw.githubusercontent.com/devicons/devicon/master/icons/${encName}/${encName}-${encVar}.svg`,
                 tintCss: '',
                 fallbackTintCss: '',
+                monochrome: false,
+                tintHex: '',
+                label: prettifySlug(name),
+            };
+        }
+        case 'skill_icons': {
+            const name = encodeURIComponent(key);
+            return {
+                src: `https://cdn.jsdelivr.net/gh/tandpfun/skill-icons@main/icons/${name}.svg`,
+                fallbackSrc: `https://raw.githubusercontent.com/tandpfun/skill-icons/main/icons/${name}.svg`,
+                tintCss: '',
+                fallbackTintCss: '',
+                monochrome: false,
+                tintHex: '',
+                label: prettifySlug(key),
+            };
+        }
+        case 'logos_apps': {
+            const slug = encodeURIComponent(key);
+            return {
+                src: `https://cdn.jsdelivr.net/gh/ln-dev7/logos-apps@master/logos/${slug}.svg`,
+                fallbackSrc: `https://raw.githubusercontent.com/ln-dev7/logos-apps/master/logos/${slug}.svg`,
+                tintCss: '',
+                fallbackTintCss: '',
+                monochrome: false,
+                tintHex: '',
+                label: prettifySlug(key),
+            };
+        }
+        case 'simple': {
+            const slug = encodeURIComponent(key);
+            const suffix = hex ? `/${hex}` : '';
+            return {
+                src: `https://cdn.simpleicons.org/${slug}${suffix}`,
+                fallbackSrc: `https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/${slug}.svg`,
+                tintCss: '',
+                fallbackTintCss: 'brightness(0) invert(1)',
                 monochrome: true,
-                tintHex: colorHex,
+                tintHex: hex,
                 label: prettifySlug(key),
             };
         }
         case 'game_icons': {
-            const slug = encodeURIComponent(key);
             const colorHex = hex || 'f8fafc';
+            if (key.includes('/')) {
+                const rel = encPath(key);
+                const slug = key.split('/').pop() || key;
+                return {
+                    src: `https://cdn.jsdelivr.net/gh/game-icons/icons@master/${rel}.svg`,
+                    fallbackSrc: `https://api.iconify.design/game-icons/${encodeURIComponent(slug)}.svg?color=%23${colorHex}`,
+                    tintCss: '',
+                    fallbackTintCss: '',
+                    blendMode: 'screen',
+                    monochrome: true,
+                    tintHex: colorHex,
+                    stripBlackBg: true,
+                    label: prettifySlug(slug),
+                };
+            }
+            // Legacy v1.5.4 compatibility (ext:game_icons:<slug>)
+            const slug = encodeURIComponent(key);
             return {
                 src: `https://api.iconify.design/game-icons/${slug}.svg?color=%23${colorHex}`,
                 fallbackSrc: fallbackUri,
@@ -628,6 +935,7 @@ export function resolveExternalIconSpec(iconId, fallbackUri) {
                 fallbackTintCss: '',
                 monochrome: true,
                 tintHex: colorHex,
+                stripBlackBg: true,
                 label: prettifySlug(key),
             };
         }
@@ -639,6 +947,21 @@ export function resolveExternalIconSpec(iconId, fallbackUri) {
                 fallbackSrc: `https://raw.githubusercontent.com/HVR88/Monochrome-Gaming-Logos/main/svg/${slug}.svg`,
                 tintCss: 'brightness(0) invert(1)',
                 fallbackTintCss: 'brightness(0) invert(1)',
+                monochrome: true,
+                tintHex: colorHex,
+                label: prettifySlug(key),
+            };
+        }
+        // Backwards compatibility for legacy saved user profiles referencing removed picker sources
+        case 'arcticons': {
+            const slug = encodeURIComponent(key);
+            const colorHex = hex || 'f8fafc';
+            const rawSlug = encodeURIComponent(key.replace(/-/g, '_'));
+            return {
+                src: `https://api.iconify.design/arcticons/${slug}.svg?color=%23${colorHex}`,
+                fallbackSrc: `https://raw.githubusercontent.com/Arcticons-Team/Arcticons/main/icons/white/${rawSlug}.svg`,
+                tintCss: '',
+                fallbackTintCss: '',
                 monochrome: true,
                 tintHex: colorHex,
                 label: prettifySlug(key),
@@ -676,13 +999,25 @@ export function resolveExternalIconSpec(iconId, fallbackUri) {
     }
 }
 
+/* ─── Scoring, Ranking & Unified Per-Source Matching ────────────────────────── */
+
 function scoreMatch(slugLower, hayLower, terms) {
     let best = 0;
     for (const term of terms) {
         if (slugLower === term) return 100;
-        if (slugLower.startsWith(term)) best = Math.max(best, 80);
-        else if (slugLower.includes(term)) best = Math.max(best, 60);
-        else if (hayLower !== slugLower && hayLower.includes(term)) best = Math.max(best, 40);
+        if (
+            slugLower.startsWith(`${term}-`)
+            || slugLower.startsWith(`${term} `)
+            || slugLower.startsWith(`${term}_`)
+        ) {
+            best = Math.max(best, 90);
+        } else if (slugLower.startsWith(term)) {
+            best = Math.max(best, 80);
+        } else if (slugLower.includes(term)) {
+            best = Math.max(best, 60);
+        } else if (hayLower !== slugLower && hayLower.includes(term)) {
+            best = Math.max(best, 40);
+        }
     }
     return best;
 }
@@ -700,133 +1035,161 @@ function rankAllMatches(list, getFields) {
 
 function getOrBuildMatchedRows(cacheKey, builder) {
     if (_lastMatchCache.key === cacheKey) {
-        return _lastMatchCache.rows;
+        return { rows: _lastMatchCache.rows, meta: _lastMatchCache.meta };
     }
-    const rows = builder();
-    _lastMatchCache = { key: cacheKey, rows };
-    return rows;
+    const built = builder();
+    if (Array.isArray(built)) {
+        _lastMatchCache = { key: cacheKey, rows: built, meta: null };
+        return { rows: built, meta: null };
+    }
+    _lastMatchCache = { key: cacheKey, rows: built.rows || [], meta: built.meta || null };
+    return { rows: _lastMatchCache.rows, meta: _lastMatchCache.meta };
 }
 
-function makeSimpleItemsPaged(sourceId, names, query, filterMode, tintHex, offset, limit) {
-    const cacheKey = `${sourceId}|${query.trim().toLowerCase()}|${filterMode}|${names.length}`;
-    const matched = getOrBuildMatchedRows(cacheKey, () => {
-        const terms = expandSearchTerms(query);
-        const matchesFilter = (slug) => {
-            if (filterMode === 'light' && !slug.endsWith('-light')) return false;
-            if (filterMode === 'dark' && !slug.endsWith('-dark')) return false;
-            return true;
-        };
+function stripEmojiVs(str) {
+    return String(str || '').replace(/\ufe0f/g, '');
+}
+
+function buildLobeMatchedEntries(query, filterMode, extBaseUrl) {
+    const base = String(extBaseUrl || '').replace(/\/+$/, '');
+    const sourceTag = getIconSourceMeta('lobe').shortTag;
+    const terms = expandSearchTerms(query);
+    const out = [];
+    for (let i = 0; i < LOBEHUB_SQUARE_ICONS.length; i++) {
+        const row = LOBEHUB_SQUARE_ICONS[i];
+        const [slug, brandTitle, isColorInt, bundledInt, zhAliases] = row;
+        const isColor = isColorInt === 1;
+        const bundled = bundledInt === 1;
+        if (filterMode === 'color' && !isColor) continue;
+        if (filterMode === 'mono' && isColor) continue;
+        if (filterMode === 'offline' && !bundled) continue;
+        if (filterMode === 'light' || filterMode === 'dark') continue;
+
+        let score = 0;
         if (terms.length === 0) {
-            const featured = FEATURED_DEFAULT_SLUGS[sourceId] || [];
-            const nameSet = new Set(names);
-            const ordered = [];
-            const seen = new Set();
-            for (const f of featured) {
-                if (nameSet.has(f) && matchesFilter(f) && !seen.has(f)) {
-                    ordered.push(f);
-                    seen.add(f);
-                }
-            }
-            for (const n of names) {
-                if (!seen.has(n) && matchesFilter(n)) {
-                    ordered.push(n);
-                }
-            }
-            return ordered;
+            score = bundled ? (isColor ? 100 : 80) : (isColor ? 60 : 40);
+        } else {
+            const slugLow = slug.toLowerCase().replace(/-color$/, '');
+            const titleLow = brandTitle.toLowerCase();
+            const hayLow = `${slug.toLowerCase()} ${titleLow} ${String(zhAliases || '').toLowerCase()}`;
+            score = Math.max(scoreMatch(slugLow, hayLow, terms), scoreMatch(titleLow, hayLow, terms));
+            if (!score) continue;
         }
-        return rankAllMatches(names, (slug) => {
-            if (!matchesFilter(slug)) return null;
-            const low = slug.toLowerCase();
-            const score = scoreMatch(low, low, terms);
-            if (!score) return null;
-            return { slug, title: slug, score };
-        }).map(h => h.slug);
-    });
 
-    const slice = matched.slice(offset, offset + limit);
-    const hexSuffix = tintHex && ICON_SOURCE_MAP.get(sourceId)?.tintable ? `@${tintHex}` : '';
-    const items = slice.map(slug => {
-        const id = `ext:${sourceId}:${slug}${hexSuffix}`;
-        const spec = resolveExternalIconSpec(id, '');
-        return {
-            id,
-            title: prettifySlug(slug),
-            subtitle: slug,
-            previewUrl: spec.src,
-            fallbackUrl: spec.fallbackSrc,
-            tintCss: spec.tintCss,
-            monochrome: spec.monochrome,
-            tintHex: spec.tintHex,
-        };
-    });
-    return {
-        items,
-        totalMatched: matched.length,
-        hasMore: offset + items.length < matched.length,
-    };
+        const id = `lobe:${slug}`;
+        const cdnSrc = `https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@${LOBEHUB_NPM_VERSION}/icons/${slug}.svg`;
+        const unpkgSrc = `https://unpkg.com/@lobehub/icons-static-svg@${LOBEHUB_NPM_VERSION}/icons/${slug}.svg`;
+        const monoTint = !bundled && !isColor ? 'brightness(0) invert(1)' : '';
+        out.push({
+            score,
+            title: brandTitle,
+            item: {
+                id,
+                sourceId: 'lobe',
+                sourceTag,
+                title: brandTitle,
+                subtitle: slug,
+                previewUrl: (bundled && base) ? `${base}/icons/lobehub/${slug}.svg` : cdnSrc,
+                fallbackUrl: (bundled && base) ? cdnSrc : unpkgSrc,
+                tintCss: monoTint,
+                fallbackTintCss: !isColor ? 'brightness(0) invert(1)' : '',
+                monochrome: !isColor,
+                tintHex: '',
+            },
+        });
+    }
+    if (terms.length > 0) {
+        out.sort((a, b) => (b.score - a.score) || (a.title.length - b.title.length) || a.title.localeCompare(b.title));
+    }
+    return out;
 }
 
-export async function searchRemoteIconSource(sourceId, options = {}) {
-    const { query = '', filterMode = 'all', tintHex = '', offset = 0, limit = 60, extBaseUrl = '' } = options;
-    const cleanHex = normalizeHex6(tintHex);
-    const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
-    const safeLimit = Math.max(12, Math.min(200, Math.floor(Number(limit) || 60)));
+function matchExternalCatalogEntries(sourceId, catalog, { query = '', filterMode = 'all', cleanHex = '', cap = 0 }) {
+    const meta = getIconSourceMeta(sourceId);
+    const sourceTag = meta.shortTag || sourceId;
+    const terms = expandSearchTerms(query);
+    const qTrim = String(query || '').trim();
+    const qNoVs = stripEmojiVs(qTrim);
 
-    if (sourceId === 'iconify') {
-        const terms = expandSearchTerms(query);
-        const searchKey = (terms.find(t => /^[a-z0-9_-]+$/i.test(t)) || String(query || '').trim() || 'star');
-        let cached = _iconifySearchCache.get(searchKey);
-        if (!cached) {
-            // Public api.iconify.design clamps limit to its server ceiling (128) and rejects start >= limit.
-            // Fetch the full server-permitted result set once per query and paginate locally in slices.
-            const url = `https://api.iconify.design/search?query=${encodeURIComponent(searchKey)}&limit=999`;
-            const resp = await fetchWithTimeout(url, 12000);
-            const data = await resp.json();
-            const icons = Array.isArray(data?.icons) ? data.icons : [];
-            cached = { icons, total: icons.length };
-            if (_iconifySearchCache.size > 60) {
-                const firstKey = _iconifySearchCache.keys().next().value;
-                _iconifySearchCache.delete(firstKey);
+    // Filter-mode source gate for mix / single-source consistency
+    if (filterMode === 'offline') return [];
+    if (filterMode === 'color' && meta.tintable) return [];
+    if (filterMode === 'mono' && !meta.tintable && sourceId !== 'thesvg') return [];
+
+    const makeItem = (id, title, subtitle, spec, overrides = {}) => ({
+        id,
+        sourceId,
+        sourceTag,
+        title,
+        subtitle,
+        previewUrl: spec.src,
+        fallbackUrl: spec.fallbackSrc || '',
+        tintCss: spec.tintCss || '',
+        fallbackTintCss: spec.fallbackTintCss || '',
+        blendMode: spec.blendMode || '',
+        monochrome: Boolean(spec.monochrome),
+        tintHex: spec.tintHex || '',
+        stripBlackBg: Boolean(spec.stripBlackBg),
+        ...overrides,
+    });
+
+    if (sourceId === 'fluent_3d' || sourceId === 'fluent_modern') {
+        if (filterMode === 'light' || filterMode === 'dark') return [];
+        let scored;
+        if (terms.length === 0) {
+            const byEmoji = new Map();
+            for (const r of catalog) {
+                byEmoji.set(r[2], r);
+                byEmoji.set(stripEmojiVs(r[2]), r);
             }
-            _iconifySearchCache.set(searchKey, cached);
+            scored = [];
+            const seen = new Set();
+            for (const emo of FEATURED_EMOJI_CHARS) {
+                const hit = byEmoji.get(emo) || byEmoji.get(stripEmojiVs(emo));
+                if (hit && !seen.has(hit)) {
+                    seen.add(hit);
+                    scored.push({ row: hit, title: hit[1], score: 100 });
+                }
+            }
+            for (const r of catalog) {
+                if (!seen.has(r)) {
+                    scored.push({ row: r, title: r[1], score: 40 });
+                    if (cap > 0 && scored.length >= cap) break;
+                }
+            }
+        } else {
+            scored = rankAllMatches(catalog, (r) => {
+                const emojiChar = r[2];
+                const titleLow = r[1].toLowerCase();
+                const tagsLow = r[3].toLowerCase();
+                const primaryTag = tagsLow.split(' ')[0] || '';
+                const hayLow = `${titleLow} ${tagsLow}`;
+                let score = 0;
+                if (
+                    qTrim
+                    && (emojiChar === qTrim || stripEmojiVs(emojiChar) === qNoVs || qTrim.includes(emojiChar))
+                ) {
+                    score = 100;
+                } else {
+                    score = scoreMatch(titleLow, hayLow, terms);
+                    if (score < 85 && primaryTag && terms.includes(primaryTag)) {
+                        score = 85;
+                    }
+                }
+                return score ? { row: r, title: r[1], score } : null;
+            });
         }
-        const pageSlice = cached.icons.slice(safeOffset, safeOffset + safeLimit);
-        const items = pageSlice.map(full => {
-            const pathKey = String(full).replace(':', '/');
-            const colorPart = cleanHex ? `@${cleanHex}` : '';
-            const id = `ext:iconify:${pathKey}${colorPart}`;
+        const limited = cap > 0 ? scored.slice(0, cap) : scored;
+        return limited.map(({ row: r, score }) => {
+            const id = `ext:${sourceId}:${r[0]}`;
             const spec = resolveExternalIconSpec(id, '');
-            const [prefix, name] = pathKey.split('/');
             return {
-                id,
-                title: prettifySlug(name || pathKey),
-                subtitle: `${prefix}:${name || ''}`,
-                previewUrl: spec.src,
-                fallbackUrl: '',
-                tintCss: '',
-                monochrome: Boolean(cleanHex),
-                tintHex: cleanHex,
+                score,
+                title: r[1],
+                item: makeItem(id, `${r[2]} ${r[1]}`, r[0], spec),
             };
         });
-        return {
-            items,
-            totalMatched: cached.total,
-            totalCount: cached.total,
-            hasMore: safeOffset + items.length < cached.total,
-            queryUsed: searchKey,
-        };
     }
-
-    const catalog = await ensureRemoteCatalog(sourceId, extBaseUrl);
-    const totalCount = catalog.length;
-
-    if (sourceId === 'dashboard' || sourceId === 'logos_apps' || sourceId === 'papirus' || sourceId === 'arcticons' || sourceId === 'game_icons' || sourceId === 'mono_gaming') {
-        const paged = makeSimpleItemsPaged(sourceId, catalog, query, filterMode, cleanHex, safeOffset, safeLimit);
-        return { ...paged, totalCount };
-    }
-
-    const qNorm = String(query || '').trim().toLowerCase();
-    const cacheKey = `${sourceId}|${qNorm}|${filterMode}|${totalCount}`;
 
     if (sourceId === 'thesvg') {
         const pickRel = (row) => {
@@ -834,51 +1197,55 @@ export async function searchRemoteIconSource(sourceId, options = {}) {
             if (filterMode === 'mono') return mono || '';
             if (filterMode === 'light') return light || '';
             if (filterMode === 'dark') return dark || '';
+            if (filterMode === 'color') {
+                return (def && !/(?:^|\/|-)mono$/i.test(def) && def !== mono) ? def : '';
+            }
             return def;
         };
-        const matched = getOrBuildMatchedRows(cacheKey, () => {
-            const terms = expandSearchTerms(query);
-            if (terms.length === 0) {
-                const bySlug = new Map(catalog.map(r => [r[0], r]));
-                const ordered = [];
-                const seen = new Set();
-                for (const slug of FEATURED_DEFAULT_SLUGS.thesvg) {
-                    const hit = bySlug.get(slug);
-                    if (hit && pickRel(hit) && !seen.has(hit)) {
-                        ordered.push(hit);
-                        seen.add(hit);
-                    }
+        let scored;
+        if (terms.length === 0) {
+            const bySlug = new Map(catalog.map(r => [r[0], r]));
+            scored = [];
+            const seen = new Set();
+            for (const slug of FEATURED_DEFAULT_SLUGS.thesvg) {
+                const hit = bySlug.get(slug);
+                if (hit && pickRel(hit) && !seen.has(hit)) {
+                    seen.add(hit);
+                    scored.push({ row: hit, title: hit[1], score: 100 });
                 }
-                for (const r of catalog) {
-                    if (!seen.has(r) && pickRel(r)) ordered.push(r);
-                }
-                return ordered;
             }
-            return rankAllMatches(catalog, (r) => {
+            for (const r of catalog) {
+                if (!seen.has(r) && pickRel(r)) {
+                    scored.push({ row: r, title: r[1], score: 40 });
+                    if (cap > 0 && scored.length >= cap) break;
+                }
+            }
+        } else {
+            scored = rankAllMatches(catalog, (r) => {
                 if (!pickRel(r)) return null;
                 const slugLow = r[0].toLowerCase();
                 const hayLow = `${slugLow} ${r[1].toLowerCase()} ${r[2].toLowerCase()}`;
                 const score = scoreMatch(slugLow, hayLow, terms);
                 return score ? { row: r, title: r[1], score } : null;
-            }).map(h => h.row);
-        });
-        const slice = matched.slice(safeOffset, safeOffset + safeLimit);
-        const items = slice.map(r => {
+            });
+        }
+        const limited = cap > 0 ? scored.slice(0, cap) : scored;
+        return limited.map(({ row: r, score }) => {
             const rel = pickRel(r);
             const id = `ext:thesvg:${rel}`;
             const spec = resolveExternalIconSpec(id, '');
+            // Protect black/mono-only default variants from turning invisible on dark background
+            const isMono = spec.monochrome || Boolean(r[5] && rel === r[5]);
             return {
-                id,
+                score,
                 title: r[1],
-                subtitle: rel,
-                previewUrl: spec.src,
-                fallbackUrl: spec.fallbackSrc,
-                tintCss: spec.tintCss,
-                monochrome: spec.monochrome,
-                tintHex: '',
+                item: makeItem(id, r[1], rel, spec, {
+                    monochrome: isMono,
+                    tintCss: isMono ? 'brightness(0) invert(1)' : '',
+                    fallbackTintCss: isMono ? 'brightness(0) invert(1)' : '',
+                }),
             };
         });
-        return { items, totalMatched: matched.length, totalCount, hasMore: safeOffset + items.length < matched.length };
     }
 
     if (sourceId === 'selfhst') {
@@ -888,49 +1255,76 @@ export async function searchRemoteIconSource(sourceId, options = {}) {
             if (filterMode === 'dark') return hasDark ? `${ref}-dark` : '';
             return ref;
         };
-        const matched = getOrBuildMatchedRows(cacheKey, () => {
-            const terms = expandSearchTerms(query);
-            if (terms.length === 0) {
-                const byRef = new Map(catalog.map(r => [r[0], r]));
-                const ordered = [];
-                const seen = new Set();
-                for (const ref of FEATURED_DEFAULT_SLUGS.selfhst) {
-                    const hit = byRef.get(ref);
-                    if (hit && pickRef(hit) && !seen.has(hit)) {
-                        ordered.push(hit);
-                        seen.add(hit);
-                    }
+        let scored;
+        if (terms.length === 0) {
+            const byRef = new Map(catalog.map(r => [r[0], r]));
+            scored = [];
+            const seen = new Set();
+            for (const ref of FEATURED_DEFAULT_SLUGS.selfhst) {
+                const hit = byRef.get(ref);
+                if (hit && pickRef(hit) && !seen.has(hit)) {
+                    seen.add(hit);
+                    scored.push({ row: hit, title: hit[1], score: 100 });
                 }
-                for (const r of catalog) {
-                    if (!seen.has(r) && pickRef(r)) ordered.push(r);
-                }
-                return ordered;
             }
-            return rankAllMatches(catalog, (r) => {
+            for (const r of catalog) {
+                if (!seen.has(r) && pickRef(r)) {
+                    scored.push({ row: r, title: r[1], score: 40 });
+                    if (cap > 0 && scored.length >= cap) break;
+                }
+            }
+        } else {
+            scored = rankAllMatches(catalog, (r) => {
                 if (!pickRef(r)) return null;
                 const refLow = r[0].toLowerCase();
                 const hayLow = `${refLow} ${r[1].toLowerCase()} ${r[4].toLowerCase()}`;
                 const score = scoreMatch(refLow, hayLow, terms);
                 return score ? { row: r, title: r[1], score } : null;
-            }).map(h => h.row);
-        });
-        const slice = matched.slice(safeOffset, safeOffset + safeLimit);
-        const items = slice.map(r => {
+            });
+        }
+        const limited = cap > 0 ? scored.slice(0, cap) : scored;
+        return limited.map(({ row: r, score }) => {
             const finalRef = pickRef(r);
             const id = `ext:selfhst:${finalRef}`;
             const spec = resolveExternalIconSpec(id, '');
-            return {
-                id,
-                title: r[1],
-                subtitle: finalRef,
-                previewUrl: spec.src,
-                fallbackUrl: spec.fallbackSrc,
-                tintCss: '',
-                monochrome: false,
-                tintHex: '',
-            };
+            return { score, title: r[1], item: makeItem(id, r[1], finalRef, spec) };
         });
-        return { items, totalMatched: matched.length, totalCount, hasMore: safeOffset + items.length < matched.length };
+    }
+
+    if (sourceId === 'gilbarbara') {
+        if (filterMode === 'light' || filterMode === 'dark') return [];
+        let scored;
+        if (terms.length === 0) {
+            const byFile = new Map(catalog.map(r => [r[0], r]));
+            scored = [];
+            const seen = new Set();
+            for (const slug of FEATURED_DEFAULT_SLUGS.gilbarbara) {
+                const hit = byFile.get(slug);
+                if (hit && !seen.has(hit)) {
+                    seen.add(hit);
+                    scored.push({ row: hit, title: hit[1], score: 100 });
+                }
+            }
+            for (const r of catalog) {
+                if (!seen.has(r)) {
+                    scored.push({ row: r, title: r[1], score: 40 });
+                    if (cap > 0 && scored.length >= cap) break;
+                }
+            }
+        } else {
+            scored = rankAllMatches(catalog, (r) => {
+                const shortLow = (r[2] || r[0]).toLowerCase();
+                const hayLow = `${shortLow} ${r[0].toLowerCase()} ${r[1].toLowerCase()}`;
+                const score = Math.max(scoreMatch(shortLow, hayLow, terms), scoreMatch(r[1].toLowerCase(), hayLow, terms));
+                return score ? { row: r, title: r[1], score } : null;
+            });
+        }
+        const limited = cap > 0 ? scored.slice(0, cap) : scored;
+        return limited.map(({ row: r, score }) => {
+            const id = `ext:gilbarbara:${r[0]}`;
+            const spec = resolveExternalIconSpec(id, '');
+            return { score, title: r[1], item: makeItem(id, r[1], r[0], spec) };
+        });
     }
 
     if (sourceId === 'svgl') {
@@ -939,81 +1333,321 @@ export async function searchRemoteIconSource(sourceId, options = {}) {
             if (filterMode === 'dark') return dark || light;
             return light;
         };
-        const matched = getOrBuildMatchedRows(cacheKey, () => {
-            const terms = expandSearchTerms(query);
-            if (terms.length === 0) return catalog;
-            return rankAllMatches(catalog, (r) => {
+        let scored;
+        if (terms.length === 0) {
+            scored = catalog.slice(0, cap > 0 ? cap : catalog.length).map((r, idx) => ({
+                row: r,
+                title: r[0],
+                score: idx < 24 ? 100 : 40,
+            }));
+        } else {
+            scored = rankAllMatches(catalog, (r) => {
                 const tLow = r[0].toLowerCase();
                 const hayLow = `${tLow} ${r[1].toLowerCase()}`;
                 const score = scoreMatch(tLow, hayLow, terms);
                 return score ? { row: r, title: r[0], score } : null;
-            }).map(h => h.row);
-        });
-        const slice = matched.slice(safeOffset, safeOffset + safeLimit);
-        const items = slice.map(r => {
+            });
+        }
+        const limited = cap > 0 ? scored.slice(0, cap) : scored;
+        return limited.map(({ row: r, score }) => {
             const file = pickFile(r);
             const id = `ext:svgl:${file}`;
             const spec = resolveExternalIconSpec(id, '');
-            return {
-                id,
-                title: r[0],
-                subtitle: r[1] || file,
-                previewUrl: spec.src,
-                fallbackUrl: spec.fallbackSrc,
-                tintCss: '',
-                monochrome: false,
-                tintHex: '',
-            };
+            return { score, title: r[0], item: makeItem(id, r[0], r[1] || file, spec) };
         });
-        return { items, totalMatched: matched.length, totalCount, hasMore: safeOffset + items.length < matched.length };
+    }
+
+    if (sourceId === 'devicon') {
+        if (filterMode === 'light' || filterMode === 'dark') return [];
+        let scored;
+        if (terms.length === 0) {
+            const byName = new Map(catalog.map(r => [r[0], r]));
+            scored = [];
+            const seen = new Set();
+            for (const name of FEATURED_DEFAULT_SLUGS.devicon) {
+                const hit = byName.get(name);
+                if (hit && !seen.has(hit)) {
+                    seen.add(hit);
+                    scored.push({ row: hit, title: prettifySlug(hit[0]), score: 100 });
+                }
+            }
+            for (const r of catalog) {
+                if (!seen.has(r)) {
+                    scored.push({ row: r, title: prettifySlug(r[0]), score: 40 });
+                    if (cap > 0 && scored.length >= cap) break;
+                }
+            }
+        } else {
+            scored = rankAllMatches(catalog, (r) => {
+                const nLow = r[0].toLowerCase();
+                const hayLow = `${nLow} ${r[2].toLowerCase()}`;
+                const score = scoreMatch(nLow, hayLow, terms);
+                return score ? { row: r, title: prettifySlug(r[0]), score } : null;
+            });
+        }
+        const limited = cap > 0 ? scored.slice(0, cap) : scored;
+        return limited.map(({ row: r, score }) => {
+            const id = `ext:devicon:${r[0]}/${r[1]}`;
+            const spec = resolveExternalIconSpec(id, '');
+            return { score, title: prettifySlug(r[0]), item: makeItem(id, prettifySlug(r[0]), `${r[0]}-${r[1]}`, spec) };
+        });
     }
 
     if (sourceId === 'simple') {
-        const matched = getOrBuildMatchedRows(cacheKey, () => {
-            const terms = expandSearchTerms(query);
-            if (terms.length === 0) {
-                const bySlug = new Map(catalog.map(r => [r[0], r]));
-                const ordered = [];
-                const seen = new Set();
-                for (const slug of FEATURED_DEFAULT_SLUGS.simple) {
-                    const hit = bySlug.get(slug);
-                    if (hit && !seen.has(hit)) {
-                        ordered.push(hit);
-                        seen.add(hit);
-                    }
+        if (filterMode === 'light' || filterMode === 'dark') return [];
+        let scored;
+        if (terms.length === 0) {
+            const bySlug = new Map(catalog.map(r => [r[0], r]));
+            scored = [];
+            const seen = new Set();
+            for (const slug of FEATURED_DEFAULT_SLUGS.simple) {
+                const hit = bySlug.get(slug);
+                if (hit && !seen.has(hit)) {
+                    seen.add(hit);
+                    scored.push({ row: hit, title: hit[1], score: 100 });
                 }
-                for (const r of catalog) {
-                    if (!seen.has(r)) ordered.push(r);
-                }
-                return ordered;
             }
-            return rankAllMatches(catalog, (r) => {
+            for (const r of catalog) {
+                if (!seen.has(r)) {
+                    scored.push({ row: r, title: r[1], score: 40 });
+                    if (cap > 0 && scored.length >= cap) break;
+                }
+            }
+        } else {
+            scored = rankAllMatches(catalog, (r) => {
                 const slugLow = r[0].toLowerCase();
                 const hayLow = `${slugLow} ${r[1].toLowerCase()} ${r[3].toLowerCase()}`;
                 const score = scoreMatch(slugLow, hayLow, terms);
                 return score ? { row: r, title: r[1], score } : null;
-            }).map(h => h.row);
-        });
-        const slice = matched.slice(safeOffset, safeOffset + safeLimit);
-        const items = slice.map(r => {
+            });
+        }
+        const limited = cap > 0 ? scored.slice(0, cap) : scored;
+        return limited.map(({ row: r, score }) => {
             const useHex = cleanHex || (filterMode === 'mono' ? 'f8fafc' : r[2]);
             const id = `ext:simple:${r[0]}${useHex ? '@' + useHex : ''}`;
             const spec = resolveExternalIconSpec(id, '');
             return {
-                id,
+                score,
                 title: r[1],
-                subtitle: `#${useHex || r[2] || 'auto'}`,
-                previewUrl: spec.src,
-                fallbackUrl: spec.fallbackSrc,
-                tintCss: spec.tintCss,
-                monochrome: true,
-                tintHex: useHex || 'f8fafc',
+                item: makeItem(id, r[1], `#${useHex || r[2] || 'auto'}`, spec, {
+                    monochrome: true,
+                    tintHex: useHex || 'f8fafc',
+                }),
             };
         });
-        return { items, totalMatched: matched.length, totalCount, hasMore: safeOffset + items.length < matched.length };
     }
 
-    return { items: [], totalMatched: 0, totalCount: 0, hasMore: false };
+    // String-list sources: dashboard, tela_circle, papirus, skill_icons, logos_apps, game_icons, mono_gaming
+    const supportsLightDark = sourceId === 'dashboard' || sourceId === 'skill_icons';
+    if ((filterMode === 'light' || filterMode === 'dark') && !supportsLightDark) {
+        return [];
+    }
+    const matchesFilter = (entry) => {
+        if (filterMode === 'light') return /-light$/i.test(entry);
+        if (filterMode === 'dark') return /-dark$/i.test(entry);
+        return true;
+    };
+    const extractSlug = (entry) => (sourceId === 'game_icons' && entry.includes('/')) ? entry.split('/').pop() : entry;
+
+    let scored;
+    if (terms.length === 0) {
+        const featured = FEATURED_DEFAULT_SLUGS[sourceId] || [];
+        scored = [];
+        const seen = new Set();
+        if (featured.length > 0) {
+            const bySlug = new Map();
+            for (const n of catalog) {
+                const k = extractSlug(n);
+                if (!bySlug.has(k)) bySlug.set(k, n);
+            }
+            for (const f of featured) {
+                const hit = bySlug.get(f);
+                if (hit && matchesFilter(hit) && !seen.has(hit)) {
+                    seen.add(hit);
+                    scored.push({ slug: hit, title: prettifySlug(extractSlug(hit)), score: 100 });
+                }
+            }
+        }
+        for (const n of catalog) {
+            if (!seen.has(n) && matchesFilter(n)) {
+                scored.push({ slug: n, title: prettifySlug(extractSlug(n)), score: 40 });
+                if (cap > 0 && scored.length >= cap) break;
+            }
+        }
+    } else {
+        scored = rankAllMatches(catalog, (entry) => {
+            if (!matchesFilter(entry)) return null;
+            const slugOnly = extractSlug(entry);
+            const slugLow = slugOnly.toLowerCase();
+            const hayLow = sourceId === 'game_icons' ? `${slugLow} ${entry.toLowerCase()}` : slugLow;
+            const score = scoreMatch(slugLow, hayLow, terms);
+            if (!score) return null;
+            return { slug: entry, title: prettifySlug(slugOnly), score };
+        });
+    }
+
+    const limited = cap > 0 ? scored.slice(0, cap) : scored;
+    const hexSuffix = cleanHex && meta.tintable ? `@${cleanHex}` : '';
+    return limited.map(({ slug, title, score }) => {
+        const id = `ext:${sourceId}:${slug}${hexSuffix}`;
+        const spec = resolveExternalIconSpec(id, '');
+        return {
+            score,
+            title,
+            item: makeItem(id, title, extractSlug(slug), spec),
+        };
+    });
+}
+
+function interleaveScoredBuckets(sourceBuckets) {
+    const tiers = [100, 80, 60, 40];
+    const bucketKey = (score) => {
+        if (score >= 100) return 100;
+        if (score >= 80) return 80;
+        if (score >= 60) return 60;
+        return 40;
+    };
+
+    const perSourceTier = new Map();
+    for (const sid of MIX_SOURCE_PRIORITY) {
+        const entries = sourceBuckets.get(sid) || [];
+        const byTier = { 100: [], 80: [], 60: [], 40: [] };
+        for (const e of entries) {
+            byTier[bucketKey(e.score)].push(e.item);
+        }
+        perSourceTier.set(sid, byTier);
+    }
+
+    const merged = [];
+    const seenUrls = new Set();
+    const seenIds = new Set();
+
+    for (const tier of tiers) {
+        let maxLen = 0;
+        for (const sid of MIX_SOURCE_PRIORITY) {
+            const arr = perSourceTier.get(sid)[tier];
+            if (arr.length > maxLen) maxLen = arr.length;
+        }
+        for (let idx = 0; idx < maxLen; idx++) {
+            for (const sid of MIX_SOURCE_PRIORITY) {
+                const item = perSourceTier.get(sid)[tier][idx];
+                if (!item) continue;
+                const urlKey = String(item.previewUrl || '').trim();
+                if ((urlKey && seenUrls.has(urlKey)) || seenIds.has(item.id)) continue;
+                if (urlKey) seenUrls.add(urlKey);
+                seenIds.add(item.id);
+                merged.push(item);
+            }
+        }
+    }
+
+    return merged;
+}
+
+async function searchAllMixSources({ query = '', filterMode = 'all', cleanHex = '', safeOffset = 0, safeLimit = 60, extBaseUrl = '' }) {
+    const qNorm = String(query || '').trim().toLowerCase();
+    const cacheKey = `all_mix|${qNorm}|${filterMode}|${cleanHex}|${extBaseUrl}`;
+
+    if (_lastMatchCache.key === cacheKey && _lastMatchCache.meta) {
+        const rows = _lastMatchCache.rows;
+        const slice = rows.slice(safeOffset, safeOffset + safeLimit);
+        return {
+            items: slice,
+            totalMatched: rows.length,
+            totalCount: _lastMatchCache.meta.totalCount,
+            sourcesLoaded: _lastMatchCache.meta.sourcesLoaded,
+            hasMore: safeOffset + slice.length < rows.length,
+        };
+    }
+
+    const sourceBuckets = new Map();
+    const lobeEntries = buildLobeMatchedEntries(query, filterMode, extBaseUrl);
+    sourceBuckets.set('lobe', lobeEntries.slice(0, MIX_PER_SOURCE_CAP));
+
+    let totalCount = LOBEHUB_SQUARE_ICONS.length;
+    let sourcesLoaded = 1;
+
+    if (filterMode !== 'offline') {
+        const extSourceIds = MIX_SOURCE_PRIORITY.filter(sid => sid !== 'lobe');
+        const settled = await Promise.allSettled(
+            extSourceIds.map(sid =>
+                withSoftTimeout(ensureRemoteCatalog(sid, extBaseUrl), MIX_SOURCE_TIMEOUT)
+                    .then(catalog => ({ sid, catalog })),
+            ),
+        );
+        for (const res of settled) {
+            if (res.status !== 'fulfilled') continue;
+            const { sid, catalog } = res.value;
+            if (!Array.isArray(catalog)) continue;
+            totalCount += catalog.length;
+            sourcesLoaded++;
+            const matched = matchExternalCatalogEntries(sid, catalog, {
+                query,
+                filterMode,
+                cleanHex,
+                cap: MIX_PER_SOURCE_CAP,
+            });
+            if (matched.length > 0) {
+                sourceBuckets.set(sid, matched);
+            }
+        }
+    }
+
+    const merged = interleaveScoredBuckets(sourceBuckets);
+    _lastMatchCache = {
+        key: cacheKey,
+        rows: merged,
+        meta: { totalCount, sourcesLoaded },
+    };
+
+    const slice = merged.slice(safeOffset, safeOffset + safeLimit);
+    return {
+        items: slice,
+        totalMatched: merged.length,
+        totalCount,
+        sourcesLoaded,
+        hasMore: safeOffset + slice.length < merged.length,
+    };
+}
+
+export async function searchRemoteIconSource(sourceId, options = {}) {
+    const { query = '', filterMode = 'all', tintHex = '', offset = 0, limit = 60, extBaseUrl = '' } = options;
+    const cleanHex = normalizeHex6(tintHex);
+    const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
+    const safeLimit = Math.max(12, Math.min(200, Math.floor(Number(limit) || 60)));
+
+    if (sourceId === 'all_mix') {
+        return await searchAllMixSources({ query, filterMode, cleanHex, safeOffset, safeLimit, extBaseUrl });
+    }
+
+    if (sourceId === 'lobe') {
+        const qNorm = String(query || '').trim().toLowerCase();
+        const cacheKey = `lobe|${qNorm}|${filterMode}|${extBaseUrl}`;
+        const { rows } = getOrBuildMatchedRows(cacheKey, () => buildLobeMatchedEntries(query, filterMode, extBaseUrl));
+        const slice = rows.slice(safeOffset, safeOffset + safeLimit).map(e => e.item);
+        return {
+            items: slice,
+            totalMatched: rows.length,
+            totalCount: LOBEHUB_SQUARE_ICONS.length,
+            hasMore: safeOffset + slice.length < rows.length,
+        };
+    }
+
+    const catalog = await ensureRemoteCatalog(sourceId, extBaseUrl);
+    const totalCount = catalog.length;
+    const qNorm = String(query || '').trim().toLowerCase();
+    const cacheKey = `${sourceId}|${qNorm}|${filterMode}|${cleanHex}|${totalCount}`;
+
+    const { rows } = getOrBuildMatchedRows(cacheKey, () =>
+        matchExternalCatalogEntries(sourceId, catalog, { query, filterMode, cleanHex, cap: 0 }),
+    );
+    const slice = rows.slice(safeOffset, safeOffset + safeLimit).map(e => e.item);
+    return {
+        items: slice,
+        totalMatched: rows.length,
+        totalCount,
+        hasMore: safeOffset + slice.length < rows.length,
+    };
 }
 
 export function sanitizeDomainInput(raw) {
@@ -1032,6 +1666,7 @@ export async function fetchExternalIconAsDataUrl(iconId, itemMeta = {}) {
     const urls = [spec.src, spec.fallbackSrc].filter(Boolean);
     const monochrome = itemMeta.monochrome ?? spec.monochrome;
     const tintHex = itemMeta.tintHex ?? spec.tintHex;
+    const stripBlackBg = itemMeta.stripBlackBg ?? spec.stripBlackBg ?? false;
 
     for (const url of urls) {
         try {
@@ -1039,7 +1674,7 @@ export async function fetchExternalIconAsDataUrl(iconId, itemMeta = {}) {
             const ct = String(resp.headers.get('content-type') || '').toLowerCase();
             if (ct.includes('svg') || /\.svg(?:\?|$)/i.test(url) || url.startsWith('https://cdn.simpleicons.org/')) {
                 const raw = await resp.text();
-                const clean = sanitizeAndNormalizeSvg(raw, { monochrome, tintHex });
+                const clean = sanitizeAndNormalizeSvg(raw, { monochrome, tintHex, stripBlackBg });
                 if (!clean) continue;
                 return { dataUrl: svgMarkupToDataUri(clean), mime: 'image/svg+xml' };
             }
