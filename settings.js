@@ -1158,7 +1158,7 @@ function injectSettingsPanelHtml() {
 
                         <details id="mlm-lobe-picker-box" style="border:1px solid rgba(148,163,184,0.22);border-radius:7px;padding:6px 8px;background:rgba(8,11,20,0.48);">
                             <summary style="cursor:pointer;font-size:0.84em;font-weight:600;color:#c4b5fd;user-select:none;">
-                                ✦ 展开多源开源图标库（16 大全彩开源库 · 全库混合搜索 · 零裂图护盾 · 支持染色）
+                                ✦ 展开多源开源图标库（17 大全彩开源库含 Discord 表情 · 全库混合搜索 · 零裂图护盾）
                             </summary>
                             <div style="display:flex;flex-direction:column;gap:6px;margin-top:7px;">
                                 <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
@@ -1170,7 +1170,7 @@ function injectSettingsPanelHtml() {
                                     </button>
                                 </div>
                                 <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
-                                    <input type="text" class="mlm-text-input" id="mlm-lobe-search" style="flex:1 1 135px;" placeholder="一次搜遍 16 大图标库：品牌 / 游戏 / AI / 奇幻词 / Emoji（支持中文）...">
+                                    <input type="text" class="mlm-text-input" id="mlm-lobe-search" style="flex:1 1 135px;" placeholder="一次搜遍 17 大图标库：服务器名 / 品牌 / 游戏 / AI / Emoji（支持中文）...">
                                     <select class="mlm-font-select" id="mlm-lobe-filter" style="width:88px;max-width:88px;">
                                         <option value="all">全部样式</option>
                                         <option value="color">彩色优先</option>
@@ -2172,10 +2172,11 @@ function updateIconGridFooterAndStatus() {
 
     if (statusEl) {
         if (st.sourceId === 'all_mix') {
-            const loadedLibs = st.sourcesLoaded || 16;
+            const totalLibs = Math.max(1, ICON_SOURCES.length - 1);
+            const loadedLibs = st.sourcesLoaded || totalLibs;
             statusEl.textContent = st.query.trim()
-                ? `✦ 全库混合（已接入 ${loadedLibs}/16 库）匹配 ${st.totalMatched.toLocaleString()} 枚 · 已加载 ${st.loadedCount} 枚${st.hasMore ? '（下滑自动续载）' : ''}`
-                : `✦ 全库混合（已接入 ${loadedLibs}/16 库 · 共 ${st.totalCount.toLocaleString()} 枚）精选展示 ${st.loadedCount} / ${st.totalMatched.toLocaleString()} 枚${st.hasMore ? '（下滑自动续载）' : ''}`;
+                ? `✦ 全库混合（已接入 ${loadedLibs}/${totalLibs} 库）匹配 ${st.totalMatched.toLocaleString()} 枚 · 已加载 ${st.loadedCount} 枚${st.hasMore ? '（下滑自动续载）' : ''}`
+                : `✦ 全库混合（已接入 ${loadedLibs}/${totalLibs} 库 · 共 ${st.totalCount.toLocaleString()} 枚）精选展示 ${st.loadedCount} / ${st.totalMatched.toLocaleString()} 枚${st.hasMore ? '（下滑自动续载）' : ''}`;
         } else if (st.sourceId === 'lobe') {
             statusEl.textContent = st.query.trim()
                 ? `LobeHub 匹配 ${st.totalMatched} 枚 · 已加载 ${st.loadedCount} 枚${st.hasMore ? '（下滑自动续载）' : ''}`
@@ -2282,15 +2283,16 @@ async function appendNextIconPage() {
         const frag = document.createDocumentFragment();
         for (const item of items) {
             frag.appendChild(createIconTileButton(item, settings.modelIconId === item.id, async (btnEl) => {
+                const cleanTitle = item.cleanTitle || String(item.title || '').replace(/^★\s+/, '');
                 const prevOpacity = btnEl.style.opacity;
                 btnEl.style.opacity = '0.5';
-                if (statusEl) statusEl.textContent = `正在下载并离线缓存「${item.title}」...`;
+                if (statusEl) statusEl.textContent = `正在下载并离线缓存「${cleanTitle}」...`;
                 let finalId = item.id;
                 let cachedOffline = true;
                 if (String(item.id).startsWith('lobe:')) {
                     finalId = await ensureLobeIconCached(String(item.id).slice(5));
                 } else {
-                    const cached = await ensureExternalIconCached(item.id, item.title, {
+                    const cached = await ensureExternalIconCached(item.id, cleanTitle, {
                         monochrome: item.monochrome,
                         tintHex: item.tintHex,
                         stripBlackBg: item.stripBlackBg,
@@ -2302,15 +2304,15 @@ async function appendNextIconPage() {
                 const s = getSettings();
                 s.modelIconId = finalId;
                 if (!String(s.modelCustomName || '').trim()) {
-                    s.modelCustomName = item.title;
+                    s.modelCustomName = cleanTitle;
                 }
                 saveSettings();
                 refreshModelBadgeControls(s);
                 if (typeof _callbacks.onSync === 'function') _callbacks.onSync();
                 if (statusEl) {
                     statusEl.textContent = cachedOffline
-                        ? `已应用并离线缓存：${item.title}`
-                        : `已应用在线直连：${item.title}（跨域或网络限制未转存离线）`;
+                        ? `已应用并离线缓存：${cleanTitle}`
+                        : `已应用在线直连：${cleanTitle}（跨域或网络限制未转存离线）`;
                 }
             }));
         }
@@ -2371,7 +2373,7 @@ async function renderLobePickerGrid(settings) {
     if (sourceId !== 'lobe') {
         if (statusEl) {
             statusEl.textContent = sourceId === 'all_mix'
-                ? '正在并行检索全部 16 大图标库（首次加载后自动本地缓存 7 天）...'
+                ? `正在并行检索全部 ${ICON_SOURCES.length - 1} 大图标库（首次加载后自动本地缓存 7 天）...`
                 : `正在加载 ${meta.label} 索引（首次拉取后自动本地缓存 7 天）...`;
         }
         grid.innerHTML = '<div class="mlm-icon-loadmore-row" style="grid-column:1/-1;text-align:center;font-size:11px;opacity:0.7;padding:16px 0;"><i class="fa-solid fa-spinner fa-spin"></i> 加载图标目录...</div>';

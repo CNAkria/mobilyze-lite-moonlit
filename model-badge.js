@@ -703,7 +703,9 @@ export async function ensureExternalIconCached(iconId, displayLabel = '', itemMe
         const spec = resolveExternalIconSpec(target, GEMINI_4COLOR_SVG_URI);
         const fileExt = fetched.mime === 'image/svg+xml'
             ? 'svg'
-            : (fetched.mime === 'image/webp' ? 'webp' : 'png');
+            : (fetched.mime === 'image/gif'
+                ? 'gif'
+                : (fetched.mime === 'image/webp' ? 'webp' : 'png'));
         await upsertCachedIconRecord({
             id: target,
             name: String(displayLabel || spec?.label || target.slice(4)).trim(),

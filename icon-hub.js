@@ -1,6 +1,6 @@
 /**
  * @file mobilyze-lite-moonlit/icon-hub.js
- * @description Lazy-loaded multi-source open-source icon catalog hub (16 repositories + all_mix cross-library
+ * @description Lazy-loaded multi-source open-source icon catalog hub (17 repositories + all_mix cross-library
  *              hybrid search + Favicon fallback) with isolated 7-day IndexedDB catalog caching,
  *              Chinese-to-English & native Emoji search expansion, dynamic monochrome HEX tinting,
  *              game-icons black-plate stripping, and SVG sanitization.
@@ -20,27 +20,29 @@ const MIX_SOURCE_TIMEOUT = 8500;
 const MIX_PER_SOURCE_CAP = 120;
 
 export const ICON_SOURCES = Object.freeze([
-    { id: 'all_mix',       label: '✦ 全库混合搜索 (一次搜遍全部 16 大图标库)',      shortTag: '全库',     kind: 'mix',     tintable: false, remoteSearch: false, hint: '一次搜索全部 16 个图标库：输入品牌 / 游戏 / AI / 奇幻词 / Emoji（支持中文）...' },
-    { id: 'lobe',          label: 'LobeHub AI (127离线/597全库)',                   shortTag: 'Lobe',     kind: 'ai',      tintable: false, remoteSearch: false, hint: '搜 AI 品牌：Gemini / 双子座 / Claude / 反重力 / 豆包...' },
-    { id: 'fluent_3d',     label: 'Fluent Emoji 3D 立体全彩 (1,850+ · 微软高精)',   shortTag: '3D',       kind: 'emoji',   tintable: false, remoteSearch: false, hint: '搜 3D 立体全彩表情/食物/动物/奇幻词或直接输 Emoji（如 🐲 / 🔥 / 肯德基 / 咖啡）...' },
-    { id: 'fluent_modern', label: 'Fluent Emoji 现代渐变矢量 (1,810+ · 全彩SVG)',   shortTag: 'Fluent',   kind: 'emoji',   tintable: false, remoteSearch: false, hint: '搜现代全彩矢量 Emoji 或直接输 Emoji（如 dragon / 火焰 / 皇冠 / 奶茶）...' },
-    { id: 'thesvg',        label: 'theSVG 品牌库 (8,000+ · 多样式)',                 shortTag: 'theSVG',   kind: 'brand',   tintable: false, remoteSearch: false, hint: '搜软件/App/品牌：discord / steam / 谷歌 / notion / figma...' },
-    { id: 'dashboard',     label: 'Dashboard Icons (3,400+ · 全彩)',                 shortTag: 'Dash',     kind: 'app',     tintable: false, remoteSearch: false, hint: '搜桌面软件/自托管/影音：plex / jellyfin / 哔哩 / vscode...' },
-    { id: 'selfhst',       label: 'selfh.st Icons (1,000+ · 全彩)',                  shortTag: 'selfh',    kind: 'app',     tintable: false, remoteSearch: false, hint: '搜自托管/工具/Web服务：docker / home-assistant / nextcloud...' },
-    { id: 'gilbarbara',    label: 'SVG Logos 国际品牌与技术 (1,529 · 全彩矢量)',     shortTag: 'SVGLogos', kind: 'brand',   tintable: false, remoteSearch: false, hint: '搜国际品牌/开发技术矢量标：react / vue / docker / aws / stripe...' },
-    { id: 'svgl',          label: 'SVGL 精品现代库 (500+ · 全彩)',                   shortTag: 'SVGL',     kind: 'brand',   tintable: false, remoteSearch: false, hint: '搜现代 Web/AI/设计工具：cursor / linear / raycast / react...' },
-    { id: 'tela_circle',   label: 'Tela Circle 圆章应用与游戏 (1,322 · 全彩圆标)',   shortTag: 'Tela',     kind: 'app',     tintable: false, remoteSearch: false, hint: '搜圆形全彩应用与游戏图标：steam / discord / firefox / blender...' },
-    { id: 'papirus',       label: 'Papirus 桌面与游戏 (3,786 · 全彩)',               shortTag: 'Papirus',  kind: 'game',    tintable: false, remoteSearch: false, hint: '搜 PC 软件/Steam 游戏/模拟器：steam / minecraft / blender / obs...' },
-    { id: 'devicon',       label: 'Devicon 开发引擎与平台 (657 · 全彩原画)',         shortTag: 'Devicon',  kind: 'brand',   tintable: false, remoteSearch: false, hint: '搜编程语言/引擎/平台原画：python / rust / unity / unreal / godot...' },
-    { id: 'skill_icons',   label: 'Skill Icons 圆角方章 (399 · 全彩徽章)',           shortTag: 'Skill',    kind: 'app',     tintable: false, remoteSearch: false, hint: '搜圆角方形徽章（支持浅/深色变体）：react / python / discord / github...' },
-    { id: 'logos_apps',    label: 'Logos Apps (15,000+ · 本地索引)',                 shortTag: 'Apps',     kind: 'brand',   tintable: false, remoteSearch: false, hint: '搜互联网产品/App：spotify / telegram / openai / github...' },
-    { id: 'simple',        label: 'Simple Icons (3,400+ · 动态染色)',                shortTag: 'Simple',   kind: 'brand',   tintable: true,  remoteSearch: false, hint: '搜主流网站/游戏平台（支持染色）：steam / epic / bilibili / nintendo...' },
-    { id: 'game_icons',    label: 'Game Icons 奇幻RPG (4,235 · 免限流染色)',         shortTag: 'RPG',      kind: 'fantasy', tintable: true,  remoteSearch: false, hint: '搜奇幻/跑团/技能徽章：dragon / 龙 / sword / 剑 / magic / dice...' },
-    { id: 'mono_gaming',   label: 'Gaming Logos 主机厂商 (631 · 单色)',              shortTag: 'Gaming',   kind: 'game',    tintable: true,  remoteSearch: false, hint: '搜主机/街机/游戏厂商：playstation / xbox / sega / capcom...' },
+    { id: 'all_mix',       label: '✦ 全库混合搜索 (一次搜遍全部 17 大图标库)',      shortTag: '全库',     kind: 'mix',           tintable: false, remoteSearch: false, hint: '一次搜索全部 17 个图标库：输入服务器名 / 品牌 / 游戏 / AI / 奇幻词 / Emoji（支持中文）...' },
+    { id: 'lobe',          label: 'LobeHub AI (127离线/597全库)',                   shortTag: 'Lobe',     kind: 'ai',            tintable: false, remoteSearch: false, hint: '搜 AI 品牌：Gemini / 双子座 / Claude / 反重力 / 豆包...' },
+    { id: 'discord_emoji', label: 'Discord 社区表情库 (5,041 · 类脑等37服与收藏 · GIF)', shortTag: 'DC表情',   kind: 'discord_emoji', tintable: false, remoteSearch: false, hint: '搜服务器名（类脑 / ΟΔΥΣΣΕΙΑ / ΙΛΙΑΣ / SillyTavern）或表情名 / 收藏 / gif / 静态...' },
+    { id: 'fluent_3d',     label: 'Fluent Emoji 3D 立体全彩 (1,850+ · 微软高精)',   shortTag: '3D',       kind: 'emoji',         tintable: false, remoteSearch: false, hint: '搜 3D 立体全彩表情/食物/动物/奇幻词或直接输 Emoji（如 🐲 / 🔥 / 肯德基 / 咖啡）...' },
+    { id: 'fluent_modern', label: 'Fluent Emoji 现代渐变矢量 (1,810+ · 全彩SVG)',   shortTag: 'Fluent',   kind: 'emoji',         tintable: false, remoteSearch: false, hint: '搜现代全彩矢量 Emoji 或直接输 Emoji（如 dragon / 火焰 / 皇冠 / 奶茶）...' },
+    { id: 'thesvg',        label: 'theSVG 品牌库 (8,000+ · 多样式)',                 shortTag: 'theSVG',   kind: 'brand',         tintable: false, remoteSearch: false, hint: '搜软件/App/品牌：discord / steam / 谷歌 / notion / figma...' },
+    { id: 'dashboard',     label: 'Dashboard Icons (3,400+ · 全彩)',                 shortTag: 'Dash',     kind: 'app',           tintable: false, remoteSearch: false, hint: '搜桌面软件/自托管/影音：plex / jellyfin / 哔哩 / vscode...' },
+    { id: 'selfhst',       label: 'selfh.st Icons (1,000+ · 全彩)',                  shortTag: 'selfh',    kind: 'app',           tintable: false, remoteSearch: false, hint: '搜自托管/工具/Web服务：docker / home-assistant / nextcloud...' },
+    { id: 'gilbarbara',    label: 'SVG Logos 国际品牌与技术 (1,529 · 全彩矢量)',     shortTag: 'SVGLogos', kind: 'brand',         tintable: false, remoteSearch: false, hint: '搜国际品牌/开发技术矢量标：react / vue / docker / aws / stripe...' },
+    { id: 'svgl',          label: 'SVGL 精品现代库 (500+ · 全彩)',                   shortTag: 'SVGL',     kind: 'brand',         tintable: false, remoteSearch: false, hint: '搜现代 Web/AI/设计工具：cursor / linear / raycast / react...' },
+    { id: 'tela_circle',   label: 'Tela Circle 圆章应用与游戏 (1,322 · 全彩圆标)',   shortTag: 'Tela',     kind: 'app',           tintable: false, remoteSearch: false, hint: '搜圆形全彩应用与游戏图标：steam / discord / firefox / blender...' },
+    { id: 'papirus',       label: 'Papirus 桌面与游戏 (3,786 · 全彩)',               shortTag: 'Papirus',  kind: 'game',          tintable: false, remoteSearch: false, hint: '搜 PC 软件/Steam 游戏/模拟器：steam / minecraft / blender / obs...' },
+    { id: 'devicon',       label: 'Devicon 开发引擎与平台 (657 · 全彩原画)',         shortTag: 'Devicon',  kind: 'brand',         tintable: false, remoteSearch: false, hint: '搜编程语言/引擎/平台原画：python / rust / unity / unreal / godot...' },
+    { id: 'skill_icons',   label: 'Skill Icons 圆角方章 (399 · 全彩徽章)',           shortTag: 'Skill',    kind: 'app',           tintable: false, remoteSearch: false, hint: '搜圆角方形徽章（支持浅/深色变体）：react / python / discord / github...' },
+    { id: 'logos_apps',    label: 'Logos Apps (15,000+ · 本地索引)',                 shortTag: 'Apps',     kind: 'brand',         tintable: false, remoteSearch: false, hint: '搜互联网产品/App：spotify / telegram / openai / github...' },
+    { id: 'simple',        label: 'Simple Icons (3,400+ · 动态染色)',                shortTag: 'Simple',   kind: 'brand',         tintable: true,  remoteSearch: false, hint: '搜主流网站/游戏平台（支持染色）：steam / epic / bilibili / nintendo...' },
+    { id: 'game_icons',    label: 'Game Icons 奇幻RPG (4,235 · 免限流染色)',         shortTag: 'RPG',      kind: 'fantasy',       tintable: true,  remoteSearch: false, hint: '搜奇幻/跑团/技能徽章：dragon / 龙 / sword / 剑 / magic / dice...' },
+    { id: 'mono_gaming',   label: 'Gaming Logos 主机厂商 (631 · 单色)',              shortTag: 'Gaming',   kind: 'game',          tintable: true,  remoteSearch: false, hint: '搜主机/街机/游戏厂商：playstation / xbox / sega / capcom...' },
 ]);
 
 const MIX_SOURCE_PRIORITY = Object.freeze([
     'lobe',
+    'discord_emoji',
     'fluent_3d',
     'fluent_modern',
     'thesvg',
@@ -328,6 +330,9 @@ function isCachedCatalogShapeValid(sourceId, items) {
     if (sourceId === 'game_icons') {
         return typeof items[0] === 'string' && items[0].includes('/');
     }
+    if (sourceId === 'discord_emoji') {
+        return Array.isArray(items[0]) && items[0].length >= 5;
+    }
     if (sourceId === 'fluent_3d' || sourceId === 'fluent_modern') {
         return Array.isArray(items[0]) && items[0].length >= 4;
     }
@@ -532,6 +537,19 @@ async function buildFluentEmojiCatalog(manifestUrl, extSuffix) {
  */
 async function fetchSourceCatalogFresh(sourceId, extBaseUrl) {
     switch (sourceId) {
+        case 'discord_emoji': {
+            const base = String(extBaseUrl || '').replace(/\/+$/, '');
+            if (!base) return [];
+            try {
+                const resp = await fetchWithTimeout(`${base}/icons/discord-emojis-catalog.json`, 12000);
+                const raw = await resp.json();
+                return Array.isArray(raw)
+                    ? raw.filter(r => Array.isArray(r) && r.length >= 2 && String(r[0] || '').trim())
+                    : [];
+            } catch {
+                return [];
+            }
+        }
         case 'fluent_3d':
             return await buildFluentEmojiCatalog(
                 'https://data.jsdelivr.com/v1/packages/npm/@lobehub/fluent-emoji-3d@1.1.0?structure=flat',
@@ -684,31 +702,36 @@ async function fetchSourceCatalogFresh(sourceId, extBaseUrl) {
 }
 
 export async function ensureRemoteCatalog(sourceId, extBaseUrl) {
-    if (_memCatalog.has(sourceId)) return _memCatalog.get(sourceId);
-    if (_inflightCatalog.has(sourceId)) return _inflightCatalog.get(sourceId);
-
+    const isBundledJson = sourceId === 'discord_emoji';
     const isBundledTxt = sourceId === 'papirus' || sourceId === 'logos_apps';
+    const memKey = isBundledJson ? `${sourceId}:${String(extBaseUrl || '').replace(/\/+$/, '')}` : sourceId;
+    if (_memCatalog.has(memKey)) return _memCatalog.get(memKey);
+    if (_inflightCatalog.has(memKey)) return _inflightCatalog.get(memKey);
+
+    const skipIdb = isBundledTxt || isBundledJson;
     const promise = (async () => {
-        if (!isBundledTxt) {
+        if (!skipIdb) {
             const cached = await readCachedCatalog(sourceId);
             if (cached) {
-                _memCatalog.set(sourceId, cached);
+                _memCatalog.set(memKey, cached);
                 return cached;
             }
         }
         const fresh = await fetchSourceCatalogFresh(sourceId, extBaseUrl);
-        _memCatalog.set(sourceId, fresh);
-        if (!isBundledTxt && fresh.length > 0) {
+        if (!isBundledJson || extBaseUrl) {
+            _memCatalog.set(memKey, fresh);
+        }
+        if (!skipIdb && fresh.length > 0) {
             void writeCachedCatalog(sourceId, fresh);
         }
         return fresh;
     })();
 
-    _inflightCatalog.set(sourceId, promise);
+    _inflightCatalog.set(memKey, promise);
     try {
         return await promise;
     } finally {
-        _inflightCatalog.delete(sourceId);
+        _inflightCatalog.delete(memKey);
     }
 }
 
@@ -745,6 +768,28 @@ export function resolveExternalIconSpec(iconId, fallbackUri) {
     const encPath = (p) => p.split('/').map(encodeURIComponent).join('/');
 
     switch (source) {
+        case 'discord_emoji': {
+            const dotIdx = key.lastIndexOf('.');
+            let idPart = key;
+            let ext = 'png';
+            if (dotIdx > 0) {
+                const maybeExt = key.slice(dotIdx + 1).toLowerCase();
+                if (maybeExt === 'gif' || maybeExt === 'png' || maybeExt === 'webp') {
+                    idPart = key.slice(0, dotIdx);
+                    ext = maybeExt;
+                }
+            }
+            const encId = encodeURIComponent(idPart);
+            return {
+                src: `https://cdn.discordapp.com/emojis/${encId}.${ext}`,
+                fallbackSrc: `https://media.discordapp.net/emojis/${encId}.${ext}`,
+                tintCss: '',
+                fallbackTintCss: '',
+                monochrome: false,
+                tintHex: '',
+                label: idPart,
+            };
+        }
         case 'fluent_3d': {
             const code = encodeURIComponent(key);
             return {
@@ -1132,6 +1177,160 @@ function matchExternalCatalogEntries(sourceId, catalog, { query = '', filterMode
         stripBlackBg: Boolean(spec.stripBlackBg),
         ...overrides,
     });
+
+    if (sourceId === 'discord_emoji') {
+        if (filterMode === 'light' || filterMode === 'dark') return [];
+        if (!Array.isArray(catalog) || catalog.length === 0) return [];
+
+        const normText = (str) => String(str || '')
+            .normalize('NFKC')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .normalize('NFC')
+            .toLowerCase();
+
+        const isPriorityGuild = (gName) => {
+            const g = normText(gName);
+            return g.includes('类脑')
+                || g.includes('οδυσσεια')
+                || g.includes('odysseia')
+                || g.includes('ιλιας')
+                || g.includes('ilias');
+        };
+
+        const FAV_TOKEN_RE = /^(收藏|fav|favorite|favorites|星标)$/i;
+        const GIF_TOKEN_RE = /^(gif|动图|动态|animated)$/i;
+        const STATIC_TOKEN_RE = /^(png|静态|静图|static)$/i;
+
+        let scored;
+        if (!qTrim) {
+            const favList = [];
+            const prioGuildList = [];
+            const otherList = [];
+            for (const r of catalog) {
+                const isFav = r[4] === 1 || r[4] === true;
+                const gName = String(r[3] || '');
+                if (isFav) favList.push({ row: r, title: String(r[1] || r[0]), score: 100 });
+                else if (isPriorityGuild(gName)) prioGuildList.push({ row: r, title: String(r[1] || r[0]), score: 80 });
+                else otherList.push({ row: r, title: String(r[1] || r[0]), score: 40 });
+            }
+            scored = favList.concat(prioGuildList, otherList);
+        } else {
+            const rawTokens = normText(qTrim).split(/\s+/).filter(Boolean);
+            let wantFav = false;
+            let wantGif = false;
+            let wantStatic = false;
+            const textTokens = [];
+            for (const tok of rawTokens) {
+                if (FAV_TOKEN_RE.test(tok)) wantFav = true;
+                else if (GIF_TOKEN_RE.test(tok)) wantGif = true;
+                else if (STATIC_TOKEN_RE.test(tok)) wantStatic = true;
+                else textTokens.push(tok);
+            }
+
+            const expandGuildAlias = (tok) => {
+                const alts = new Set([tok]);
+                if (tok === 'odysseia') alts.add('οδυσσεια');
+                if (tok === 'οδυσσεια') alts.add('odysseia');
+                if (tok === 'ilias') alts.add('ιλιας');
+                if (tok === 'ιλιας') alts.add('ilias');
+                let matchedExact = false;
+                for (const [zh, en] of ZH_TO_EN_TERMS) {
+                    if (tok === zh) {
+                        matchedExact = true;
+                        for (const p of en.split(/\s+/)) {
+                            if (p) alts.add(p);
+                        }
+                    }
+                }
+                if (!matchedExact) {
+                    for (const [zh, en] of ZH_TO_EN_TERMS) {
+                        if (tok.includes(zh)) {
+                            for (const p of en.split(/\s+/)) {
+                                if (p) alts.add(p);
+                            }
+                        }
+                    }
+                }
+                return Array.from(alts);
+            };
+            const expandedTokenGroups = textTokens.map(expandGuildAlias);
+
+            scored = [];
+            for (const r of catalog) {
+                const idStr = String(r[0] || '');
+                const name = String(r[1] || idStr);
+                const isAnim = r[2] === 1 || r[2] === true;
+                const guildName = String(r[3] || '收藏外部表情');
+                const isFav = r[4] === 1 || r[4] === true;
+
+                if (wantFav && !isFav) continue;
+                if (wantGif && !isAnim) continue;
+                if (!wantGif && wantStatic && isAnim) continue;
+
+                const nameLow = normText(name);
+                const guildLow = normText(guildName);
+                const hayLow = `${nameLow} ${guildLow} ${idStr}`;
+
+                let score = 0;
+                if (expandedTokenGroups.length === 0) {
+                    // Pure "收藏" / "gif" / "静态" filter
+                    score = isFav ? 100 : (isPriorityGuild(guildName) ? 90 : 80);
+                } else {
+                    let allGroupsMatched = true;
+                    let bestScore = 0;
+                    for (const group of expandedTokenGroups) {
+                        const groupScore = Math.max(
+                            scoreMatch(nameLow, hayLow, group),
+                            group.some(t => guildLow.includes(t)) ? 80 : 0,
+                        );
+                        if (groupScore === 0) {
+                            allGroupsMatched = false;
+                            break;
+                        }
+                        if (groupScore > bestScore) bestScore = groupScore;
+                    }
+                    if (!allGroupsMatched) continue;
+                    score = bestScore;
+                    if (isFav && score < 100) score = Math.min(99, score + 5);
+                }
+
+                scored.push({ row: r, title: name, score, isFav, isAnim, prioGuild: isPriorityGuild(guildName) });
+            }
+
+            scored.sort((a, b) =>
+                (b.score - a.score)
+                || (Number(b.isFav) - Number(a.isFav))
+                || (Number(b.prioGuild) - Number(a.prioGuild))
+                || (Number(b.isAnim) - Number(a.isAnim))
+                || (a.title.length - b.title.length)
+                || a.title.localeCompare(b.title),
+            );
+        }
+
+        const limited = cap > 0 ? scored.slice(0, cap) : scored;
+        return limited.map(({ row: r, score }) => {
+            const emojiId = String(r[0]);
+            const name = String(r[1] || emojiId);
+            const isAnimated = r[2] === 1 || r[2] === true;
+            const guildName = String(r[3] || '收藏外部表情');
+            const isFavorite = r[4] === 1 || r[4] === true;
+            const ext = isAnimated ? 'gif' : 'png';
+            const id = `ext:discord_emoji:${emojiId}.${ext}`;
+            const spec = resolveExternalIconSpec(id, '');
+            return {
+                score,
+                title: name,
+                item: makeItem(
+                    id,
+                    `${isFavorite ? '★ ' : ''}${name}`,
+                    `${guildName}${isAnimated ? ' · GIF' : ''}`,
+                    spec,
+                    { animated: isAnimated, isFavorite, guildName, cleanTitle: name },
+                ),
+            };
+        });
+    }
 
     if (sourceId === 'fluent_3d' || sourceId === 'fluent_modern') {
         if (filterMode === 'light' || filterMode === 'dark') return [];
@@ -1679,7 +1878,9 @@ export async function fetchExternalIconAsDataUrl(iconId, itemMeta = {}) {
                 return { dataUrl: svgMarkupToDataUri(clean), mime: 'image/svg+xml' };
             }
             const blob = await resp.blob();
-            if (!blob || blob.size < 48 || blob.size > 512 * 1024) continue;
+            const isGif = ct.includes('gif') || /\.gif(?:\?|$)/i.test(url) || (blob?.type || '').toLowerCase() === 'image/gif';
+            const maxBlobBytes = isGif ? 4 * 1024 * 1024 : 512 * 1024;
+            if (!blob || blob.size < 48 || blob.size > maxBlobBytes) continue;
             if (blob.type && !blob.type.startsWith('image/')) continue;
             const dataUrl = await new Promise((resolve, reject) => {
                 const reader = new FileReader();
@@ -1688,7 +1889,8 @@ export async function fetchExternalIconAsDataUrl(iconId, itemMeta = {}) {
                 reader.readAsDataURL(blob);
             });
             if (dataUrl.startsWith('data:image/')) {
-                return { dataUrl, mime: blob.type || 'image/png' };
+                const resolvedMime = isGif ? 'image/gif' : (blob.type || 'image/png');
+                return { dataUrl, mime: resolvedMime };
             }
         } catch (err) {
             warn(MODULE, 'Remote icon fetch fallback', { url, error: err?.message });

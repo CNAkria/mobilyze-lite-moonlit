@@ -978,7 +978,7 @@ async function bootstrap() {
         syncSettingsDrawerUI();
         syncAll();
     }
-    log(MODULE, 'Extension v1.5.5 modular visual engine initialized');
+    log(MODULE, 'Extension v1.5.6 modular visual engine initialized');
 }
 
 export function onEnable() {
