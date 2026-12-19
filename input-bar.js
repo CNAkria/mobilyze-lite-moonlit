@@ -108,7 +108,11 @@ function syncPlaceholder() {
 
     _isApplyingPlaceholder = true;
     try {
-        if (ta.hasAttribute('data-i18n')) ta.removeAttribute('data-i18n');
+        // Set empty string instead of removeAttribute('data-i18n'): Luker i18n.js MutationObserver
+        // calls splitI18nKeys(el.getAttribute('data-i18n')) on data-i18n removal and throws on null.
+        if (ta.hasAttribute('data-i18n') && ta.getAttribute('data-i18n') !== '') {
+            ta.setAttribute('data-i18n', '');
+        }
         if (ta.getAttribute('connected_text') !== connResolved) ta.setAttribute('connected_text', connResolved);
         if (ta.getAttribute('no_connection_text') !== noConnResolved) ta.setAttribute('no_connection_text', noConnResolved);
         if (ta.getAttribute('placeholder') !== desired) ta.setAttribute('placeholder', desired);

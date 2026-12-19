@@ -24,10 +24,17 @@ import {
 import { configureFontGallery, openFontGalleryModal } from './font-gallery.js';
 import { openFloorNavigator } from './floor-navigator.js';
 import {
+    BUILTIN_SUCCESS_SOUNDS,
+    BUILTIN_ERROR_SOUNDS,
     runLukerNotifierTest,
     hasLukerAndroidProgressBridge,
     hasLukerAndroidAlertBridge,
     hasLegacyNotifierConflict,
+    hasVertinTipsConflict,
+    getCustomNotifierAudios,
+    addCustomNotifierAudio,
+    deleteCustomNotifierAudio,
+    previewNotifierSound,
 } from './luker-notifier.js';
 import {
     mountMediaBackgroundSettings,
@@ -71,7 +78,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             22,
+    schemaVersion:             23,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -310,7 +317,7 @@ export const DEFAULTS = Object.freeze({
     smoothCaretOpacity:        100,
     smoothCaretBrightness:     100,
 
-    // Module 11: Fused Luker Live Thinking & Completion System Notifier
+    // Module 11: Fused Luker Live Thinking & Completion System Notifier + Built-in Audio Suite
     notifierEnabled:           true,
     notifierFirstTokenOnly:    false,
     notifierRefreshSec:        1,
@@ -319,6 +326,12 @@ export const DEFAULTS = Object.freeze({
     notifierAlertError:        true,
     notifierAlertForeground:   false,
     notifierFloatingBadge:     false,
+    notifierSoundEnabled:      true,
+    notifierSoundVolume:       10,
+    notifierSuccessSound:      '曼波欧耶.mp3',
+    notifierErrorSound:        '曼巴out.mp3',
+    notifierSoundOnUserStop:   false,
+    notifierVertinMigrated:    false,
 
     // Module 13: Fused On-Demand Chat Top Info Bar (TopInfoBar) & Host Top Bar / Sidebar Auto-Fit
     topBarEnabled:             true,
@@ -571,6 +584,16 @@ export function getSettings() {
         settings.schemaVersion = 22;
         dirty = true;
     }
+    if ((settings.schemaVersion ?? 1) < 23) {
+        if (settings.notifierSoundEnabled === undefined) settings.notifierSoundEnabled = true;
+        if (settings.notifierSoundVolume === undefined) settings.notifierSoundVolume = 10;
+        if (settings.notifierSuccessSound === undefined) settings.notifierSuccessSound = '曼波欧耶.mp3';
+        if (settings.notifierErrorSound === undefined) settings.notifierErrorSound = '曼巴out.mp3';
+        if (settings.notifierSoundOnUserStop === undefined) settings.notifierSoundOnUserStop = false;
+        if (settings.notifierVertinMigrated === undefined) settings.notifierVertinMigrated = false;
+        settings.schemaVersion = 23;
+        dirty = true;
+    }
 
     for (const [key, defaultVal] of Object.entries(DEFAULTS)) {
         if (settings[key] === undefined) {
@@ -783,14 +806,14 @@ function injectSettingsPanelHtml() {
 <div id="mlm-settings" class="extension_settings">
     <div class="inline-drawer">
         <div class="inline-drawer-toggle inline-drawer-header">
-            <b>Mobilyze Lite · 模块化视觉中心</b>
+            <b>📦 CN的模块化视觉中心</b>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
             <div class="mlm-master-bar" style="padding:4px 8px;margin:2px 0 6px;border-radius:7px;border:1px solid rgba(0,255,135,0.28);background:rgba(8,14,22,0.56);">
                 <label class="checkbox_label flexGap5" style="margin:0;font-weight:700;">
                     <input type="checkbox" id="mlm-enabled">
-                    <span>启用 Mobilyze Lite · 全模块视觉引擎</span>
+                    <span>启用 CN的模块化视觉中心 · 全模块视觉引擎</span>
                 </label>
             </div>
 
@@ -1493,10 +1516,13 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <!-- 模块 11：Luker 实时思考与完成系统通知栏（已修复保活吞通知） -->
+            <!-- 模块 11：实时思考通知栏与完成提示音（已内置全套音效） -->
             <details class="mlm-mod-card">
-                <summary>⑪ Luker 实时思考与完成系统通知栏（已修复后台保活）</summary>
+                <summary>⑪ Akria 实时思考通知栏与提示音（已内置全套音效）</summary>
                 <div class="mlm-mod-body">
+                    <div id="mlm-notifier-vertin-conflict-box" style="display:none;font-size:0.78em;padding:6px 8px;border-radius:6px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.42);color:#fde68a;line-height:1.45;">
+                        检测到旧版 Vertin的小提示 仍在运行，本模块已完整内置其全部音效并修复更新插件误响，建议在扩展管理中禁用或卸载原插件以免双重发声
+                    </div>
                     <div id="mlm-notifier-bridge-status" style="font-size:0.79em;padding:5px 8px;border-radius:6px;background:rgba(8,14,26,0.55);border:1px solid rgba(148,163,184,0.22);color:#cbd5e1;">正在检测 LukerAndroid 通知桥接...</div>
                     <div style="font-size:0.76em;padding:5px 8px;border-radius:6px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.28);color:#bae6fd;line-height:1.45;">
                         防止小米/澎湃将思考通知与「Luker 本地服务正在后台运行」合并：在手机 <b>设置 → 应用管理 → Luker → 通知管理</b> 中，仅关闭<b>「后台运行服务」</b>通道，保留<b>「消息进度」</b>与<b>「消息提醒」</b>（不影响后台保活）。通知栏自动沿用模块 ⑦ 的思考文案并采用 <code>卡名 / 时间（秒），状态</code> 简洁双行排布，默认按整秒对齐每 1 秒刷新。
@@ -1512,6 +1538,37 @@ function injectSettingsPanelHtml() {
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-alert-fg"><span>停留在 Luker 前台时也弹出完成 / 异常通知</span></label>
                     <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-floating-badge"><span>页面右上角附带轻量进度状态胶囊（浏览器或调试可见）</span></label>
                     ${renderSlider('mlm-notifier-refresh-sec', '通知栏跳秒刷新间隔（默认 1s 整秒实时刷新）', 1, 10, 1, 's')}
+
+                    <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.22);display:flex;flex-direction:column;gap:6px;">
+                        <div style="font-size:0.84em;font-weight:700;color:#a5f3fc;">🔊 回复完成 / 异常提示音（零误报内置音效引擎）</div>
+                        <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-sound-enabled"><span>启用回复完成 / 异常提示音</span></label>
+                        <label class="checkbox_label flexGap5"><input type="checkbox" id="mlm-notifier-sound-on-stop"><span>手动停止生成时也播放异常音（默认关）</span></label>
+
+                        <div style="display:flex;flex-direction:column;gap:4px;">
+                            <span style="font-size:0.8em;opacity:0.9;">成功提示音</span>
+                            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+                                <select class="mlm-font-select" id="mlm-notifier-success-sound" style="flex:1;min-width:150px;"></select>
+                                <button type="button" class="menu_button" id="mlm-notifier-test-success-sound" title="试听成功提示音">▶ 试听</button>
+                                <button type="button" class="menu_button" id="mlm-notifier-upload-success-sound" title="上传本地自定义成功提示音">上传音频</button>
+                                <button type="button" class="menu_button" id="mlm-notifier-delete-success-sound" title="删除当前自定义成功提示音" style="display:none;color:#fb7185;border-color:rgba(251,113,133,0.45);">删除自定义</button>
+                                <input type="file" id="mlm-notifier-file-success-sound" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.aac,.webm" style="display:none;">
+                            </div>
+                        </div>
+
+                        <div style="display:flex;flex-direction:column;gap:4px;">
+                            <span style="font-size:0.8em;opacity:0.9;">异常提示音</span>
+                            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+                                <select class="mlm-font-select" id="mlm-notifier-error-sound" style="flex:1;min-width:150px;"></select>
+                                <button type="button" class="menu_button" id="mlm-notifier-test-error-sound" title="试听异常提示音">▶ 试听</button>
+                                <button type="button" class="menu_button" id="mlm-notifier-upload-error-sound" title="上传本地自定义异常提示音">上传音频</button>
+                                <button type="button" class="menu_button" id="mlm-notifier-delete-error-sound" title="删除当前自定义异常提示音" style="display:none;color:#fb7185;border-color:rgba(251,113,133,0.45);">删除自定义</button>
+                                <input type="file" id="mlm-notifier-file-error-sound" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.aac,.webm" style="display:none;">
+                            </div>
+                        </div>
+
+                        ${renderSlider('mlm-notifier-sound-volume', '提示音音量', 0, 100, 1, '%')}
+                    </div>
+
                     <div class="mlm-reset-row" style="justify-content:flex-start;margin-top:4px;">
                         <button type="button" class="menu_button menu_button_icon" id="mlm-notifier-test-btn" style="border-color:rgba(0,255,135,0.45);">
                             <i class="fa-solid fa-bell"></i>
@@ -1656,6 +1713,8 @@ const BOOL_BINDINGS = [
     ['#mlm-notifier-alert-error',     'notifierAlertError'],
     ['#mlm-notifier-alert-fg',        'notifierAlertForeground'],
     ['#mlm-notifier-floating-badge',  'notifierFloatingBadge'],
+    ['#mlm-notifier-sound-enabled',   'notifierSoundEnabled'],
+    ['#mlm-notifier-sound-on-stop',   'notifierSoundOnUserStop'],
     ['#mlm-feather-bot-top',          'featherBotTop'],
     ['#mlm-feather-bot-bottom',       'featherBotBottom'],
     ['#mlm-feather-bot-left',         'featherBotLeft'],
@@ -1812,6 +1871,7 @@ const RANGE_BINDINGS = [
     ['#mlm-smooth-caret-glow',      'smoothCaretGlow',          0,   18,   'px', 0],
     ['#mlm-smooth-caret-speed',     'smoothCaretSpeed',         20,  160,  'ms', 0],
     ['#mlm-notifier-refresh-sec',   'notifierRefreshSec',       1,   10,   's',  0],
+    ['#mlm-notifier-sound-volume',  'notifierSoundVolume',      0,   100,  '%',  0],
     ['#mlm-topbar-icon-size',       'topBarIconSize',           0,   40,   'px', 1],
     ['#mlm-topbar-height',          'topBarHeight',             0,   64,   'px', 0],
 ];
@@ -2593,7 +2653,13 @@ function formatSpecialRangeLabel(key, val, unit, dec) {
     return formatRangeVal(val, unit, dec);
 }
 
-const PROFILE_EXCLUDED_KEYS = new Set(['schemaVersion', 'configProfiles', 'activeConfigProfileId', 'customModelIcons']);
+const PROFILE_EXCLUDED_KEYS = new Set([
+    'schemaVersion',
+    'configProfiles',
+    'activeConfigProfileId',
+    'customModelIcons',
+    'notifierVertinMigrated',
+]);
 
 function deepCloneJson(obj) {
     try {
@@ -2741,7 +2807,7 @@ function refreshConfigProfilesUi(settings) {
             const applied = applyConfigSnapshot(prof, prof.id);
             syncSettingsDrawerUI(true);
             notifySync();
-            globalThis.toastr?.success?.(`已读取预设「${prof.name}」（恢复 ${applied} 项参数及壁纸设定）`, 'Mobilyze Lite');
+            globalThis.toastr?.success?.(`已读取预设「${prof.name}」（恢复 ${applied} 项参数及壁纸设定）`, 'CN的模块化视觉中心');
         });
 
         // 2-tap Overwrite button
@@ -2775,7 +2841,7 @@ function refreshConfigProfilesUi(settings) {
                 persistProfilesBackup(s.configProfiles);
                 saveSettings();
                 refreshConfigProfilesUi(s);
-                globalThis.toastr?.success?.(`已用当前全部设置覆盖预设「${target.name}」`, 'Mobilyze Lite');
+                globalThis.toastr?.success?.(`已用当前全部设置覆盖预设「${target.name}」`, 'CN的模块化视觉中心');
             }
         });
 
@@ -2802,9 +2868,9 @@ function refreshConfigProfilesUi(settings) {
                     settings: prof.settings,
                     mediaBackground: prof.mediaBackground || null,
                 });
-                globalThis.toastr?.success?.(`已导出预设「${prof.name}」JSON 文件`, 'Mobilyze Lite');
+                globalThis.toastr?.success?.(`已导出预设「${prof.name}」JSON 文件`, 'CN的模块化视觉中心');
             } catch (err) {
-                globalThis.toastr?.error?.(`导出失败：${err?.message || err}`, 'Mobilyze Lite');
+                globalThis.toastr?.error?.(`导出失败：${err?.message || err}`, 'CN的模块化视觉中心');
             }
         });
 
@@ -2834,7 +2900,7 @@ function refreshConfigProfilesUi(settings) {
             persistProfilesBackup(s.configProfiles);
             saveSettings();
             refreshConfigProfilesUi(s);
-            globalThis.toastr?.info?.(`已删除配置存档「${prof.name}」`, 'Mobilyze Lite');
+            globalThis.toastr?.info?.(`已删除配置存档「${prof.name}」`, 'CN的模块化视觉中心');
         });
 
         actions.append(loadBtn, overwriteBtn, renameBtn, expBtn, delBtn);
@@ -2889,7 +2955,64 @@ function refreshConfigProfilesUi(settings) {
     }
 }
 
-function refreshNotifierStatusUi() {
+function buildNotifierAudioOptionsHtml(kind, currentVal = '') {
+    const builtins = kind === 'error' ? BUILTIN_ERROR_SOUNDS : BUILTIN_SUCCESS_SOUNDS;
+    const customs = getCustomNotifierAudios(kind);
+    const parts = ['<option value="">无</option>'];
+
+    const bOpts = builtins.map((file) => {
+        const label = file.replace(/\.[^/.]+$/, '');
+        return `<option value="${escapeHtml(file)}">${escapeHtml(label)}</option>`;
+    }).join('');
+    parts.push(`<optgroup label="内置音效 (${builtins.length} 款离线)">${bOpts}</optgroup>`);
+
+    const customItems = [...customs];
+    const desired = String(currentVal || '');
+    if (desired.startsWith('idb:') && !customItems.some(c => `idb:${c.id}` === desired)) {
+        customItems.unshift({ id: desired.slice(4), name: `音频 ${desired.slice(4, 10)}` });
+    }
+    if (customItems.length > 0) {
+        const cOpts = customItems.map((rec) => {
+            const val = `idb:${rec.id}`;
+            const label = `[自定义] ${rec.name || (`音频 ${String(rec.id).slice(0, 6)}`)}`;
+            return `<option value="${escapeHtml(val)}">${escapeHtml(label)}</option>`;
+        }).join('');
+        parts.push(`<optgroup label="自定义上传音频">${cOpts}</optgroup>`);
+    }
+    return parts.join('');
+}
+
+function updateNotifierAudioDeleteVisibility(settings) {
+    const s = settings || getSettings();
+    const isSuccCustom = typeof s.notifierSuccessSound === 'string' && s.notifierSuccessSound.startsWith('idb:');
+    const isErrCustom = typeof s.notifierErrorSound === 'string' && s.notifierErrorSound.startsWith('idb:');
+    const succDel = document.getElementById('mlm-notifier-delete-success-sound');
+    const errDel = document.getElementById('mlm-notifier-delete-error-sound');
+    if (succDel) succDel.style.display = isSuccCustom ? '' : 'none';
+    if (errDel) errDel.style.display = isErrCustom ? '' : 'none';
+}
+
+function refreshNotifierAudioControls(settings) {
+    const s = settings || getSettings();
+    const succSel = document.getElementById('mlm-notifier-success-sound');
+    const errSel = document.getElementById('mlm-notifier-error-sound');
+
+    if (succSel) {
+        const cur = String(s.notifierSuccessSound ?? '');
+        succSel.innerHTML = buildNotifierAudioOptionsHtml('success', cur);
+        succSel.value = cur;
+        if (succSel.value !== cur) succSel.value = '';
+    }
+    if (errSel) {
+        const cur = String(s.notifierErrorSound ?? '');
+        errSel.innerHTML = buildNotifierAudioOptionsHtml('error', cur);
+        errSel.value = cur;
+        if (errSel.value !== cur) errSel.value = '';
+    }
+    updateNotifierAudioDeleteVisibility(s);
+}
+
+function refreshNotifierStatusUi(settings) {
     const statusEl = document.getElementById('mlm-notifier-bridge-status');
     if (statusEl) {
         const hasProg = hasLukerAndroidProgressBridge();
@@ -2908,6 +3031,11 @@ function refreshNotifierStatusUi() {
     if (conflictEl) {
         conflictEl.style.display = hasLegacyNotifierConflict() ? '' : 'none';
     }
+    const vertinEl = document.getElementById('mlm-notifier-vertin-conflict-box');
+    if (vertinEl) {
+        vertinEl.style.display = hasVertinTipsConflict() ? '' : 'none';
+    }
+    refreshNotifierAudioControls(settings);
 }
 
 async function refreshVaultCacheStatsUi() {
@@ -2979,7 +3107,7 @@ export function syncSettingsDrawerUI(forceHeavy = false) {
 
     refreshTypingControls(settings);
     refreshInputBarControls(settings);
-    refreshNotifierStatusUi();
+    refreshNotifierStatusUi(settings);
     refreshConfigProfilesUi(settings);
 
     // Skip expensive DOM rebuilds (120 LobeHub icons + 7 font dropdowns + action discovery) while drawer is collapsed
@@ -3202,7 +3330,7 @@ function bindSettingsPanelListeners() {
         saveSettings();
         syncSettingsDrawerUI();
         notifySync();
-        globalThis.toastr?.success?.('已恢复头像与玻璃面板默认宽高及零缝隙贴合', 'Mobilyze Lite');
+        globalThis.toastr?.success?.('已恢复头像与玻璃面板默认宽高及零缝隙贴合', 'CN的模块化视觉中心');
     });
 
     for (const [sel, key] of FONT_BINDINGS) {
@@ -3232,7 +3360,7 @@ function bindSettingsPanelListeners() {
         }
         saveSettings();
         syncSettingsDrawerUI();
-        globalThis.toastr?.success?.(`已保存输入提示预设：${txt}`, 'Mobilyze Lite');
+        globalThis.toastr?.success?.(`已保存输入提示预设：${txt}`, 'CN的模块化视觉中心');
     });
 
     $('#mlm-typing-preview-btn').on('click', () => {
@@ -3327,7 +3455,7 @@ function bindSettingsPanelListeners() {
     $('#mlm-icon-tint-custom').on('input', () => scheduleIconPickerRender(false));
     $('#mlm-icon-clear-cache-btn').on('click', async () => {
         await clearRemoteIconCatalogCache();
-        globalThis.toastr?.info?.('已清除远程图标索引缓存，正在重新加载', 'Mobilyze Lite');
+        globalThis.toastr?.info?.('已清除远程图标索引缓存，正在重新加载', 'CN的模块化视觉中心');
         scheduleIconPickerRender(true);
     });
 
@@ -3336,14 +3464,14 @@ function bindSettingsPanelListeners() {
         const btn = document.getElementById('mlm-favicon-fetch-btn');
         const raw = inp?.value || '';
         if (!raw.trim()) {
-            globalThis.toastr?.warning?.('请先输入网站域名或完整网址', 'Mobilyze Lite');
+            globalThis.toastr?.warning?.('请先输入网站域名或完整网址', 'CN的模块化视觉中心');
             return;
         }
         if (btn) btn.disabled = true;
         try {
             const res = await importWebsiteFavicon(raw);
             if (!res.ok) {
-                globalThis.toastr?.error?.(res.error || '获取网页图标失败', 'Mobilyze Lite');
+                globalThis.toastr?.error?.(res.error || '获取网页图标失败', 'CN的模块化视觉中心');
                 return;
             }
             const s = getSettings();
@@ -3357,7 +3485,7 @@ function bindSettingsPanelListeners() {
             notifySync();
             globalThis.toastr?.success?.(
                 res.cachedOffline ? `已抓取并离线缓存 ${res.domain} 图标` : `已应用 ${res.domain} 在线站点图标`,
-                'Mobilyze Lite',
+                'CN的模块化视觉中心',
             );
         } finally {
             if (btn) btn.disabled = false;
@@ -3428,7 +3556,7 @@ function bindSettingsPanelListeners() {
         }
         saveSettings();
         syncSettingsDrawerUI();
-        globalThis.toastr?.success?.(`已保存快捷预设：${label || '仅图标'}`, 'Mobilyze Lite');
+        globalThis.toastr?.success?.(`已保存快捷预设：${label || '仅图标'}`, 'CN的模块化视觉中心');
     });
 
     const iconFileInput = document.getElementById('mlm-model-icon-file-input');
@@ -3445,7 +3573,7 @@ function bindSettingsPanelListeners() {
             }
             syncSettingsDrawerUI();
             notifySync();
-            globalThis.toastr?.success?.('已导入并应用自定义模型图标', 'Mobilyze Lite');
+            globalThis.toastr?.success?.('已导入并应用自定义模型图标', 'CN的模块化视觉中心');
         });
     }
 
@@ -3458,7 +3586,7 @@ function bindSettingsPanelListeners() {
             fontFileInput.value = '';
             syncSettingsDrawerUI();
             notifySync();
-            globalThis.toastr?.success?.(`已导入本地字体（共 ${updated.length} 款）`, 'Mobilyze Lite');
+            globalThis.toastr?.success?.(`已导入本地字体（共 ${updated.length} 款）`, 'CN的模块化视觉中心');
         });
     }
 
@@ -3486,7 +3614,7 @@ function bindSettingsPanelListeners() {
         saveSettings();
         syncSettingsDrawerUI();
         notifySync();
-        globalThis.toastr?.success?.(`已恢复默认 Git 字体仓库：${DEFAULT_FONT_VAULT_REPO}`, 'Mobilyze Lite');
+        globalThis.toastr?.success?.(`已恢复默认 Git 字体仓库：${DEFAULT_FONT_VAULT_REPO}`, 'CN的模块化视觉中心');
     });
 
     $('#mlm-open-floor-nav-btn').on('click', () => {
@@ -3514,7 +3642,7 @@ function bindSettingsPanelListeners() {
         await refreshVaultCacheStatsUi();
         globalThis.toastr?.success?.(
             `已清理 ${res.removed} 款未使用云端字体缓存（保留 ${res.remaining} 款在用字体）`,
-            'Mobilyze Lite',
+            'CN的模块化视觉中心',
         );
     });
 
@@ -3540,7 +3668,7 @@ function bindSettingsPanelListeners() {
         saveSettings();
         if (nameInput) nameInput.value = '';
         refreshConfigProfilesUi(s);
-        globalThis.toastr?.success?.(`已保存当前全部配置为新预设「${finalName}」`, 'Mobilyze Lite');
+        globalThis.toastr?.success?.(`已保存当前全部配置为新预设「${finalName}」`, 'CN的模块化视觉中心');
     };
 
     $('#mlm-profile-save-btn').on('click', saveNewProfile);
@@ -3557,7 +3685,7 @@ function bindSettingsPanelListeners() {
             const snap = buildConfigSnapshot();
             const payload = {
                 schema: 'mlm-config-backup-v2',
-                version: '1.4.3',
+                version: '1.6.0',
                 exportedAt: new Date().toISOString(),
                 settings: snap.settings,
                 mediaBackground: snap.mediaBackground,
@@ -3567,10 +3695,10 @@ function bindSettingsPanelListeners() {
             downloadJsonFile(`mobilyze-lite-moonlit-backup-${stamp}.json`, payload);
             globalThis.toastr?.success?.(
                 `已导出完整配置备份（含 ${payload.configProfiles.length} 个预设存档与动态壁纸参数）`,
-                'Mobilyze Lite',
+                'CN的模块化视觉中心',
             );
         } catch (err) {
-            globalThis.toastr?.error?.(`配置导出失败：${err?.message || err}`, 'Mobilyze Lite');
+            globalThis.toastr?.error?.(`配置导出失败：${err?.message || err}`, 'CN的模块化视觉中心');
         }
     });
 
@@ -3651,7 +3779,7 @@ function bindSettingsPanelListeners() {
                     syncSettingsDrawerUI(true);
                     globalThis.toastr?.success?.(
                         `已将文件导入为新预设「${baseName}」（未覆盖当前界面${mergedSlots ? `，另合并 ${mergedSlots} 个存档` : ''}）`,
-                        'Mobilyze Lite',
+                        'CN的模块化视觉中心',
                     );
                 } else {
                     let applied = 0;
@@ -3667,19 +3795,106 @@ function bindSettingsPanelListeners() {
                     notifySync();
                     globalThis.toastr?.success?.(
                         `已导入并应用 ${applied} 项配置${parsed.mediaBackground ? '与动态壁纸参数' : ''}${mergedSlots ? `，并恢复 ${mergedSlots} 个预设存档` : ''}`,
-                        'Mobilyze Lite',
+                        'CN的模块化视觉中心',
                     );
                 }
             } catch (err) {
-                globalThis.toastr?.error?.(`配置导入失败：${err?.message || err}`, 'Mobilyze Lite');
+                globalThis.toastr?.error?.(`配置导入失败：${err?.message || err}`, 'CN的模块化视觉中心');
             }
         });
     }
 
-    // Module 11: Luker Notifier 3-second test button
+    // Module 11: Luker Notifier 3-second test button & built-in audio suite controls
     $('#mlm-notifier-test-btn').on('click', () => {
         runLukerNotifierTest();
     });
+
+    const bindNotifierSoundSelect = (selId, key) => {
+        $(selId).on('change', function () {
+            const s = getSettings();
+            s[key] = String($(this).val() || '');
+            saveSettings();
+            updateNotifierAudioDeleteVisibility(s);
+            notifySync();
+        });
+    };
+    bindNotifierSoundSelect('#mlm-notifier-success-sound', 'notifierSuccessSound');
+    bindNotifierSoundSelect('#mlm-notifier-error-sound', 'notifierErrorSound');
+
+    $('#mlm-notifier-test-success-sound').on('click', () => {
+        const s = getSettings();
+        const val = String($('#mlm-notifier-success-sound').val() || s.notifierSuccessSound || '');
+        if (!val) {
+            globalThis.toastr?.info?.('当前成功提示音设为「无」', 'CN的模块化视觉中心');
+            return;
+        }
+        void previewNotifierSound('success', val, s.notifierSoundVolume);
+    });
+    $('#mlm-notifier-test-error-sound').on('click', () => {
+        const s = getSettings();
+        const val = String($('#mlm-notifier-error-sound').val() || s.notifierErrorSound || '');
+        if (!val) {
+            globalThis.toastr?.info?.('当前异常提示音设为「无」', 'CN的模块化视觉中心');
+            return;
+        }
+        void previewNotifierSound('error', val, s.notifierSoundVolume);
+    });
+
+    const bindNotifierAudioUpload = (btnId, inputId, kind, key) => {
+        const inputEl = document.getElementById(inputId);
+        $(btnId).on('click', () => {
+            if (inputEl) {
+                inputEl.value = '';
+                inputEl.click();
+            }
+        });
+        if (inputEl) {
+            inputEl.addEventListener('change', async () => {
+                const file = inputEl.files?.[0];
+                inputEl.value = '';
+                if (!file) return;
+                try {
+                    const rec = await addCustomNotifierAudio(kind, file);
+                    const s = getSettings();
+                    s[key] = `idb:${rec.id}`;
+                    saveSettings();
+                    refreshNotifierAudioControls(s);
+                    notifySync();
+                    globalThis.toastr?.success?.(`已上传并选中自定义音频「${rec.name}」`, 'CN的模块化视觉中心');
+                } catch (err) {
+                    globalThis.toastr?.error?.(`音频上传失败：${err?.message || err}`, 'CN的模块化视觉中心');
+                }
+            });
+        }
+    };
+    bindNotifierAudioUpload('#mlm-notifier-upload-success-sound', 'mlm-notifier-file-success-sound', 'success', 'notifierSuccessSound');
+    bindNotifierAudioUpload('#mlm-notifier-upload-error-sound', 'mlm-notifier-file-error-sound', 'error', 'notifierErrorSound');
+
+    const bindNotifierAudioDelete = (btnId, kind, key) => {
+        $(btnId).on('click', async () => {
+            const s = getSettings();
+            const val = String(s[key] || '');
+            if (!val.startsWith('idb:')) return;
+            const id = val.slice(4);
+            const rec = getCustomNotifierAudios(kind).find(x => x.id === id);
+            const label = rec?.name || '当前自定义音频';
+            if (typeof globalThis.confirm === 'function' && !globalThis.confirm(`确定删除自定义音频「${label}」吗？此操作不可恢复。`)) {
+                return;
+            }
+            try {
+                await deleteCustomNotifierAudio(id);
+                s[key] = '';
+                saveSettings();
+                refreshNotifierAudioControls(s);
+                notifySync();
+                globalThis.toastr?.info?.(`已删除自定义音频「${label}」`, 'CN的模块化视觉中心');
+            } catch (err) {
+                globalThis.toastr?.error?.(`删除失败：${err?.message || err}`, 'CN的模块化视觉中心');
+            }
+        });
+    };
+    bindNotifierAudioDelete('#mlm-notifier-delete-success-sound', 'success', 'notifierSuccessSound');
+    bindNotifierAudioDelete('#mlm-notifier-delete-error-sound', 'error', 'notifierErrorSound');
 
     $('#mlm-ripple-reset').on('click', () => {
         const s = getSettings();
@@ -3691,6 +3906,7 @@ function bindSettingsPanelListeners() {
         const keepModelName = s.modelCustomName;
         const keepModelIcon = s.modelIconId;
         const keepConfigProfiles = s.configProfiles;
+        const keepVertinMigrated = !!s.notifierVertinMigrated;
         for (const [k, defVal] of Object.entries(DEFAULTS)) {
             if (
                 k === 'enabled'
@@ -3703,6 +3919,7 @@ function bindSettingsPanelListeners() {
                 || k === 'modelCustomName'
                 || k === 'modelIconId'
                 || k === 'configProfiles'
+                || k === 'notifierVertinMigrated'
             ) {
                 continue;
             }
@@ -3718,6 +3935,7 @@ function bindSettingsPanelListeners() {
         s.modelCustomName = keepModelName;
         s.modelIconId = keepModelIcon;
         s.configProfiles = Array.isArray(keepConfigProfiles) ? keepConfigProfiles : [];
+        s.notifierVertinMigrated = keepVertinMigrated;
         s.activeConfigProfileId = '';
         s.featherUserLeft = !s.forceUserAvatarLeft;
         s.featherUserRight = !!s.forceUserAvatarLeft;

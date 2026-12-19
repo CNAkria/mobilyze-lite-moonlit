@@ -1,6 +1,6 @@
 {
-    "mlm.settings.drawer_title": "Mobilyze Lite · Avatar Fade",
-    "mlm.settings.label_enabled": "Enable Mobilyze Lite · Avatar Fade",
+    "mlm.settings.drawer_title": "📦 CN的模块化视觉中心",
+    "mlm.settings.label_enabled": "Enable CN的模块化视觉中心",
     "mlm.settings.title_enabled": "Enable or disable all features of this extension",
     "mlm.settings.label_disable_wide": "Disable wrap layout on desktop screens",
     "mlm.settings.title_disable_wide": "Automatically disable avatar text-wrap layout when viewport width is >= 1000 px",

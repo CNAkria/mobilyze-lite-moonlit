@@ -7,16 +7,22 @@
 
 'use strict';
 
-import { initSettings, getSettings, clampNumber, DEFAULTS, removeSettingsPanel, ensureSettingsPanel, syncSettingsDrawerUI } from './settings.js';
-import { log, setVerbose }                                                                                                 from './logger.js';
-import { activateAvatarZoom, deactivateAvatarZoom }                                                                        from './avatar-zoom.js';
-import { activateAvatarEnhancer, deactivateAvatarEnhancer }                                                                from './avatar-enhancer.js';
-import { activateMesMeta, deactivateMesMeta }                                                                              from './mes-meta.js';
-import { activateTypingIndicator, deactivateTypingIndicator }                                                              from './typing-indicator.js';
-import { activateInputBar, deactivateInputBar }                                                                            from './input-bar.js';
-import { activateFloorNavigator, deactivateFloorNavigator }                                                                from './floor-navigator.js';
-import { activateSmoothCaret, deactivateSmoothCaret }                                                                      from './smooth-caret.js';
-import { activateLukerNotifier, deactivateLukerNotifier }                                                                  from './luker-notifier.js';
+import { initSettings, getSettings, saveSettings, clampNumber, DEFAULTS, removeSettingsPanel, ensureSettingsPanel, syncSettingsDrawerUI } from './settings.js';
+import { log, setVerbose }                                                                                                               from './logger.js';
+import { activateAvatarZoom, deactivateAvatarZoom }                                                                                      from './avatar-zoom.js';
+import { activateAvatarEnhancer, deactivateAvatarEnhancer }                                                                              from './avatar-enhancer.js';
+import { activateMesMeta, deactivateMesMeta }                                                                                            from './mes-meta.js';
+import { activateTypingIndicator, deactivateTypingIndicator }                                                                            from './typing-indicator.js';
+import { activateInputBar, deactivateInputBar }                                                                                          from './input-bar.js';
+import { activateFloorNavigator, deactivateFloorNavigator }                                                                              from './floor-navigator.js';
+import { activateSmoothCaret, deactivateSmoothCaret }                                                                                    from './smooth-caret.js';
+import {
+    activateLukerNotifier,
+    deactivateLukerNotifier,
+    initNotifierAudioStore,
+    isNotifierAudioStoreHydrated,
+    migrateFromVertinTipsIfNeeded,
+}                                                                                                                                        from './luker-notifier.js';
 import { activateMediaBackground, deactivateMediaBackground }                                                              from './media-background.js';
 import { activateTopBar, deactivateTopBar, refreshTopBarOffset, ensureHostTopBarChildObserver }                            from './top-bar.js';
 import { activateSwipePickerFix, deactivateSwipePickerFix }                                                                from './swipe-picker-fix.js';
@@ -700,9 +706,9 @@ function syncModules(settings) {
         deactivateSmoothCaret();
     }
 
-    if (active && settings.notifierEnabled !== false) {
+    if (active && (settings.notifierEnabled !== false || settings.notifierSoundEnabled !== false)) {
         activateLukerNotifier({
-            enabled:            true,
+            enabled:            settings.notifierEnabled !== false,
             firstTokenOnly:     !!settings.notifierFirstTokenOnly,
             refreshIntervalSec: clampNumber(settings.notifierRefreshSec, 1, 10, DEFAULTS.notifierRefreshSec),
             backgroundOnly:     !!settings.notifierBgOnly,
@@ -711,6 +717,11 @@ function syncModules(settings) {
             alertInForeground:  !!settings.notifierAlertForeground,
             showFloatingBadge:  !!settings.notifierFloatingBadge,
             thinkingText:       settings.typingCustomText || '正在思考...',
+            soundEnabled:       settings.notifierSoundEnabled !== false,
+            soundVolume:        clampNumber(settings.notifierSoundVolume, 0, 100, DEFAULTS.notifierSoundVolume),
+            successSound:       settings.notifierSuccessSound ?? DEFAULTS.notifierSuccessSound,
+            errorSound:         settings.notifierErrorSound ?? DEFAULTS.notifierErrorSound,
+            soundOnUserStop:    !!settings.notifierSoundOnUserStop,
         });
     } else {
         deactivateLukerNotifier();
@@ -807,11 +818,19 @@ function fullResyncFromHost() {
     syncSettingsDrawerUI();
     syncAll();
 
-    if (!isModelIconStoreHydrated() || !isFontStoreHydrated()) {
+    const currentSettings = getSettings();
+    const needsVertinMigration = !currentSettings.notifierVertinMigrated
+        && Boolean(globalThis.SillyTavern?.getContext?.()?.extensionSettings?.['vertin-tips']);
+
+    if (!isModelIconStoreHydrated() || !isFontStoreHydrated() || !isNotifierAudioStoreHydrated() || needsVertinMigration) {
         Promise.allSettled([
             !isFontStoreHydrated() ? initFontManager() : Promise.resolve(),
             !isModelIconStoreHydrated() ? initModelBadges() : Promise.resolve(),
-        ]).then(() => {
+            !isNotifierAudioStoreHydrated() ? initNotifierAudioStore() : Promise.resolve(),
+        ]).then(async () => {
+            if (needsVertinMigration) {
+                await migrateFromVertinTipsIfNeeded(getSettings(), saveSettings);
+            }
             if (!_disabledByHook) {
                 syncSettingsDrawerUI();
                 syncAll();
@@ -972,13 +991,15 @@ async function bootstrap() {
     await Promise.allSettled([
         initFontManager(),
         initModelBadges(),
+        initNotifierAudioStore(),
     ]);
+    await migrateFromVertinTipsIfNeeded(getSettings(), saveSettings);
 
     if (!_disabledByHook) {
         syncSettingsDrawerUI();
         syncAll();
     }
-    log(MODULE, 'Extension v1.5.6 modular visual engine initialized');
+    log(MODULE, 'Extension v1.6.0 modular visual engine initialized');
 }
 
 export function onEnable() {

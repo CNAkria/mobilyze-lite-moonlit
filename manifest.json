@@ -1,10 +1,10 @@
 {
-    "display_name": "Mobilyze Lite · 头像渐隐",
+    "display_name": "📦 CN的模块化视觉中心",
     "loading_order": 5,
     "js": "index.js",
     "css": "style.css",
     "author": "ZapoVerde / Rivelle / CNAkria",
-    "version": "1.5.6",
+    "version": "1.6.0",
     "homePage": "https://github.com/CNAkria/mobilyze-lite-moonlit",
     "auto_update": true,
     "i18n": {

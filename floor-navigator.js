@@ -267,7 +267,7 @@ export async function jumpToFloor(targetId) {
 
     if (!targetEl) {
         setStatusNotice(`未找到楼层 #${id}，可能超出当前对话范围`);
-        globalThis.toastr?.warning?.(`未能定位到楼层 #${id}`, 'Mobilyze Lite');
+        globalThis.toastr?.warning?.(`未能定位到楼层 #${id}`, 'CN的模块化视觉中心');
         return false;
     }
 
