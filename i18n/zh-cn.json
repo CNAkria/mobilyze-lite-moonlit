@@ -1,6 +1,6 @@
 {
-    "mlm.settings.drawer_title": "📦 CN的模块化视觉中心",
-    "mlm.settings.label_enabled": "启用 CN的模块化视觉中心 · 全模块视觉引擎",
+    "mlm.settings.drawer_title": "✨ CN的视觉中心",
+    "mlm.settings.label_enabled": "启用 CN的视觉中心 · 全模块视觉引擎",
     "mlm.settings.title_enabled": "启用或停用本扩展的全部功能",
     "mlm.settings.label_disable_wide": "桌面端自动禁用文字环绕",
     "mlm.settings.title_disable_wide": "视口宽度大于等于 1000px 时自动停用移动端文字环绕布局",

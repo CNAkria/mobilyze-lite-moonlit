@@ -250,3 +250,72 @@ body.mlm-page-hidden,
 body.mlm-page-hidden * {
     animation-play-state: paused !important;
 }
+
+/* Unified CN Extensions-Drawer Theme Bar (Aurora Mint-Violet) */
+#mlm-settings .inline-drawer-toggle.inline-drawer-header.mlm-ext-theme-bar {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px;
+    min-height: 42px;
+    padding: 8px 12px !important;
+    margin: 4px 0 8px !important;
+    border-radius: 12px !important;
+    background: linear-gradient(90deg, rgba(0, 255, 135, 0.11), rgba(190, 90, 255, 0.10)), rgba(255, 255, 255, 0.045) !important;
+    border: 1px solid rgba(110, 231, 183, 0.36) !important;
+    color: rgba(240, 253, 248, 0.96) !important;
+    box-sizing: border-box;
+    cursor: pointer;
+    transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+#mlm-settings .inline-drawer-toggle.inline-drawer-header.mlm-ext-theme-bar:hover,
+#mlm-settings .inline-drawer-toggle.inline-drawer-header.mlm-ext-theme-bar:active {
+    background: linear-gradient(90deg, rgba(0, 255, 135, 0.18), rgba(190, 90, 255, 0.16)), rgba(255, 255, 255, 0.06) !important;
+    border-color: rgba(167, 139, 250, 0.56) !important;
+    box-shadow: 0 4px 16px rgba(0, 255, 135, 0.14), 0 4px 16px rgba(190, 90, 255, 0.14);
+}
+
+#mlm-settings .mlm-ext-bar-left {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+}
+
+#mlm-settings .mlm-ext-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+#mlm-settings .mlm-ext-bar-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(0, 255, 135, 0.16), rgba(190, 90, 255, 0.18));
+    border: 1px solid rgba(110, 231, 183, 0.38);
+    color: #a7f3d0;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+#mlm-settings .mlm-ext-bar-pill.is-paused {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.14);
+    color: rgba(203, 213, 225, 0.78);
+}
+
+#mlm-settings .mlm-ext-bar-icon {
+    color: #6ee7b7 !important;
+    font-size: 13px;
+    margin: 0 !important;
+}

@@ -451,7 +451,8 @@ async function runTests() {
     /* ── Gate 1: Manifest, CSS Imports, Vendored SnapDOM & Copy Hygiene ── */
     console.log('[1/6] Verify manifest v1.7.0, style.css imports, offline SnapDOM, and zero exclamation marks...');
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'manifest.json'), 'utf8'));
-    assert.equal(manifest.version, '1.7.0');
+    assert.equal(manifest.version, '1.7.1');
+    assert.equal(manifest.display_name, '✨ CN的视觉中心');
 
     const styleCss = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
     assert.ok(styleCss.includes("@import './chat-manager.css';"), 'style.css must import chat-manager.css');

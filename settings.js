@@ -833,15 +833,20 @@ function injectSettingsPanelHtml() {
     const html = `
 <div id="mlm-settings" class="extension_settings">
     <div class="inline-drawer">
-        <div class="inline-drawer-toggle inline-drawer-header">
-            <b>📦 CN的模块化视觉中心</b>
-            <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+        <div class="inline-drawer-toggle inline-drawer-header mlm-ext-theme-bar">
+            <div class="mlm-ext-bar-left">
+                <b>✨ CN的视觉中心</b>
+            </div>
+            <div class="mlm-ext-bar-right">
+                <span class="mlm-ext-bar-pill" id="mlm-drawer-pill">已启用 · 视觉</span>
+                <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down mlm-ext-bar-icon"></div>
+            </div>
         </div>
         <div class="inline-drawer-content">
             <div class="mlm-master-bar" style="padding:4px 8px;margin:2px 0 6px;border-radius:7px;border:1px solid rgba(0,255,135,0.28);background:rgba(8,14,22,0.56);">
                 <label class="checkbox_label flexGap5" style="margin:0;font-weight:700;">
                     <input type="checkbox" id="mlm-enabled">
-                    <span>启用 CN的模块化视觉中心 · 全模块视觉引擎</span>
+                    <span>启用 CN的视觉中心 · 全模块视觉引擎</span>
                 </label>
             </div>
 
@@ -3146,6 +3151,12 @@ export function syncSettingsDrawerUI(forceHeavy = false) {
     const settings = getSettings();
 
     $('#mlm-enabled').prop('checked', !!settings.enabled);
+    const drawerPill = document.getElementById('mlm-drawer-pill');
+    if (drawerPill) {
+        const on = !!settings.enabled;
+        drawerPill.textContent = on ? '已启用 · 视觉' : '已停用';
+        drawerPill.classList.toggle('is-paused', !on);
+    }
     $('#mlm-force-left').prop('checked', !!settings.forceUserAvatarLeft);
     $('#mlm-model-badge-enabled').prop('checked', !!settings.modelBadgeEnabled);
     $('#mlm-debug').prop('checked', !!settings.debugLogging);
@@ -3815,7 +3826,7 @@ function bindSettingsPanelListeners() {
             const snap = buildConfigSnapshot();
             const payload = {
                 schema: 'mlm-config-backup-v2',
-                version: '1.7.0',
+                version: '1.7.1',
                 exportedAt: new Date().toISOString(),
                 settings: snap.settings,
                 mediaBackground: snap.mediaBackground,
