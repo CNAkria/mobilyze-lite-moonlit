@@ -113,20 +113,23 @@ body.mlm-active.mlm-topbar-custom-height #top-settings-holder:not([data-mlm-tb-d
     top: var(--mlm-host-topbar-height) !important;
 }
 
-/* Universal equal-distribution & anti-overlap auto-fit across BOTH horizontal top bars (all widths) and vertical sidebars */
+/* Universal equal-visual-gap & anti-overlap auto-fit across BOTH horizontal top bars (all widths) and vertical sidebars */
 body.mlm-topbar-autofit #top-settings-holder[data-mlm-tb-dir="row"] {
     display: flex !important;
     justify-content: space-between !important;
     align-items: center !important;
     flex-wrap: nowrap !important;
     gap: 0 !important;
+    box-sizing: border-box !important;
+    padding-left: var(--mlm-topbar-edge-pad, 12px) !important;
+    padding-right: var(--mlm-topbar-edge-pad, 12px) !important;
     overflow: visible !important;
 }
 
 body.mlm-topbar-autofit #top-settings-holder[data-mlm-tb-dir="row"] > .mlm-tb-slot {
-    flex: 1 1 0 !important;
-    min-width: 0 !important;
+    flex: 0 0 auto !important;
     width: auto !important;
+    min-width: 0 !important;
     margin-left: 0 !important;
     margin-right: 0 !important;
     display: flex !important;
@@ -154,8 +157,21 @@ body.mlm-topbar-autofit #top-settings-holder[data-mlm-tb-dir="col"] > .mlm-tb-sl
     align-items: center !important;
 }
 
-body.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot > .drawer-toggle,
-body.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot > .mlm-topbar-toggle-btn {
+body.mlm-topbar-autofit #top-settings-holder[data-mlm-tb-dir="row"] > .mlm-tb-slot > .drawer-toggle,
+body.mlm-topbar-autofit #top-settings-holder[data-mlm-tb-dir="row"] > .mlm-tb-slot > .mlm-topbar-toggle-btn {
+    width: auto !important;
+    height: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    padding-left: 2px !important;
+    padding-right: 2px !important;
+}
+
+body.mlm-topbar-autofit #top-settings-holder[data-mlm-tb-dir="col"] > .mlm-tb-slot > .drawer-toggle,
+body.mlm-topbar-autofit #top-settings-holder[data-mlm-tb-dir="col"] > .mlm-tb-slot > .mlm-topbar-toggle-btn {
     width: 100% !important;
     height: 100% !important;
     display: flex !important;
@@ -174,14 +190,19 @@ body.mlm-topbar-autofit #top-settings-holder > .mlm-tb-slot > .drawer-icon {
     width: auto !important;
     max-width: 100% !important;
     min-width: 0 !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
-    margin-left: 0 !important;
-    margin-right: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
     text-align: center !important;
+}
+
+/* Optical compensation for tapered triangle fa-font glyph when not replaced by illustrator plugin */
+body.mlm-topbar-autofit #top-settings-holder[data-mlm-tb-dir="row"] > .mlm-tb-slot > .drawer-toggle > .drawer-icon.fa-font,
+body.mlm-topbar-autofit #top-settings-holder[data-mlm-tb-dir="row"] > .mlm-tb-slot > .drawer-icon.fa-font {
+    margin-left: -1px !important;
+    margin-right: -1px !important;
 }
 
 body.mlm-topbar-autofit:not(.mlm-topbar-custom-icon-size) #top-settings-holder[data-mlm-tb-autofit-fs="1"] > .mlm-tb-slot > .drawer-toggle > .drawer-icon,

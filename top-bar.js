@@ -133,6 +133,7 @@ function clearHostTopBarAutoFitDecorations() {
     const rootStyle = document.documentElement.style;
     rootStyle.removeProperty('--mlm-auto-topbar-icon-size');
     rootStyle.removeProperty('--mlm-auto-topbar-safe-max');
+    rootStyle.removeProperty('--mlm-topbar-edge-pad');
     rootStyle.removeProperty('--mlm-topbar-cols');
     const holder = document.getElementById('top-settings-holder');
     if (holder) {
@@ -152,7 +153,7 @@ function rebindHolderChildAttrObserver(holder) {
         _holderChildAttrObserver = null;
     }
     if (!holder || !_autoFitEnabled) return;
-    // Shallow per-child attribute observation (NO subtree!) catches plugins toggling displayNone / style on bar icons
+    // Shallow per-child plus direct .drawer-icon class observation (no subtree) catches visibility & glyph swaps
     _holderChildAttrObserver = new MutationObserver(() => {
         if (_syncingAutoFit) return;
         scheduleHostTopBarAutoFit();
@@ -160,6 +161,10 @@ function rebindHolderChildAttrObserver(holder) {
     for (const child of holder.children) {
         if (child instanceof HTMLElement && !child.classList.contains('drawer-content')) {
             _holderChildAttrObserver.observe(child, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+            const iconEl = child.querySelector?.('.drawer-icon');
+            if (iconEl && iconEl !== child) {
+                _holderChildAttrObserver.observe(iconEl, { attributes: true, attributeFilter: ['class'] });
+            }
         }
     }
 }
@@ -200,11 +205,13 @@ export function syncHostTopBarAutoFit() {
         }
 
         let visibleCount = 0;
+        const visibleSlots = [];
         for (const child of holder.children) {
             if (!(child instanceof HTMLElement)) continue;
             const visible = isDirectSlotElement(child);
             if (visible) {
                 visibleCount++;
+                visibleSlots.push(child);
                 if (!child.classList.contains('mlm-tb-slot')) {
                     child.classList.add('mlm-tb-slot');
                 }
@@ -217,6 +224,7 @@ export function syncHostTopBarAutoFit() {
             delete holder.dataset.mlmTbAutofitFs;
             rootStyle.removeProperty('--mlm-auto-topbar-icon-size');
             rootStyle.removeProperty('--mlm-auto-topbar-safe-max');
+            rootStyle.removeProperty('--mlm-topbar-edge-pad');
             rootStyle.removeProperty('--mlm-topbar-cols');
             return;
         }
@@ -229,6 +237,7 @@ export function syncHostTopBarAutoFit() {
         if (isColumn) {
             // Vertical sidebar (e.g. desktop custom CSS left/right rail):
             // Divide full rail height equally across all icons and auto-scale when rail width or per-slot height gets tight.
+            rootStyle.removeProperty('--mlm-topbar-edge-pad');
             const slotH = holderH / visibleCount;
             const comfortByH = (slotH - 8) / 1.12;
             const comfortByW = (holderW - 8) / 1.28;
@@ -247,23 +256,59 @@ export function syncHostTopBarAutoFit() {
         }
 
         // Horizontal top bar (mobile Luker portrait/landscape, tablet, desktop default top bar):
-        // Equal-width slots across the entire bar + auto-fit icon size whenever slots or bar height would crowd wide ~1.25em FA glyphs.
-        const slotW = holderW / visibleCount;
-        const comfortByW = (slotW - 6) / 1.28;
-        const comfortByH = holderH > 0 ? (holderH - 4) : 33.6;
-        const safeMaxByW = (slotW - 4) / 1.28;
+        // True equal edge-to-edge gaps via flex: 0 0 auto + justify-content: space-between,
+        // with dynamic outer edge padding and guaranteed >= 6px inner spacing even for 9-12 icons on 360px screens.
+        const minEdgeTotal = 12; // 6px min left + 6px min right
+        const minInnerGap = 6;
+        const innerGapCount = Math.max(0, visibleCount - 1);
+        const safeAvailW = Math.max(48, holderW - minEdgeTotal - innerGapCount * minInnerGap);
+        const safePerSlot = safeAvailW / visibleCount;
+        const safeMaxByW = (safePerSlot - 4) / 1.18;
         const safeMaxByH = holderH > 0 ? (holderH - 2) : 48;
         const safeMaxPx = Math.max(12, Math.min(48, +Math.min(safeMaxByW, safeMaxByH).toFixed(1)));
         rootStyle.setProperty('--mlm-auto-topbar-safe-max', `${safeMaxPx}px`);
 
+        const comfortAvailW = Math.max(48, holderW - 16 - innerGapCount * 8);
+        const comfortPerSlot = comfortAvailW / visibleCount;
+        const comfortByW = (comfortPerSlot - 4) / 1.15;
+        const comfortByH = holderH > 0 ? (holderH - 4) : 33.6;
+        const slotW = holderW / visibleCount;
+
+        let effectiveIconPx = 24;
         if (slotW < 50 || comfortByW < 33.6 || (holderH > 0 && holderH < 36)) {
             const autoPx = Math.max(12, Math.min(33.6, +Math.min(comfortByW, comfortByH).toFixed(1)));
             rootStyle.setProperty('--mlm-auto-topbar-icon-size', `${autoPx}px`);
             holder.dataset.mlmTbAutofitFs = '1';
+            effectiveIconPx = autoPx;
         } else {
             delete holder.dataset.mlmTbAutofitFs;
             rootStyle.removeProperty('--mlm-auto-topbar-icon-size');
+            effectiveIconPx = Math.min(28, safeMaxPx);
         }
+
+        const customFsRaw = parseFloat(rootStyle.getPropertyValue('--mlm-host-topbar-icon-size') || '');
+        if (document.body?.classList.contains('mlm-topbar-custom-icon-size') && Number.isFinite(customFsRaw) && customFsRaw > 0) {
+            effectiveIconPx = Math.min(customFsRaw, safeMaxPx);
+        }
+
+        let measuredIconsW = 0;
+        let allMeasured = visibleSlots.length > 0;
+        for (const slot of visibleSlots) {
+            const w = Number(slot.offsetWidth || 0);
+            if (w <= 0) {
+                allMeasured = false;
+                break;
+            }
+            measuredIconsW += w;
+        }
+        const estimatedIconsW =
+            allMeasured && measuredIconsW > 0 && measuredIconsW < holderW
+                ? measuredIconsW
+                : visibleCount * (effectiveIconPx * 1.06 + 4);
+        const remainingWhitespace = Math.max(0, holderW - estimatedIconsW);
+        const estSingleGap = remainingWhitespace / Math.max(1, visibleCount);
+        const edgePadPx = Math.max(6, Math.min(16, Math.round(estSingleGap * 0.5)));
+        rootStyle.setProperty('--mlm-topbar-edge-pad', `${edgePadPx}px`);
     } finally {
         _holderChildAttrObserver?.takeRecords?.();
         _syncingAutoFit = false;
