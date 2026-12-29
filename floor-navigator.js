@@ -1,11 +1,9 @@
 /**
  * @file mobilyze-lite-moonlit/floor-navigator.js
- * @description Clickable #楼层 (.mesIDDisplay) Floor Preview & Direct Jump Panel.
- *              - Reads all floors (0..N) from SillyTavern.getContext().chat (with DOM fallback)
- *              - Shows collapsed 3-line clean story snippet by default + inline [展开全文 / 收起]
- *              - Supports keyword / #floor search, role filter (全部/仅我/仅AI), sort order, and #0 / #N shortcuts
- *              - Automatically expands SillyTavern/Luker lazy-truncated history via showMoreMessages()
- *                when jumping to an unmounted early floor, then scrolls #chat & flashes the target floor
+ * @description Clickable #楼层 (.mesIDDisplay) Floor Preview & Direct Jump Panel +
+ *              Non-invasive #show_more_messages Quick-Expand Bar (+50 / Expand All to #0) +
+ *              Closed-Loop Target Lock Stabilizer (eliminates async avatar/illustration/
+ *              content-visibility drift and Luker delta mesid shift).
  */
 
 'use strict';
@@ -14,6 +12,7 @@ import { log, warn } from './logger.js';
 
 const MODULE          = 'floor-nav';
 const PANEL_ID        = 'mlm-floor-nav-panel';
+const SHOW_MORE_BAR   = 'mlm-show-more-bar';
 const BOOKMARK_LS_KEY = 'mlm_floor_bookmarks_v1';
 
 let _active          = false;
@@ -24,9 +23,18 @@ let _currentAnchorId = -1;
 let _expandedSet     = new Set();
 let _clickBound      = null;
 let _escBound        = null;
+let _showMoreObs     = null;
+let _showMoreChatEl  = null;
+let _expandBusy      = false;
+let _scriptModCache  = null;
+let _activeLockCleanup = null;
+
+function getCtx() {
+    return globalThis.SillyTavern?.getContext?.() ?? null;
+}
 
 function getBookmarkChatKey() {
-    const ctx = globalThis.SillyTavern?.getContext?.() ?? null;
+    const ctx = getCtx();
     const key = String(ctx?.chatId || ctx?.name2 || 'default').trim();
     return key || 'default';
 }
@@ -136,13 +144,75 @@ export function extractCleanFloorText(rawMes, domEl = null) {
     return cleaned || '[空白或纯媒体楼层]';
 }
 
+function getVisibleTopEdge(chatEl) {
+    if (!chatEl) return 0;
+    const chatRect = chatEl.getBoundingClientRect();
+    const topHolder = document.getElementById('top-settings-holder') || document.getElementById('top-bar');
+    let holderBottom = 0;
+    if (topHolder) {
+        const topStyle = globalThis.getComputedStyle(topHolder);
+        const topRect = topHolder.getBoundingClientRect();
+        if (
+            topStyle.display !== 'none'
+            && topStyle.visibility !== 'hidden'
+            && topRect.height > 0
+            && topRect.height < 140
+            && topRect.top >= -5
+        ) {
+            holderBottom = topRect.bottom;
+        }
+    }
+    return (holderBottom > chatRect.top && holderBottom < chatRect.bottom - 80)
+        ? holderBottom
+        : chatRect.top;
+}
+
+export function detectCurrentVisibleFloorId() {
+    const chatEl = document.getElementById('chat');
+    if (!chatEl) return -1;
+    const visibleTop = getVisibleTopEdge(chatEl);
+    const nodes = chatEl.querySelectorAll(':scope > .mes[mesid]');
+    let bestId = -1;
+    let bestDist = Infinity;
+    for (const node of nodes) {
+        const raw = node.getAttribute('mesid');
+        if (raw === null || raw === '') continue;
+        const id = Number(raw);
+        if (!Number.isFinite(id)) continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.height <= 0) continue;
+        // Prefer the floor currently crossing the reading line (visibleTop + 36px)
+        const readingLine = visibleTop + 36;
+        if (rect.top <= readingLine && rect.bottom >= readingLine) {
+            return id;
+        }
+        const dist = Math.abs(rect.top - visibleTop);
+        if (dist < bestDist) {
+            bestDist = dist;
+            bestId = id;
+        }
+    }
+    return bestId;
+}
+
+export function resolveAuthoritativeFloorId(msg, idx) {
+    // SillyTavern's chat array index is authoritative; only trust explicit numeric msg.mesid if non-empty
+    if (msg && msg.mesid !== null && msg.mesid !== undefined && msg.mesid !== '') {
+        const parsed = Number(msg.mesid);
+        if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+    }
+    return idx;
+}
+
 function collectAllFloors() {
-    const ctx = globalThis.SillyTavern?.getContext?.() ?? null;
+    const ctx = getCtx();
     const chatArr = Array.isArray(ctx?.chat) ? ctx.chat : [];
 
     const mountedMap = new Map();
     document.querySelectorAll('#chat .mes[mesid]').forEach((el) => {
-        const id = Number(el.getAttribute('mesid'));
+        const raw = el.getAttribute('mesid');
+        if (raw === null || raw === '') return;
+        const id = Number(raw);
         if (Number.isFinite(id)) mountedMap.set(id, el);
     });
 
@@ -152,7 +222,7 @@ function collectAllFloors() {
         for (let idx = 0; idx < chatArr.length; idx++) {
             const msg = chatArr[idx];
             if (!msg) continue;
-            const floorId = Number.isFinite(Number(msg.mesid)) ? Number(msg.mesid) : idx;
+            const floorId = resolveAuthoritativeFloorId(msg, idx);
             const domEl = mountedMap.get(floorId) || null;
             const isUser = !!msg.is_user;
             const isSystem = !!msg.is_system;
@@ -176,6 +246,7 @@ function collectAllFloors() {
 
             floors.push({
                 id: floorId,
+                msgRef: msg,
                 speaker,
                 role: isSystem ? 'system' : (isUser ? 'user' : 'bot'),
                 sendDate,
@@ -188,11 +259,10 @@ function collectAllFloors() {
         return floors;
     }
 
-    // Fallback when ctx.chat is unavailable (e.g., standalone DOM stage)
     const domNodes = Array.from(document.querySelectorAll('#chat .mes'));
     domNodes.forEach((domEl, fallbackIdx) => {
         const rawId = domEl.getAttribute('mesid');
-        const id = rawId !== null ? Number(rawId) : fallbackIdx;
+        const id = rawId !== null && rawId !== '' ? Number(rawId) : fallbackIdx;
         const isUser = domEl.getAttribute('is_user') === 'true' || domEl.classList.contains('is_user');
         const isSystem = domEl.getAttribute('is_system') === 'true' || domEl.classList.contains('smallSysMes');
         const speaker = (domEl.querySelector('.name_text')?.textContent || (isUser ? '我' : 'AI')).trim();
@@ -203,6 +273,7 @@ function collectAllFloors() {
 
         floors.push({
             id: Number.isFinite(id) ? id : fallbackIdx,
+            msgRef: null,
             speaker,
             role: isSystem ? 'system' : (isUser ? 'user' : 'bot'),
             sendDate,
@@ -221,48 +292,357 @@ function setStatusNotice(text) {
     if (el) el.textContent = text;
 }
 
-async function ensureFloorMountedInDom(targetId) {
-    let targetEl = document.querySelector(`#chat .mes[mesid="${targetId}"]`);
-    if (targetEl) return targetEl;
-
-    const firstMes = document.querySelector('#chat .mes[mesid]');
-    const firstMountedId = firstMes ? Number(firstMes.getAttribute('mesid')) : (targetId + 20);
-    const neededCount = Math.max(10, (Number.isFinite(firstMountedId) ? firstMountedId - targetId : 20) + 5);
-
-    // 1. Primary path: SillyTavern / Luker native showMoreMessages(messagesToLoad)
-    try {
-        const scriptMod = await import('/script.js');
-        if (typeof scriptMod?.showMoreMessages === 'function') {
-            await scriptMod.showMoreMessages(neededCount);
+async function resolveHostScriptModule() {
+    if (_scriptModCache) return _scriptModCache;
+    for (const specifier of ['../../../../script.js', '../../../script.js', '/script.js']) {
+        try {
+            const mod = await import(specifier);
+            if (typeof mod?.showMoreMessages === 'function') {
+                _scriptModCache = mod;
+                return mod;
+            }
+        } catch {
+            // try next specifier
         }
-    } catch (err) {
-        warn(MODULE, 'Dynamic import /script.js showMoreMessages fallback triggered', { error: err?.message });
     }
-
-    targetEl = document.querySelector(`#chat .mes[mesid="${targetId}"]`);
-    if (targetEl) return targetEl;
-
-    // 2. Fallback path: trigger #show_more_messages iteratively if present
-    for (let step = 0; step < 30; step++) {
-        const showMoreBtn = document.getElementById('show_more_messages');
-        if (!showMoreBtn) break;
-        showMoreBtn.click();
-        await new Promise(r => setTimeout(r, 45));
-        targetEl = document.querySelector(`#chat .mes[mesid="${targetId}"]`);
-        if (targetEl) return targetEl;
-    }
-
-    return document.querySelector(`#chat .mes[mesid="${targetId}"]`);
+    return null;
 }
 
-export async function jumpToFloor(targetId) {
+function waitAnimationFrames(count = 1) {
+    return new Promise((resolve) => {
+        let left = Math.max(1, count);
+        const step = () => {
+            left -= 1;
+            if (left <= 0) resolve();
+            else if (typeof requestAnimationFrame === 'function') requestAnimationFrame(step);
+            else setTimeout(resolve, 16);
+        };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(step);
+        else setTimeout(resolve, 16);
+    });
+}
+
+function waitMoreMessagesEventOrTimeout(timeoutMs = 1500) {
+    return new Promise((resolve) => {
+        const ctx = getCtx();
+        const es = ctx?.eventSource;
+        const evName = ctx?.event_types?.MORE_MESSAGES_LOADED || ctx?.eventTypes?.MORE_MESSAGES_LOADED;
+        let done = false;
+        const finish = () => {
+            if (done) return;
+            done = true;
+            if (timer) clearTimeout(timer);
+            if (es && evName) {
+                try { es.removeListener?.(evName, finish); es.off?.(evName, finish); } catch {}
+            }
+            resolve();
+        };
+        const timer = setTimeout(finish, timeoutMs);
+        if (es && evName) {
+            try { es.once?.(evName, finish); } catch {}
+        }
+    });
+}
+
+function getFirstMountedMesId() {
+    const firstMes = document.querySelector('#chat .mes[mesid]');
+    if (!firstMes) return null;
+    const raw = firstMes.getAttribute('mesid');
+    if (raw === null || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+}
+
+export function resolvePostLoadTargetId(requestedId, targetMsgRef = null, chatArr = null) {
+    const arr = Array.isArray(chatArr) ? chatArr : (Array.isArray(getCtx()?.chat) ? getCtx().chat : []);
+    if (targetMsgRef && arr.length > 0) {
+        const exactIdx = arr.indexOf(targetMsgRef);
+        if (exactIdx >= 0) return exactIdx;
+    }
+    return requestedId;
+}
+
+/**
+ * Serially expands older messages via host showMoreMessages() (both local chat_truncation
+ * and Luker 2.8.0 server-side delta chunks) without overlapping 45ms blind clicks.
+ */
+export async function expandHistoryMessages({ targetId = 0, loadCount = null, expandAll = false, targetMsgRef = null } = {}) {
+    const scriptMod = await resolveHostScriptModule();
+    let stallRounds = 0;
+
+    for (let round = 0; round < 40; round++) {
+        const ctx = getCtx();
+        const chatLenBefore = Array.isArray(ctx?.chat) ? ctx.chat.length : 0;
+        const firstMountedBefore = getFirstMountedMesId();
+        const hasShowMoreBtn = Boolean(document.getElementById('show_more_messages'));
+
+        if (!expandAll && loadCount === null) {
+            const resolvedNow = resolvePostLoadTargetId(targetId, targetMsgRef);
+            const existing = document.querySelector(`#chat .mes[mesid="${resolvedNow}"]`);
+            if (existing) {
+                return { targetId: resolvedNow, el: existing };
+            }
+        }
+
+        if (!hasShowMoreBtn && firstMountedBefore !== null && firstMountedBefore <= Math.max(0, targetId)) {
+            break;
+        }
+
+        let batchCount = 50;
+        if (Number.isFinite(Number(loadCount)) && Number(loadCount) > 0) {
+            batchCount = Math.round(Number(loadCount));
+        } else if (expandAll) {
+            if (firstMountedBefore !== null && firstMountedBefore > 0) {
+                batchCount = firstMountedBefore + 5;
+            } else {
+                // Server-side delta mode (firstMounted === 0 but #show_more_messages still present)
+                batchCount = 200;
+            }
+        } else if (firstMountedBefore !== null && firstMountedBefore > targetId) {
+            batchCount = Math.max(12, (firstMountedBefore - targetId) + 6);
+        }
+
+        if (typeof scriptMod?.showMoreMessages === 'function') {
+            await scriptMod.showMoreMessages(batchCount);
+        } else {
+            const btn = document.getElementById('show_more_messages');
+            if (!btn) break;
+            const waitDone = waitMoreMessagesEventOrTimeout(900);
+            btn.click();
+            await waitDone;
+        }
+
+        await waitAnimationFrames(2);
+
+        // Single-batch explicit count request finishes after 1 round
+        if (Number.isFinite(Number(loadCount)) && Number(loadCount) > 0 && !expandAll) {
+            break;
+        }
+
+        const firstMountedAfter = getFirstMountedMesId();
+        const chatLenAfter = Array.isArray(getCtx()?.chat) ? getCtx().chat.length : 0;
+        const stillHasBtn = Boolean(document.getElementById('show_more_messages'));
+
+        if (expandAll && !stillHasBtn && (firstMountedAfter === null || firstMountedAfter <= 0)) {
+            break;
+        }
+
+        const progressed = (firstMountedAfter !== firstMountedBefore) || (chatLenAfter > chatLenBefore);
+        if (!progressed) {
+            stallRounds += 1;
+            if (stallRounds >= 2) break;
+        } else {
+            stallRounds = 0;
+        }
+    }
+
+    const finalId = expandAll ? 0 : resolvePostLoadTargetId(targetId, targetMsgRef);
+    const el = document.querySelector(`#chat .mes[mesid="${finalId}"]`)
+        || (expandAll ? document.querySelector('#chat .mes[mesid]') : null);
+    return { targetId: finalId, el };
+}
+
+export function cancelActiveFloorLock() {
+    if (typeof _activeLockCleanup === 'function') {
+        const fn = _activeLockCleanup;
+        _activeLockCleanup = null;
+        fn();
+    }
+}
+
+/**
+ * Closed-loop target scroll lock:
+ * - Disables overflow-anchor & smooth scroll drift during alignment
+ * - Temporarily lifts content-visibility: auto on target + surrounding floors
+ * - Continuously re-aligns via ResizeObserver + rAF until target settles within <= 2px for stableMs
+ * - Immediately yields on any user touch, pointer, or wheel input
+ */
+export function scrollToFloorLocked(targetId, {
+    align = 'top',          // 'top' | 'bottom'
+    topPadding = 8,
+    maxDurationMs = 1700,
+    stableMs = 280,
+    flash = false,
+} = {}) {
+    cancelActiveFloorLock();
+
+    const chatEl = document.getElementById('chat');
+    const findTargetNode = () => {
+        if (targetId === 'last') {
+            return document.querySelector('#chat .mes.last_mes')
+                || Array.from(document.querySelectorAll('#chat .mes[mesid]')).at(-1)
+                || null;
+        }
+        return document.querySelector(`#chat .mes[mesid="${targetId}"]`);
+    };
+
+    const initialTarget = findTargetNode();
+    if (!initialTarget) return false;
+
+    if (!chatEl) {
+        initialTarget.scrollIntoView({ behavior: 'auto', block: align === 'bottom' ? 'end' : 'start' });
+        return true;
+    }
+
+    const uncontainedNodes = [];
+    const markUncontained = (node) => {
+        if (!node || !node.classList) return;
+        node.classList.add('mlm-cv-uncontain');
+        uncontainedNodes.push(node);
+    };
+
+    // Uncontain target and +/- 2 neighboring floors so browser computes true heights instead of 640px estimates
+    markUncontained(initialTarget);
+    let prev = initialTarget.previousElementSibling;
+    for (let i = 0; i < 2 && prev; i++) { markUncontained(prev); prev = prev.previousElementSibling; }
+    let next = initialTarget.nextElementSibling;
+    for (let i = 0; i < 2 && next; i++) { markUncontained(next); next = next.nextElementSibling; }
+
+    chatEl.classList.add('mlm-jump-anchoring');
+
+    let cleaned = false;
+    let rafId = null;
+    let maxTimer = null;
+    let resizeObs = null;
+    let stableSince = 0;
+    const startTs = Date.now();
+
+    const computeAndApply = () => {
+        const mesNode = findTargetNode();
+        if (!mesNode) return 0;
+
+        if (align === 'bottom') {
+            const maxScroll = Math.max(0, chatEl.scrollHeight - chatEl.clientHeight);
+            const delta = maxScroll - chatEl.scrollTop;
+            if (Math.abs(delta) > 2) {
+                chatEl.scrollTop = maxScroll;
+            }
+            return delta;
+        }
+
+        const visibleTop = getVisibleTopEdge(chatEl);
+        const desiredTop = visibleTop + topPadding;
+        const mesRect = mesNode.getBoundingClientRect();
+        const delta = mesRect.top - desiredTop;
+        const maxScroll = Math.max(0, chatEl.scrollHeight - chatEl.clientHeight);
+        const nextTop = Math.max(0, Math.min(maxScroll, Math.round(chatEl.scrollTop + delta)));
+        const appliedDiff = Math.abs(nextTop - chatEl.scrollTop);
+        if (Math.abs(delta) > 2 && appliedDiff >= 1) {
+            chatEl.scrollTop = nextTop;
+            return delta;
+        }
+        // If clamped at bottom (target near end of chat) or already within 2px, treat as settled
+        return appliedDiff < 1 ? 0 : delta;
+    };
+
+    const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        if (rafId !== null) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+        }
+        if (maxTimer !== null) {
+            clearTimeout(maxTimer);
+            maxTimer = null;
+        }
+        if (resizeObs) {
+            resizeObs.disconnect();
+            resizeObs = null;
+        }
+        chatEl.removeEventListener('touchstart', onUserInteract, true);
+        chatEl.removeEventListener('pointerdown', onUserInteract, true);
+        chatEl.removeEventListener('wheel', onUserInteract, true);
+        chatEl.classList.remove('mlm-jump-anchoring');
+        for (const n of uncontainedNodes) {
+            n.classList.remove('mlm-cv-uncontain');
+        }
+        if (_activeLockCleanup === cleanup) {
+            _activeLockCleanup = null;
+        }
+    };
+
+    const onUserInteract = () => {
+        cleanup();
+    };
+
+    chatEl.addEventListener('touchstart', onUserInteract, { capture: true, passive: true });
+    chatEl.addEventListener('pointerdown', onUserInteract, { capture: true, passive: true });
+    chatEl.addEventListener('wheel', onUserInteract, { capture: true, passive: true });
+
+    const tick = () => {
+        if (cleaned) return;
+        const now = Date.now();
+        const delta = computeAndApply();
+        if (Math.abs(delta) <= 2) {
+            if (!stableSince) stableSince = now;
+            if (now - stableSince >= stableMs) {
+                cleanup();
+                return;
+            }
+        } else {
+            stableSince = 0;
+        }
+        if (now - startTs >= maxDurationMs) {
+            cleanup();
+            return;
+        }
+        if (typeof requestAnimationFrame === 'function') {
+            rafId = requestAnimationFrame(tick);
+        }
+    };
+
+    if (typeof ResizeObserver === 'function') {
+        resizeObs = new ResizeObserver(() => {
+            if (cleaned) return;
+            stableSince = 0;
+            computeAndApply();
+        });
+        resizeObs.observe(chatEl);
+        for (const n of uncontainedNodes) {
+            try { resizeObs.observe(n); } catch {}
+        }
+    }
+
+    computeAndApply();
+    maxTimer = setTimeout(cleanup, maxDurationMs + 80);
+    if (typeof requestAnimationFrame === 'function') {
+        rafId = requestAnimationFrame(tick);
+    }
+
+    _activeLockCleanup = cleanup;
+
+    if (flash) {
+        initialTarget.classList.remove('mlm-floor-jump-flash');
+        void initialTarget.offsetWidth;
+        initialTarget.classList.add('mlm-floor-jump-flash');
+        setTimeout(() => {
+            initialTarget.classList.remove('mlm-floor-jump-flash');
+        }, 1700);
+    }
+
+    return true;
+}
+
+export async function jumpToFloor(targetId, { expandAllToTop = false } = {}) {
     const id = Number(targetId);
     if (!Number.isFinite(id) || id < 0) return false;
 
+    const ctx = getCtx();
+    const targetMsgRef = Array.isArray(ctx?.chat) ? (ctx.chat[id] || null) : null;
+
+    let resolvedId = id;
     let targetEl = document.querySelector(`#chat .mes[mesid="${id}"]`);
-    if (!targetEl) {
-        setStatusNotice(`正在加载历史消息至 #${id}...`);
-        targetEl = await ensureFloorMountedInDom(id);
+
+    if (!targetEl || (expandAllToTop && Boolean(document.getElementById('show_more_messages')))) {
+        setStatusNotice(expandAllToTop ? '正在展开全部历史楼层至 #0...' : `正在加载历史消息至 #${id}...`);
+        const res = await expandHistoryMessages({
+            targetId: id,
+            expandAll: expandAllToTop,
+            targetMsgRef,
+        });
+        resolvedId = res.targetId;
+        targetEl = res.el;
     }
 
     if (!targetEl) {
@@ -272,52 +652,103 @@ export async function jumpToFloor(targetId) {
     }
 
     closeFloorNavigator();
-
-    const alignFloorBelowTopBar = (smooth = false) => {
-        const chatEl = document.getElementById('chat');
-        const mesNode = document.querySelector(`#chat .mes[mesid="${id}"]`);
-        if (!mesNode) return;
-        if (chatEl) {
-            const chatRect = chatEl.getBoundingClientRect();
-            const topHolder = document.getElementById('top-settings-holder') || document.getElementById('top-bar');
-            let holderBottom = 0;
-            if (topHolder) {
-                const topStyle = globalThis.getComputedStyle(topHolder);
-                const topRect = topHolder.getBoundingClientRect();
-                if (topStyle.display !== 'none' && topStyle.visibility !== 'hidden' && topRect.height > 0 && topRect.top >= -5) {
-                    holderBottom = topRect.bottom;
-                }
-            }
-            const visibleTopEdge = (holderBottom > chatRect.top && holderBottom < chatRect.bottom - 80)
-                ? holderBottom
-                : chatRect.top;
-            const mesRect = mesNode.getBoundingClientRect();
-            const delta = mesRect.top - visibleTopEdge - 8;
-            const targetScrollTop = Math.max(0, Math.round(chatEl.scrollTop + delta));
-            if (smooth && Math.abs(delta) < 1800) {
-                chatEl.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
-            } else {
-                chatEl.scrollTop = targetScrollTop;
-            }
-        } else {
-            mesNode.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
-        }
-    };
-
-    // Align immediately and re-verify after avatar/layout settle so lazy-mounted floors never clip under top bar
-    alignFloorBelowTopBar(false);
-    setTimeout(() => alignFloorBelowTopBar(false), 120);
-
-    targetEl.classList.remove('mlm-floor-jump-flash');
-    void targetEl.offsetWidth;
-    targetEl.classList.add('mlm-floor-jump-flash');
-    setTimeout(() => {
-        targetEl.classList.remove('mlm-floor-jump-flash');
-    }, 1700);
-
-    log(MODULE, 'Jumped to floor', { mesid: id });
+    scrollToFloorLocked(resolvedId, { align: 'top', topPadding: 8, maxDurationMs: 1700, stableMs: 280, flash: true });
+    log(MODULE, 'Jumped to floor (closed-loop locked)', { requestedId: id, resolvedId });
     return true;
 }
+
+/* ─── Non-Invasive #show_more_messages Quick-Expand Helper Bar ───────────────── */
+
+function syncShowMoreQuickBar() {
+    if (!_active || typeof document === 'undefined') {
+        document.getElementById(SHOW_MORE_BAR)?.remove();
+        return;
+    }
+    const chatEl = document.getElementById('chat');
+    const nativeBtn = document.getElementById('show_more_messages');
+    const existingBar = document.getElementById(SHOW_MORE_BAR);
+
+    if (!chatEl || !nativeBtn || nativeBtn.parentElement !== chatEl) {
+        existingBar?.remove();
+        return;
+    }
+
+    let bar = existingBar;
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = SHOW_MORE_BAR;
+        bar.className = 'mlm-show-more-bar';
+        bar.innerHTML = `
+            <button type="button" class="mlm-sm-btn" data-mlm-sm="batch50">加载 +50 层</button>
+            <button type="button" class="mlm-sm-btn is-top" data-mlm-sm="all_top">⇈ 全部展开并直达 #0 顶楼</button>
+        `;
+
+        bar.querySelector('[data-mlm-sm="batch50"]')?.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            if (_expandBusy) return;
+            _expandBusy = true;
+            const btn = ev.currentTarget;
+            const origText = btn.textContent;
+            btn.textContent = '加载中...';
+            btn.disabled = true;
+            try {
+                await expandHistoryMessages({ loadCount: 50, expandAll: false });
+            } finally {
+                _expandBusy = false;
+                if (btn.isConnected) {
+                    btn.textContent = origText;
+                    btn.disabled = false;
+                }
+                syncShowMoreQuickBar();
+            }
+        });
+
+        bar.querySelector('[data-mlm-sm="all_top"]')?.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            if (_expandBusy) return;
+            _expandBusy = true;
+            const btn = ev.currentTarget;
+            const origText = btn.textContent;
+            btn.textContent = '正在展开全部...';
+            btn.disabled = true;
+            try {
+                await jumpToFloor(0, { expandAllToTop: true });
+            } finally {
+                _expandBusy = false;
+                if (btn.isConnected) {
+                    btn.textContent = origText;
+                    btn.disabled = false;
+                }
+                syncShowMoreQuickBar();
+            }
+        });
+    }
+
+    if (nativeBtn.nextElementSibling !== bar) {
+        nativeBtn.after(bar);
+    }
+}
+
+function ensureShowMoreObserver() {
+    const chatEl = document.getElementById('chat');
+    if (!chatEl) return;
+    if (_showMoreChatEl === chatEl && _showMoreObs) {
+        syncShowMoreQuickBar();
+        return;
+    }
+    if (_showMoreObs) {
+        _showMoreObs.disconnect();
+        _showMoreObs = null;
+    }
+    _showMoreChatEl = chatEl;
+    _showMoreObs = new MutationObserver(() => {
+        if (_active) syncShowMoreQuickBar();
+    });
+    _showMoreObs.observe(chatEl, { childList: true });
+    syncShowMoreQuickBar();
+}
+
+/* ─── Floor List Renderer & Panel ────────────────────────────────────────────── */
 
 function renderFloorList() {
     const panel = document.getElementById(PANEL_ID);
@@ -347,7 +778,6 @@ function renderFloorList() {
         botJumpBtn.dataset.jumpId = String(maxFloorId);
     }
 
-    // Update role filter & sort chip states
     panel.querySelectorAll('.mlm-fn-filter-chip').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.role === _roleFilter);
     });
@@ -464,7 +894,6 @@ function renderFloorList() {
             });
         }
 
-        // Prevent accidental jump if user is dragging/selecting text inside expanded floor body
         bodyEl.addEventListener('click', (ev) => {
             const sel = globalThis.getSelection?.()?.toString?.() || '';
             if (sel.length > 0) {
@@ -473,7 +902,7 @@ function renderFloorList() {
         });
 
         card.addEventListener('click', () => {
-            jumpToFloor(f.id);
+            void jumpToFloor(f.id);
         });
 
         frag.appendChild(card);
@@ -489,9 +918,12 @@ export function closeFloorNavigator() {
     }
 }
 
-export function openFloorNavigator(anchorMesId = -1) {
+export function openFloorNavigator(anchorMesId = -1, { initialQuery = null } = {}) {
     if (!document.body) return;
-    _currentAnchorId = Number.isFinite(Number(anchorMesId)) ? Number(anchorMesId) : -1;
+    const rawAnchor = Number(anchorMesId);
+    _currentAnchorId = (Number.isFinite(rawAnchor) && rawAnchor >= 0)
+        ? rawAnchor
+        : detectCurrentVisibleFloorId();
 
     let panel = document.getElementById(PANEL_ID);
     if (!panel) {
@@ -508,7 +940,7 @@ export function openFloorNavigator(anchorMesId = -1) {
                 </div>
 
                 <div class="mlm-fn-search-bar">
-                    <input type="text" id="mlm-fn-search" class="mlm-fn-input" placeholder="输入 #楼层号 回车直跳，或搜索台词与剧情内容...">
+                    <input type="text" id="mlm-fn-search" class="mlm-fn-input" placeholder="输入 #楼层号 回车直跳，或搜索全量台词与剧情内容...">
                     <button type="button" class="mlm-fn-direct-btn" id="mlm-fn-direct-btn">直跳</button>
                 </div>
 
@@ -529,7 +961,7 @@ export function openFloorNavigator(anchorMesId = -1) {
                 <div class="mlm-fn-list" id="mlm-fn-list"></div>
 
                 <div class="mlm-fn-footer">
-                    <span id="mlm-fn-status">点按任意楼层卡片直接跳转 · 点「展开全文」可在当前面板阅读完整内容</span>
+                    <span id="mlm-fn-status">点按任意楼层卡片精准跳转 · 点「展开全文」可在当前面板阅读完整内容</span>
                 </div>
             </div>
         `;
@@ -545,12 +977,12 @@ export function openFloorNavigator(anchorMesId = -1) {
             const val = String(searchInp?.value || '').trim();
             const m = val.match(/^#?\s*(\d+)\s*$/);
             if (m) {
-                jumpToFloor(Number(m[1]));
+                void jumpToFloor(Number(m[1]));
                 return;
             }
             const firstCard = panel.querySelector('#mlm-fn-list .mlm-fn-item[data-mesid]');
             if (firstCard) {
-                jumpToFloor(Number(firstCard.dataset.mesid));
+                void jumpToFloor(Number(firstCard.dataset.mesid));
             }
         };
 
@@ -581,21 +1013,26 @@ export function openFloorNavigator(anchorMesId = -1) {
         });
 
         panel.querySelector('#mlm-fn-jump-top')?.addEventListener('click', () => {
-            jumpToFloor(0);
+            void jumpToFloor(0, { expandAllToTop: true });
         });
 
         panel.querySelector('#mlm-fn-jump-bottom')?.addEventListener('click', (ev) => {
             const target = Number(ev.currentTarget?.dataset?.jumpId ?? 0);
-            jumpToFloor(target);
+            void jumpToFloor(target);
         });
     }
 
+    if (typeof initialQuery === 'string') {
+        _searchQuery = initialQuery;
+        const searchInp = panel.querySelector('#mlm-fn-search');
+        if (searchInp) searchInp.value = _searchQuery;
+    }
+
     applyLukerSafeOverlayBox(panel);
-    setStatusNotice('点按任意楼层卡片直接跳转 · 点「展开全文」可在当前面板阅读完整内容');
+    setStatusNotice('点按任意楼层卡片精准跳转 · 点「展开全文」可在当前面板阅读完整内容');
     renderFloorList();
     panel.classList.add('open');
 
-    // Center the tapped anchor floor inside the scrollable list
     requestAnimationFrame(() => {
         if (_currentAnchorId < 0) return;
         const listEl = document.getElementById('mlm-fn-list');
@@ -608,7 +1045,10 @@ export function openFloorNavigator(anchorMesId = -1) {
 }
 
 export function activateFloorNavigator() {
-    if (_active) return;
+    if (_active) {
+        ensureShowMoreObserver();
+        return;
+    }
     _active = true;
 
     _clickBound = (ev) => {
@@ -619,7 +1059,7 @@ export function activateFloorNavigator() {
         ev.stopPropagation();
         const mesEl = idCell.closest('.mes');
         const rawAttr = mesEl?.getAttribute('mesid');
-        const mesId = rawAttr !== null && rawAttr !== undefined ? Number(rawAttr) : -1;
+        const mesId = rawAttr !== null && rawAttr !== undefined && rawAttr !== '' ? Number(rawAttr) : -1;
         openFloorNavigator(Number.isFinite(mesId) ? mesId : -1);
     };
 
@@ -633,11 +1073,14 @@ export function activateFloorNavigator() {
         }
     };
     document.addEventListener('keydown', _escBound, true);
-    log(MODULE, 'Clickable #楼层 floor navigator activated');
+
+    ensureShowMoreObserver();
+    log(MODULE, 'Clickable #楼层 floor navigator, precision jump lock & show-more quick bar activated');
 }
 
 export function deactivateFloorNavigator() {
     _active = false;
+    cancelActiveFloorLock();
     if (_clickBound) {
         document.removeEventListener('click', _clickBound, true);
         _clickBound = null;
@@ -646,5 +1089,11 @@ export function deactivateFloorNavigator() {
         document.removeEventListener('keydown', _escBound, true);
         _escBound = null;
     }
+    if (_showMoreObs) {
+        _showMoreObs.disconnect();
+        _showMoreObs = null;
+    }
+    _showMoreChatEl = null;
+    document.getElementById(SHOW_MORE_BAR)?.remove();
     closeFloorNavigator();
 }

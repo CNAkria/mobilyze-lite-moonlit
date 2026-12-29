@@ -113,7 +113,7 @@ class MockMutationObserver {
 async function runTests() {
   console.log('[1/4] Verify manifest v1.6.1 & top-bar.css equal-gap rules (row vs col) + zero exclamation marks...');
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'manifest.json'), 'utf8'));
-  assert.equal(manifest.version, '1.6.1');
+  assert.ok(/^\d+\.\d+\.\d+$/.test(manifest.version) && manifest.version >= '1.6.1', `Expected version >= 1.6.1, got ${manifest.version}`);
 
   const css = fs.readFileSync(path.join(ROOT_DIR, 'top-bar.css'), 'utf8');
   const rowHolderMatch = css.match(

@@ -50,15 +50,23 @@ body.mlm-active.mlm-topbar-enabled.mlm-topbar-hide-legacy #extensionSideBar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: opacity 0.16s ease, color 0.16s ease, filter 0.16s ease, transform 0.16s ease;
+    transition: opacity 0.18s ease, color 0.18s ease, filter 0.18s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
     pointer-events: none;
+}
+
+#mlm-topbar-trigger .mlm-topbar-ring-svg {
+    width: 1.02em;
+    height: 1.02em;
+    display: block;
+    overflow: visible;
+    flex-shrink: 0;
 }
 
 #mlm-topbar-trigger.is-open .mlm-topbar-toggle-icon {
     opacity: 1 !important;
     color: var(--mlm-card-left-color, #00ff7d) !important;
     filter: drop-shadow(0 0 6px var(--mlm-card-left-color, #00ff7d));
-    transform: translateY(1px);
+    transform: rotate(90deg);
 }
 
 /* Keep Luker's Welcome Screen header (Luker version + "Show recent chats" toggle) below fixed #top-bar */
@@ -304,7 +312,67 @@ body.mlm-active.mlm-topbar-enabled.mlm-topbar-push.mlm-topbar-open #chat {
     position: relative;
 }
 
-#mlm-topbar-chat-select,
+#mlm-topbar-chat-trigger {
+    width: 100%;
+    min-width: 0;
+    height: 31px;
+    padding: 0 9px;
+    margin: 0;
+    border-radius: 7px;
+    border: 1px solid rgba(0, 229, 255, 0.34);
+    background: linear-gradient(90deg, rgba(0, 229, 255, 0.1), rgba(190, 90, 255, 0.08)), rgba(15, 23, 42, 0.8);
+    color: #f8fafc;
+    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    box-sizing: border-box;
+    text-align: left;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+#mlm-topbar-chat-trigger:hover,
+#mlm-topbar-chat-trigger:active {
+    border-color: var(--mlm-card-left-color, #00ff7d);
+    background: linear-gradient(90deg, rgba(0, 255, 125, 0.14), rgba(0, 229, 255, 0.12)), rgba(15, 23, 42, 0.9);
+}
+
+#mlm-topbar-chat-trigger .mlm-tb-chat-ico {
+    font-size: 12px;
+    color: #67e8f9;
+    flex-shrink: 0;
+}
+
+#mlm-topbar-chat-trigger .mlm-tb-chat-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+#mlm-topbar-chat-trigger .mlm-tb-chat-meta {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(0, 229, 255, 0.16);
+    border: 1px solid rgba(0, 229, 255, 0.34);
+    color: #a5f3fc;
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+#mlm-topbar-chat-trigger .mlm-tb-chat-chev {
+    font-size: 10px;
+    opacity: 0.65;
+    flex-shrink: 0;
+}
+
 #mlm-topbar-conn-select {
     width: 100%;
     min-width: 0;
@@ -328,6 +396,19 @@ body.mlm-active.mlm-topbar-enabled.mlm-topbar-push.mlm-topbar-open #chat {
     white-space: nowrap;
     cursor: pointer;
     box-sizing: border-box;
+}
+
+.mlm-tb-btn.is-accent {
+    border-color: rgba(0, 229, 255, 0.42);
+    background: rgba(0, 229, 255, 0.13);
+    color: #a5f3fc;
+}
+
+.mlm-tb-btn.is-accent:hover,
+.mlm-tb-btn.is-accent:active {
+    border-color: rgba(0, 255, 135, 0.65);
+    background: rgba(0, 255, 135, 0.18);
+    color: #ffffff;
 }
 
 #mlm-topbar-chat-select:disabled,

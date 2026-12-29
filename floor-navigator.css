@@ -40,6 +40,65 @@ body.mlm-active.mlm-floor-nav-on #chat .mes .mesIDDisplay:is(:hover, :active) {
     animation: mlm-floor-jump-pulse 1.65s ease-out forwards !important;
 }
 
+/* Closed-loop floor jump anchor stabilizer: neutralize browser anchor drift & content-visibility height estimates */
+#chat.mlm-jump-anchoring {
+    overflow-anchor: none !important;
+    scroll-behavior: auto !important;
+}
+
+#chat .mes.mlm-cv-uncontain {
+    content-visibility: visible !important;
+    contain-intrinsic-size: none !important;
+    contain-intrinsic-block-size: none !important;
+}
+
+/* Non-invasive Quick-Expand Bar paired underneath native #show_more_messages */
+#mlm-show-more-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 4px 10px 8px;
+    margin: 0 auto 4px;
+    box-sizing: border-box;
+    flex-wrap: wrap;
+}
+
+#mlm-show-more-bar .mlm-sm-btn {
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.34);
+    background: rgba(12, 18, 32, 0.78);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #e2e8f0;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+#mlm-show-more-bar .mlm-sm-btn:hover,
+#mlm-show-more-bar .mlm-sm-btn:active {
+    border-color: rgba(0, 229, 255, 0.65);
+    background: rgba(0, 229, 255, 0.16);
+    color: #ffffff;
+}
+
+#mlm-show-more-bar .mlm-sm-btn.is-top {
+    border-color: rgba(0, 229, 255, 0.45);
+    background: linear-gradient(135deg, rgba(0, 229, 255, 0.16), rgba(190, 90, 255, 0.14)), rgba(12, 18, 32, 0.82);
+    color: #a5f3fc;
+}
+
+#mlm-show-more-bar .mlm-sm-btn:disabled {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
 #mlm-floor-nav-panel {
     display: none;
     z-index: 30008;

@@ -65,6 +65,7 @@ import { setTypingPreviewForced, isTypingPreviewForced } from './typing-indicato
 import { ACTION_ICON_DEFS, discoverExtraActionButtons } from './mes-meta.js';
 import { DEFAULT_HIDDEN_OPTION_IDS, discoverLeftMenuItems } from './input-bar.js';
 import { hasLegacyTopBarInstalled, isTopBarOpen, setTopBarOpen } from './top-bar.js';
+import { openChatManager } from './chat-manager.js';
 
 const MODULE               = 'settings';
 const EXT_NAME             = 'mobilyze_moonlit';
@@ -78,7 +79,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             23,
+    schemaVersion:             24,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -187,10 +188,14 @@ export const DEFAULTS = Object.freeze({
     tsGlowAlpha:               78,
     tsGlitchOffset:            2,
 
-    // Module 3: 2nd-Row Action Icons & Bottom Stats
+    // Module 3: 2nd-Row Action Icons, WYSIWYG Message Screenshot & Bottom Stats
     hideAllActionsRow:         false,
     actionsAutoFit:            true,
-    hiddenActionKeys:          Object.freeze([]),
+    hiddenActionKeys:          Object.freeze(['cut']),
+    screenshotEnabled:         true,
+    screenshotHideActionsRow:  false,      // Default OFF: preserve live 2nd-row icons as seen on screen
+    screenshotFormat:          'png',      // 'png' | 'jpeg'
+    screenshotBgMode:          'theme_dark', // 'theme_dark' | 'wallpaper' | 'transparent'
     actionsStyleEnabled:       false,
     actionsColor:              '#cbd5e1',
     actionsOpacity:            82,
@@ -204,6 +209,9 @@ export const DEFAULTS = Object.freeze({
 
     fontMeta:                  '',
     floorNavEnabled:           true,
+    autoLatestOnEnterEnabled:  true,
+    autoLatestAlignMode:       'top', // 'top' (latest floor head below top bar) | 'bottom'
+    autoScrollOnUserSend:      false,
     userShowPromptTokens:      true,
     userPromptTokenFormat:     'arrow_full',
     metaSize3Col:              20,
@@ -333,11 +341,13 @@ export const DEFAULTS = Object.freeze({
     notifierSoundOnUserStop:   false,
     notifierVertinMigrated:    false,
 
-    // Module 13: Fused On-Demand Chat Top Info Bar (TopInfoBar) & Host Top Bar / Sidebar Auto-Fit
+    // Module 13: Fused On-Demand Chat Top Info Bar (Groove Ring) & Upgraded Chat History Manager
     topBarEnabled:             true,
     topBarAutoFitEnabled:      true,      // evenly divide & auto-fit native top bar / vertical sidebar icons
     topBarButtonPos:           'end',     // 'end' | 'before_right_nav' | 'start'
     topBarMode:                'overlay', // 'overlay' | 'push'
+    topBarTapMode:             'topbar_then_floor', // 'topbar_then_floor' | 'floor_then_topbar' | 'topbar_only' | 'floor_only'
+    upgradeNativeChatManager:  true,      // replace native Manage Chat Files with MLM upgraded manager
     topBarIconSize:            0,         // 0 = auto-fit, 12..40 px (clamped against overlap when auto-fit is on)
     topBarHeight:              0,         // 0 = follow native height, 24..64 px
     topBarShowSearch:          true,
@@ -413,7 +423,7 @@ export function getSettings() {
     if (!ctx) {
         return {
             ...DEFAULTS,
-            hiddenActionKeys: [],
+            hiddenActionKeys: ['cut'],
             customModelIcons: [],
             starredVaultFonts: [],
             configProfiles: loadProfilesBackup(),
@@ -426,7 +436,7 @@ export function getSettings() {
     if (!ctx.extensionSettings[EXT_NAME] || typeof ctx.extensionSettings[EXT_NAME] !== 'object') {
         ctx.extensionSettings[EXT_NAME] = {
             ...DEFAULTS,
-            hiddenActionKeys: [],
+            hiddenActionKeys: ['cut'],
             customModelIcons: [],
             starredVaultFonts: [],
             configProfiles: loadProfilesBackup(),
@@ -592,6 +602,24 @@ export function getSettings() {
         if (settings.notifierSoundOnUserStop === undefined) settings.notifierSoundOnUserStop = false;
         if (settings.notifierVertinMigrated === undefined) settings.notifierVertinMigrated = false;
         settings.schemaVersion = 23;
+        dirty = true;
+    }
+    if ((settings.schemaVersion ?? 1) < 24) {
+        if (!Array.isArray(settings.hiddenActionKeys)) {
+            settings.hiddenActionKeys = ['cut'];
+        } else if (!settings.hiddenActionKeys.includes('cut')) {
+            settings.hiddenActionKeys.push('cut');
+        }
+        if (settings.screenshotEnabled === undefined) settings.screenshotEnabled = true;
+        if (settings.screenshotHideActionsRow === undefined) settings.screenshotHideActionsRow = false;
+        if (settings.screenshotFormat === undefined) settings.screenshotFormat = 'png';
+        if (settings.screenshotBgMode === undefined) settings.screenshotBgMode = 'theme_dark';
+        if (settings.autoLatestOnEnterEnabled === undefined) settings.autoLatestOnEnterEnabled = true;
+        if (settings.autoLatestAlignMode === undefined) settings.autoLatestAlignMode = 'top';
+        if (settings.autoScrollOnUserSend === undefined) settings.autoScrollOnUserSend = false;
+        if (settings.topBarTapMode === undefined) settings.topBarTapMode = 'topbar_then_floor';
+        if (settings.upgradeNativeChatManager === undefined) settings.upgradeNativeChatManager = true;
+        settings.schemaVersion = 24;
         dirty = true;
     }
 
@@ -1075,10 +1103,34 @@ function injectSettingsPanelHtml() {
                     </label>
                     <div id="mlm-action-vis-box" style="padding:6px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.18);background:rgba(8,12,22,0.45);">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
-                            <span style="font-size:0.82em;opacity:0.88;">点选隐藏单个工具图标（亮起=显示，暗灰划线=已隐藏）</span>
+                            <span style="font-size:0.82em;opacity:0.88;">点选隐藏单个工具图标（亮起=显示，暗灰划线=已隐藏；默认已隐藏剪刀 ✂）</span>
                             <button type="button" class="menu_button" id="mlm-actions-show-all-btn" style="padding:2px 8px;font-size:0.78em;white-space:nowrap;">全部恢复显示</button>
                         </div>
                         <div class="mlm-act-vis-grid" id="mlm-action-vis-chips"></div>
+                    </div>
+                    <div class="mlm-section-title" style="margin:6px 0 2px;">单条消息整气泡快速截图（📷 所见即所得长图）</div>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-screenshot-enabled">
+                        <span>在头像栏第二排显示快速截图按钮（按当前所见画面整条出图，弹出大图预览后手动保存）</span>
+                    </label>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-screenshot-hide-actions">
+                        <span>截图时隐藏头像栏第二排操作图标（默认关闭：保持与当前屏幕看到的一致，预览窗也可临时切换）</span>
+                    </label>
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">截图背景底色</span>
+                        <select class="mlm-font-select" id="mlm-screenshot-bg-mode">
+                            <option value="theme_dark">跟随主题深色底（默认 · 清晰锐利）</option>
+                            <option value="wallpaper">保留当前聊天壁纸底</option>
+                            <option value="transparent">透明背景（仅 PNG 生效）</option>
+                        </select>
+                    </div>
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">默认图片格式</span>
+                        <select class="mlm-font-select" id="mlm-screenshot-format">
+                            <option value="png">PNG 无损高清（默认）</option>
+                            <option value="jpeg">JPG 轻量体积（适合超长楼层）</option>
+                        </select>
                     </div>
                     <label class="checkbox_label"><input type="checkbox" id="mlm-actions-style-enabled"><span>启用第二排图标自定义颜色、透明度与发光（调节下方控件自动开启）</span></label>
                     <div class="mlm-color-grid">
@@ -1093,14 +1145,29 @@ function injectSettingsPanelHtml() {
                     ${renderSlider('mlm-actions-idle-glow-size', '图标常态发光半径', 0, 14, 0.5, 'px')}
                     ${renderSlider('mlm-actions-glow-size', '图标悬停发光半径', 0, 20, 0.5, 'px')}
 
-                    <div class="mlm-section-title" style="margin:6px 0 2px;">底部统计数字与 #楼层点击预览直跳面板</div>
+                    <div class="mlm-section-title" style="margin:6px 0 2px;">底部统计数字、精确楼层直跳与进房自动定位最新一楼</div>
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0;">
                         <label class="checkbox_label" style="margin:0;flex:1 1 200px;">
                             <input type="checkbox" id="mlm-floor-nav-enabled">
-                            <span>点击 #楼层 号展开楼层内容预览与快速跳转面板</span>
+                            <span>点击 #楼层 号展开楼层预览直跳面板（同时在「显示更多消息」下方挂载 +50 层 / 全部展开直达 #0 快捷条）</span>
                         </label>
                         <button type="button" class="menu_button" id="mlm-open-floor-nav-btn" style="padding:2px 9px;font-size:0.8em;border-color:rgba(0,229,255,0.45);white-space:nowrap;">⌖ 打开楼层面板</button>
                     </div>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-auto-latest-enter">
+                        <span>进入旧聊天或重启酒馆时自动定位最新一楼（无需开启酒馆原生自动滚动，AI 生成正文时绝不抢滚）</span>
+                    </label>
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">进房定位落点</span>
+                        <select class="mlm-font-select" id="mlm-auto-latest-align">
+                            <option value="top">最新一楼开头（默认 · 顶栏正下方，适合长文从头读）</option>
+                            <option value="bottom">聊天最底端（最新一楼末尾）</option>
+                        </select>
+                    </div>
+                    <label class="checkbox_label">
+                        <input type="checkbox" id="mlm-auto-scroll-send">
+                        <span>自己发送消息后顺带滚到底部（默认关闭，仅在进房/重启时定位）</span>
+                    </label>
                     <label class="checkbox_label">
                         <input type="checkbox" id="mlm-user-show-prompt-tokens">
                         <span>用户栏变为三等分 · 中间格显示本轮发送总上下文 Token（关则恢复二等分）</span>
@@ -1586,16 +1653,29 @@ function injectSettingsPanelHtml() {
                 </div>
             </details>
 
-            <!-- 模块 13：融合聊天顶栏 TopInfoBar（顶栏按钮按需展开 · 零冲突） -->
+            <!-- 模块 13：融合聊天顶栏（唱片圆环图标 · 升级版聊天记录管理 · 楼层面板联动） -->
             <details class="mlm-mod-card">
-                <summary>⑬ 融合聊天顶栏 TopInfoBar（按需展开 · 不常驻）</summary>
+                <summary>⑬ 融合聊天顶栏 · 唱片圆环 &amp; 聊天记录管理面板</summary>
                 <div class="mlm-mod-body">
                     <div id="mlm-topbar-legacy-box" style="display:none;font-size:0.78em;padding:6px 8px;border-radius:6px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.42);color:#fde68a;line-height:1.45;">
                         检测到独立扩展 <b>Extension-TopInfoBar</b> 也在运行，勾选下方「自动隐藏旧版独立顶栏」即可消除双顶栏冲突，推荐直接关闭或卸载旧版插件。
                     </div>
                     <label class="checkbox_label flexGap5">
                         <input type="checkbox" id="mlm-topbar-enabled">
-                        <span>在 Luker 最顶部工具栏添加展开按钮（默认收起不占屏幕，点击后下拉聊天顶栏）</span>
+                        <span>在 Luker 最顶部工具栏添加唱片圆环按钮（短按展开聊天顶栏，长按直达楼层面板）</span>
+                    </label>
+                    <div class="mlm-font-row" style="margin:2px 0;">
+                        <span class="mlm-font-label">圆环手势模式</span>
+                        <select class="mlm-font-select" id="mlm-topbar-tap-mode">
+                            <option value="topbar_then_floor">短按展开顶栏 / 长按打开楼层面板（默认）</option>
+                            <option value="floor_then_topbar">短按打开楼层面板 / 长按展开顶栏</option>
+                            <option value="topbar_only">仅展开聊天顶栏</option>
+                            <option value="floor_only">仅打开楼层面板</option>
+                        </select>
+                    </div>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-upgrade-chat-manager">
+                        <span>用优化版聊天记录管理面板接管顶栏聊天选择与酒馆原生「管理聊天文件」（含全角色近期对话、搜索、展开预览、行内重命名、导出与防误删）</span>
                     </label>
                     <div class="mlm-font-row" style="margin:2px 0;">
                         <span class="mlm-font-label">按钮位置</span>
@@ -1620,7 +1700,7 @@ function injectSettingsPanelHtml() {
                     ${renderSlider('mlm-topbar-height', '顶部工具栏整体高度（0 = 原生默认，同步更新主页避让距离）', 0, 64, 1, 'px')}
                     <label class="checkbox_label flexGap5">
                         <input type="checkbox" id="mlm-topbar-show-search">
-                        <span>显示楼层内高亮搜索框（支持命中计数与上/下一处跳转）</span>
+                        <span>显示楼层内高亮搜索框（支持命中计数、上/下一处跳转及一键移交全楼层搜索）</span>
                     </label>
                     <label class="checkbox_label flexGap5">
                         <input type="checkbox" id="mlm-topbar-autoclose">
@@ -1635,12 +1715,16 @@ function injectSettingsPanelHtml() {
                         <span>自动隐藏旧版独立 Extension-TopInfoBar 防止重影冲突</span>
                     </label>
                     <div style="font-size:0.76em;opacity:0.78;line-height:1.45;">
-                        集成功能：快速下拉切换聊天、移动端适配的历史聊天侧滑抽屉（含筛选与大聊天 3.5s 超时保护）、Connection Profiles API 状态与切换子栏、管理聊天文件、新建/重命名/删除/关闭聊天及楼层关键词高亮跳转。
+                        集成功能：唱片圆环短按顶栏 / 长按楼层面板、优化版聊天记录管理面板（当前角色 + 全角色近期聊天、搜索排序、预览展开、重命名、JSONL/TXT 导出、二次确认删除、新建与导入）、MLM 楼层快速跳转入口、Connection Profiles API 状态与切换子栏及楼层关键词高亮搜索。
                     </div>
-                    <div class="mlm-reset-row" style="justify-content:flex-start;margin-top:2px;">
+                    <div class="mlm-reset-row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin-top:2px;">
                         <button type="button" class="menu_button menu_button_icon" id="mlm-topbar-preview-toggle-btn">
-                            <i class="fa-solid fa-bars-staggered"></i>
+                            <i class="fa-solid fa-compact-disc"></i>
                             <span>立即展开 / 收起聊天顶栏</span>
+                        </button>
+                        <button type="button" class="menu_button menu_button_icon" id="mlm-open-chat-manager-btn" style="border-color:rgba(190,90,255,0.45);">
+                            <i class="fa-solid fa-comments"></i>
+                            <span>打开聊天记录管理面板</span>
                         </button>
                     </div>
                 </div>
@@ -1680,8 +1764,12 @@ const BOOL_BINDINGS = [
     ['#mlm-hazard-glow-enabled',      'hazardGlowEnabled'],
     ['#mlm-hide-actions-row',         'hideAllActionsRow'],
     ['#mlm-actions-autofit',          'actionsAutoFit'],
+    ['#mlm-screenshot-enabled',       'screenshotEnabled'],
+    ['#mlm-screenshot-hide-actions',  'screenshotHideActionsRow'],
     ['#mlm-actions-style-enabled',    'actionsStyleEnabled'],
     ['#mlm-floor-nav-enabled',        'floorNavEnabled'],
+    ['#mlm-auto-latest-enter',        'autoLatestOnEnterEnabled'],
+    ['#mlm-auto-scroll-send',         'autoScrollOnUserSend'],
     ['#mlm-user-show-prompt-tokens',  'userShowPromptTokens'],
     ['#mlm-builtin-typing-enabled',   'builtinTypingEnabled'],
     ['#mlm-typing-show-elapsed',      'typingShowElapsed'],
@@ -1724,6 +1812,7 @@ const BOOL_BINDINGS = [
     ['#mlm-feather-user-left',        'featherUserLeft'],
     ['#mlm-feather-user-right',       'featherUserRight'],
     ['#mlm-topbar-enabled',           'topBarEnabled'],
+    ['#mlm-upgrade-chat-manager',     'upgradeNativeChatManager'],
     ['#mlm-topbar-autofit',           'topBarAutoFitEnabled'],
     ['#mlm-topbar-show-search',       'topBarShowSearch'],
     ['#mlm-topbar-autoclose',         'topBarAutoCloseOutside'],
@@ -3091,6 +3180,18 @@ export function syncSettingsDrawerUI(forceHeavy = false) {
     const tbModeSel = document.getElementById('mlm-topbar-mode');
     if (tbModeSel) tbModeSel.value = settings.topBarMode || 'overlay';
 
+    const tbTapSel = document.getElementById('mlm-topbar-tap-mode');
+    if (tbTapSel) tbTapSel.value = settings.topBarTapMode || 'topbar_then_floor';
+
+    const shotBgSel = document.getElementById('mlm-screenshot-bg-mode');
+    if (shotBgSel) shotBgSel.value = settings.screenshotBgMode || 'theme_dark';
+
+    const shotFmtSel = document.getElementById('mlm-screenshot-format');
+    if (shotFmtSel) shotFmtSel.value = settings.screenshotFormat || 'png';
+
+    const latestAlignSel = document.getElementById('mlm-auto-latest-align');
+    if (latestAlignSel) latestAlignSel.value = settings.autoLatestAlignMode || 'top';
+
     const tbLegacyBox = document.getElementById('mlm-topbar-legacy-box');
     if (tbLegacyBox) tbLegacyBox.style.display = hasLegacyTopBarInstalled() ? '' : 'none';
 
@@ -3499,7 +3600,13 @@ function bindSettingsPanelListeners() {
         }
     });
 
-    // Module 13: Fused On-Demand Chat Top Info Bar
+    // Module 13: Fused On-Demand Chat Top Info Bar & Upgraded Chat History Manager
+    $('#mlm-topbar-tap-mode').on('change', function () {
+        const s = getSettings();
+        s.topBarTapMode = this.value || 'topbar_then_floor';
+        saveSettings();
+        notifySync();
+    });
     $('#mlm-topbar-button-pos').on('change', function () {
         const s = getSettings();
         s.topBarButtonPos = this.value || 'end';
@@ -3521,6 +3628,29 @@ function bindSettingsPanelListeners() {
             notifySync();
         }
         setTopBarOpen(!isTopBarOpen());
+    });
+    $('#mlm-open-chat-manager-btn').on('click', () => {
+        openChatManager();
+    });
+
+    // Module 5: Message Screenshot & Auto-Latest-On-Enter Controls
+    $('#mlm-screenshot-bg-mode').on('change', function () {
+        const s = getSettings();
+        s.screenshotBgMode = this.value || 'theme_dark';
+        saveSettings();
+        notifySync();
+    });
+    $('#mlm-screenshot-format').on('change', function () {
+        const s = getSettings();
+        s.screenshotFormat = this.value === 'jpeg' ? 'jpeg' : 'png';
+        saveSettings();
+        notifySync();
+    });
+    $('#mlm-auto-latest-align').on('change', function () {
+        const s = getSettings();
+        s.autoLatestAlignMode = this.value === 'bottom' ? 'bottom' : 'top';
+        saveSettings();
+        notifySync();
     });
 
     $('#mlm-model-badge-display').on('change', function () {
@@ -3685,7 +3815,7 @@ function bindSettingsPanelListeners() {
             const snap = buildConfigSnapshot();
             const payload = {
                 schema: 'mlm-config-backup-v2',
-                version: '1.6.0',
+                version: '1.7.0',
                 exportedAt: new Date().toISOString(),
                 settings: snap.settings,
                 mediaBackground: snap.mediaBackground,

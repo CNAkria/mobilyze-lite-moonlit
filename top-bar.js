@@ -11,33 +11,46 @@
 
 'use strict';
 
-import { log, warn } from './logger.js';
+import { log } from './logger.js';
+import { openFloorNavigator } from './floor-navigator.js';
+import { openChatManager, closeChatManager, configureNativeChatManagerHook } from './chat-manager.js';
 
 const MODULE       = 'top-bar';
 const STATE_LS_KEY = 'mlm_topbar_panel_state_v1';
 
 const ID_TRIGGER     = 'mlm-topbar-trigger';
 const ID_PANEL       = 'mlm-topbar-panel';
-const ID_SIDEBAR     = 'mlm-topbar-sidebar';
-const ID_SB_BACKDROP = 'mlm-topbar-sb-backdrop';
+const LONG_PRESS_MS  = 430;
+const MOVE_CANCEL_PX = 10;
+
+const GROOVE_RING_SVG = `
+<svg class="mlm-topbar-ring-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2.45" />
+    <path d="M 12 6.2 A 5.8 5.8 0 0 1 17.8 12" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" opacity="0.74" />
+    <path d="M 12 17.8 A 5.8 5.8 0 0 1 6.2 12" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" opacity="0.74" />
+    <circle cx="12" cy="12" r="2.35" fill="none" stroke="currentColor" stroke-width="1.7" />
+</svg>`.trim();
 
 let _active = false;
 let _open = false;
 let _connOpen = false;
-let _sidebarOpen = false;
 
 let _opts = {
-    buttonPos: 'end',          // 'end' | 'before_right_nav' | 'start'
-    mode: 'overlay',           // 'overlay' | 'push'
+    buttonPos: 'end',               // 'end' | 'before_right_nav' | 'start'
+    mode: 'overlay',                // 'overlay' | 'push'
+    tapMode: 'topbar_then_floor',   // 'topbar_then_floor' | 'floor_then_topbar' | 'topbar_only' | 'floor_only'
     showSearch: true,
     rememberOpen: false,
     autoCloseOutside: true,
     hideLegacy: true,
+    upgradeNativeChatManager: true,
 };
 
 let _triggerEl = null;
 let _panelEl = null;
-let _chatSelectEl = null;
+let _chatTriggerBtnEl = null;
+let _chatTriggerNameEl = null;
+let _chatTriggerMetaEl = null;
 let _searchRowEl = null;
 let _searchInputEl = null;
 let _searchCountEl = null;
@@ -46,15 +59,15 @@ let _connSelectWrapEl = null;
 let _connSelectEl = null;
 let _connStatusEl = null;
 let _connApiImgEl = null;
-let _sidebarEl = null;
-let _sbBackdropEl = null;
-let _sbFilterEl = null;
-let _sbListEl = null;
-let _sbTitleEl = null;
 
-let _cachedSidebarChats = [];
-let _chatListReqSeq = 0;
-let _sidebarReqSeq = 0;
+let _pressTimer = null;
+let _downX = 0;
+let _downY = 0;
+let _downTime = 0;
+let _movedTooFar = false;
+let _longPressFired = false;
+let _handledShortTap = false;
+
 let _statusReqSeq = 0;
 let _searchMatches = [];
 let _searchIndex = -1;
@@ -377,107 +390,6 @@ export function refreshTopBarOffset() {
     }
 }
 
-async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 4000) {
-    const ac = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ac ? setTimeout(() => ac.abort(), timeoutMs) : null;
-    try {
-        const resp = await fetch(url, ac ? { ...options, signal: ac.signal } : options);
-        if (!resp.ok) return null;
-        return await resp.json();
-    } catch {
-        return null;
-    } finally {
-        if (timer) clearTimeout(timer);
-    }
-}
-
-async function fetchCharacterChatList(avatar, simple = true, timeoutMs = 4000) {
-    if (!avatar) return null;
-    const ctx = getCtx();
-    const headers = typeof ctx?.getRequestHeaders === 'function'
-        ? ctx.getRequestHeaders()
-        : { 'Content-Type': 'application/json' };
-    const data = await fetchJsonWithTimeout('/api/characters/chats', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(simple ? { avatar_url: avatar, simple: true } : { avatar_url: avatar }),
-    }, timeoutMs);
-    return Array.isArray(data) ? data : null;
-}
-
-async function fetchGroupChatList(groupId) {
-    const ctx = getCtx();
-    if (!groupId || !ctx) return [];
-    try {
-        const mod = await import('../../../group-chats.js');
-        if (typeof mod?.getGroupPastChats === 'function') {
-            const list = await mod.getGroupPastChats(groupId);
-            if (Array.isArray(list)) return list;
-        }
-    } catch {
-        // fall back to group metadata below
-    }
-    const group = Array.isArray(ctx.groups) ? ctx.groups.find(g => String(g.id) === String(groupId)) : null;
-    if (!group || !Array.isArray(group.chats)) return [];
-    return group.chats.map(name => ({ file_name: String(name), last_mes: '', mes: '', chat_items: '', file_size: '' }));
-}
-
-function parseTimestampMs(raw) {
-    if (!raw) return 0;
-    if (typeof raw === 'number' && Number.isFinite(raw)) return raw > 1e12 ? raw : raw * 1000;
-    const str = String(raw).trim();
-    if (!str) return 0;
-    if (typeof globalThis.moment === 'function') {
-        const m = globalThis.moment(str);
-        if (m?.isValid?.()) return m.valueOf();
-    }
-    // SillyTavern human-readable filename/date form: "2026-12-10@05h31m29s"
-    const stMatch = str.match(/(\d{4})-(\d{1,2})-(\d{1,2})[T@\s](\d{1,2})[h:](\d{1,2})(?:[m:](\d{1,2}))?/i);
-    if (stMatch) {
-        return new Date(
-            Number(stMatch[1]),
-            Number(stMatch[2]) - 1,
-            Number(stMatch[3]),
-            Number(stMatch[4]),
-            Number(stMatch[5]),
-            Number(stMatch[6] || 0),
-        ).getTime();
-    }
-    const parsed = Date.parse(str);
-    return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function formatShortDate(ms, fallbackRaw) {
-    if (!ms) return String(fallbackRaw || '').slice(0, 10);
-    const d = new Date(ms);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    const nowY = new Date().getFullYear();
-    if (y === nowY) {
-        const hh = String(d.getHours()).padStart(2, '0');
-        const mm = String(d.getMinutes()).padStart(2, '0');
-        return `${m}-${day} ${hh}:${mm}`;
-    }
-    return `${y}-${m}-${day}`;
-}
-
-async function openChatById(chatId) {
-    const ctx = getCtx();
-    if (!ctx || !chatId) return;
-    try {
-        if (ctx.groupId && typeof ctx.openGroupChat === 'function') {
-            await ctx.openGroupChat(ctx.groupId, chatId);
-            return;
-        }
-        if (ctx.characterId !== undefined && ctx.characterId !== null && typeof ctx.openCharacterChat === 'function') {
-            await ctx.openCharacterChat(chatId);
-        }
-    } catch (err) {
-        warn(MODULE, 'Failed to switch chat', { chatId, error: err?.message });
-    }
-}
-
 function clickVisibleOption(id, fallbackSlash = '') {
     const nodes = document.querySelectorAll(`#${id}`);
     for (const el of nodes) {
@@ -506,11 +418,25 @@ function closeOpenNativeDrawers() {
 
 const ACTION_DEFS = [
     {
-        id: 'mlm-tb-act-sidebar',
-        icon: 'fa-solid fa-box-archive',
-        title: '历史聊天侧栏',
-        allowTemp: false,
-        onClick: () => toggleSidebar(),
+        id: 'mlm-tb-act-floor',
+        icon: 'fa-solid fa-layer-group',
+        title: '楼层预览与快速跳转（MLM 楼层面板）',
+        allowTemp: true,
+        accent: true,
+        onClick: () => {
+            setOpen(false);
+            openFloorNavigator(-1);
+        },
+    },
+    {
+        id: 'mlm-tb-act-manager',
+        icon: 'fa-solid fa-clock-rotate-left',
+        title: '全部近期聊天与记录管理',
+        allowTemp: true,
+        onClick: () => {
+            setOpen(false);
+            openChatManager({ tab: 'recent', onChatSwitched: () => syncChatSummaryBar() });
+        },
     },
     {
         id: 'mlm-tb-act-conn',
@@ -520,61 +446,13 @@ const ACTION_DEFS = [
         onClick: () => toggleConnectionRow(),
     },
     {
-        id: 'mlm-tb-act-manager',
-        icon: 'fa-solid fa-address-book',
-        title: '管理聊天文件',
-        allowTemp: true,
-        onClick: () => {
-            setOpen(false);
-            clickVisibleOption('option_select_chat');
-        },
-    },
-    {
         id: 'mlm-tb-act-new',
-        icon: 'fa-solid fa-comments',
+        icon: 'fa-solid fa-comment-medical',
         title: '新建聊天',
         allowTemp: true,
         onClick: () => {
             setOpen(false);
             clickVisibleOption('option_start_new_chat', '/newchat');
-        },
-    },
-    {
-        id: 'mlm-tb-act-rename',
-        icon: 'fa-solid fa-pen-to-square',
-        title: '重命名当前聊天',
-        allowTemp: false,
-        onClick: async () => {
-            const ctx = getCtx();
-            const cur = ctx?.getCurrentChatId?.();
-            if (!cur || typeof ctx?.renameChat !== 'function') return;
-            const next = ctx.Popup?.show?.input
-                ? await ctx.Popup.show.input('输入新的聊天名称', null, cur)
-                : globalThis.prompt('输入新的聊天名称', cur);
-            const trimmed = String(next ?? '').trim();
-            if (!trimmed || trimmed === cur) return;
-            await ctx.renameChat(cur, trimmed);
-            void syncChatDropdown(true);
-            if (_sidebarOpen) void populateSidebar();
-        },
-    },
-    {
-        id: 'mlm-tb-act-delete',
-        icon: 'fa-solid fa-trash',
-        title: '删除当前聊天',
-        allowTemp: false,
-        danger: true,
-        onClick: async () => {
-            const ctx = getCtx();
-            if (!ctx?.getCurrentChatId?.()) return;
-            const ok = ctx.Popup?.show?.confirm
-                ? await ctx.Popup.show.confirm('确定要删除当前聊天吗？此操作无法撤销。')
-                : globalThis.confirm('确定要删除当前聊天吗？');
-            if (ok) {
-                await ctx.executeSlashCommandsWithOptions?.('/delchat');
-                void syncChatDropdown(true);
-                if (_sidebarOpen) void populateSidebar();
-            }
         },
     },
     {
@@ -591,69 +469,36 @@ const ACTION_DEFS = [
 
 function updateActionDisabledStates(isInChat) {
     if (!_panelEl) return;
-    const canRename = typeof getCtx()?.renameChat === 'function';
     for (const def of ACTION_DEFS) {
         const btn = document.getElementById(def.id);
         if (!btn) continue;
-        if (def.id === 'mlm-tb-act-rename' && !canRename) {
-            btn.style.display = 'none';
-            continue;
-        }
         btn.style.display = '';
         btn.classList.toggle('is-disabled', !isInChat && !def.allowTemp);
     }
 }
 
-async function syncChatDropdown(forceFetch = false) {
-    if (!_chatSelectEl) return;
+function syncChatSummaryBar() {
     const ctx = getCtx();
-    const curName = String(ctx?.getCurrentChatId?.() || '');
+    const curName = String(ctx?.getCurrentChatId?.() || '').replace(/\.jsonl$/i, '').trim();
     const isInChat = Boolean(curName);
+    const totalFloors = Array.isArray(ctx?.chat) ? ctx.chat.length : 0;
     updateActionDisabledStates(isInChat);
 
-    _chatSelectEl.textContent = '';
-    const initialOpt = document.createElement('option');
-    initialOpt.textContent = curName || '未选择聊天';
-    initialOpt.value = curName;
-    initialOpt.selected = true;
-    _chatSelectEl.appendChild(initialOpt);
-    _chatSelectEl.disabled = true;
-
-    if (!isInChat || (!_open && !forceFetch)) {
-        return;
+    if (_chatTriggerNameEl) {
+        _chatTriggerNameEl.textContent = curName || '未选择聊天 · 点此管理历史对话';
+        _chatTriggerNameEl.title = curName || '打开聊天记录管理面板';
     }
-
-    const reqId = ++_chatListReqSeq;
-    let names = [];
-    if (ctx.groupId) {
-        const group = Array.isArray(ctx.groups) ? ctx.groups.find(g => String(g.id) === String(ctx.groupId)) : null;
-        if (group && Array.isArray(group.chats)) {
-            names = group.chats.map(x => String(x).replace(/\.jsonl$/i, ''));
+    if (_chatTriggerMetaEl) {
+        if (isInChat && totalFloors > 0) {
+            _chatTriggerMetaEl.textContent = `${totalFloors} 层`;
+            _chatTriggerMetaEl.style.display = '';
+        } else if (isInChat) {
+            _chatTriggerMetaEl.textContent = '管理';
+            _chatTriggerMetaEl.style.display = '';
+        } else {
+            _chatTriggerMetaEl.textContent = '近期';
+            _chatTriggerMetaEl.style.display = '';
         }
-    } else if (ctx.characterId !== undefined && ctx.characterId !== null) {
-        const avatar = ctx.characters?.[ctx.characterId]?.avatar;
-        const raw = await fetchCharacterChatList(avatar, true, 4000);
-        if (reqId !== _chatListReqSeq) return;
-        if (Array.isArray(raw)) {
-            names = raw.map(x => String(x?.file_name || x || '').replace(/\.jsonl$/i, '')).filter(Boolean);
-        }
-    }
-
-    if (reqId !== _chatListReqSeq || !_chatSelectEl) return;
-    if (names.length > 0) {
-        const unique = Array.from(new Set(names)).sort((a, b) => a.localeCompare(b));
-        if (curName && !unique.includes(curName)) unique.unshift(curName);
-        const frag = document.createDocumentFragment();
-        for (const n of unique) {
-            const opt = document.createElement('option');
-            opt.value = n;
-            opt.textContent = n;
-            opt.selected = n === curName;
-            frag.appendChild(opt);
-        }
-        _chatSelectEl.textContent = '';
-        _chatSelectEl.appendChild(frag);
-        _chatSelectEl.disabled = false;
     }
 }
 
@@ -932,144 +777,51 @@ function toggleConnectionRow(forceState) {
     refreshTopBarOffset();
 }
 
-/* ─── Chat History Side Sheet ────────────────────────────────────────────────── */
+/* ─── Top-Bar Ring Button Gestures (Short-Tap & Long-Press) ──────────────────── */
 
-function renderSidebarItems() {
-    if (!_sbListEl) return;
-    const q = String(_sbFilterEl?.value || '').trim().toLowerCase();
-    const curChatId = String(getCtx()?.getCurrentChatId?.() || '');
-    const list = q
-        ? _cachedSidebarChats.filter(c =>
-            c.name.toLowerCase().includes(q) || c.preview.toLowerCase().includes(q))
-        : _cachedSidebarChats;
-
-    _sbListEl.textContent = '';
-    if (!list.length) {
-        const empty = document.createElement('div');
-        empty.className = 'mlm-tb-sb-empty';
-        empty.textContent = q ? '没有匹配的聊天记录' : '暂无历史聊天';
-        _sbListEl.appendChild(empty);
-        return;
-    }
-
-    const frag = document.createDocumentFragment();
-    let selectedEl = null;
-
-    for (const item of list) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'mlm-tb-sb-item' + (item.name === curChatId ? ' is-selected' : '');
-
-        const row1 = document.createElement('div');
-        row1.className = 'mlm-tb-sb-row1';
-        const nameEl = document.createElement('span');
-        nameEl.className = 'mlm-tb-sb-name';
-        nameEl.textContent = item.name;
-        nameEl.title = item.name;
-        const dateEl = document.createElement('span');
-        dateEl.className = 'mlm-tb-sb-date';
-        dateEl.textContent = item.dateText;
-        row1.append(nameEl, dateEl);
-
-        const row2 = document.createElement('div');
-        row2.className = 'mlm-tb-sb-row2';
-        const prevEl = document.createElement('span');
-        prevEl.className = 'mlm-tb-sb-preview';
-        prevEl.textContent = item.preview || '（无预览）';
-        const statsEl = document.createElement('span');
-        statsEl.className = 'mlm-tb-sb-stats';
-        const parts = [];
-        if (item.items !== '' && item.items !== undefined && item.items !== null) parts.push(`${item.items}条`);
-        if (item.size) parts.push(item.size);
-        statsEl.textContent = parts.join(' · ');
-        row2.append(prevEl, statsEl);
-
-        btn.append(row1, row2);
-        btn.addEventListener('click', async () => {
-            if (item.name === curChatId) {
-                toggleSidebar(false);
-                return;
-            }
-            toggleSidebar(false);
-            setOpen(false);
-            await openChatById(item.name);
-        });
-
-        if (item.name === curChatId) selectedEl = btn;
-        frag.appendChild(btn);
-    }
-
-    _sbListEl.appendChild(frag);
-    if (selectedEl) {
-        selectedEl.scrollIntoView({ block: 'nearest' });
+function clearTriggerPressTimer() {
+    if (_pressTimer) {
+        clearTimeout(_pressTimer);
+        _pressTimer = null;
     }
 }
 
-async function populateSidebar() {
-    if (!_sidebarOpen || !_sbListEl) return;
-    const ctx = getCtx();
-    const curChatId = ctx?.getCurrentChatId?.();
-    if (!curChatId) {
-        _cachedSidebarChats = [];
-        renderSidebarItems();
-        return;
+function getTriggerGestureSpec() {
+    const mode = _opts.tapMode || 'topbar_then_floor';
+    if (mode === 'floor_then_topbar') {
+        return {
+            primary: () => { setOpen(false); openFloorNavigator(-1); },
+            secondary: () => setOpen(!_open),
+            title: '短按打开楼层预览面板，长按展开聊天顶栏',
+        };
     }
-
-    if (_sbTitleEl) {
-        const group = ctx.groupId && Array.isArray(ctx.groups)
-            ? ctx.groups.find(g => String(g.id) === String(ctx.groupId))
-            : null;
-        const charName = group?.name || ctx.characters?.[ctx.characterId]?.name || '历史聊天';
-        _sbTitleEl.textContent = `历史聊天 · ${charName}`;
+    if (mode === 'floor_only') {
+        return {
+            primary: () => { setOpen(false); openFloorNavigator(-1); },
+            secondary: null,
+            title: '打开楼层预览与快速跳转面板',
+        };
     }
-
-    _sbListEl.innerHTML = '<div class="mlm-tb-sb-empty"><i class="fa-solid fa-spinner fa-spin"></i> 读取聊天列表...</div>';
-    const reqId = ++_sidebarReqSeq;
-
-    let raw = [];
-    if (ctx.groupId) {
-        raw = await fetchGroupChatList(ctx.groupId);
-    } else if (ctx.characterId !== undefined && ctx.characterId !== null) {
-        const avatar = ctx.characters?.[ctx.characterId]?.avatar;
-        // Prefer full metadata with 3.5s mobile safety cutoff; fall back to lightweight simple list
-        raw = (await fetchCharacterChatList(avatar, false, 3500))
-            || (await fetchCharacterChatList(avatar, true, 4000))
-            || [];
+    if (mode === 'topbar_only') {
+        return {
+            primary: () => setOpen(!_open),
+            secondary: null,
+            title: '展开 / 收起聊天顶栏',
+        };
     }
-
-    if (reqId !== _sidebarReqSeq || !_sidebarOpen) return;
-
-    _cachedSidebarChats = raw
-        .map(entry => {
-            const name = String(entry?.file_name || entry || '').replace(/\.jsonl$/i, '');
-            const tsMs = parseTimestampMs(entry?.last_mes);
-            return {
-                name,
-                tsMs,
-                dateText: formatShortDate(tsMs, entry?.last_mes),
-                preview: String(entry?.mes || '').replace(/\s+/g, ' ').trim().slice(0, 120),
-                items: entry?.chat_items ?? '',
-                size: String(entry?.file_size || ''),
-            };
-        })
-        .filter(x => x.name)
-        .sort((a, b) => (b.tsMs - a.tsMs) || a.name.localeCompare(b.name));
-
-    renderSidebarItems();
+    return {
+        primary: () => setOpen(!_open),
+        secondary: () => { setOpen(false); openFloorNavigator(-1); },
+        title: '短按展开聊天顶栏，长按直开楼层预览面板',
+    };
 }
 
-function toggleSidebar(forceState) {
-    const next = typeof forceState === 'boolean' ? forceState : !_sidebarOpen;
-    _sidebarOpen = next;
-    _sidebarEl?.classList.toggle('is-open', _sidebarOpen);
-    _sbBackdropEl?.classList.toggle('is-open', _sidebarOpen);
-    document.getElementById('mlm-tb-act-sidebar')?.classList.toggle('is-active', _sidebarOpen);
-    if (_sidebarOpen) {
-        refreshTopBarOffset();
-        void populateSidebar();
-    } else if (_sbListEl) {
-        _sbListEl.textContent = '';
-    }
+function syncTriggerTitle() {
+    const btn = _triggerEl?.querySelector?.('.mlm-topbar-toggle-btn');
+    if (!btn) return;
+    const spec = getTriggerGestureSpec();
+    btn.title = spec.title;
+    btn.setAttribute('aria-label', spec.title);
 }
 
 /* ─── Open / Close Main Panel ────────────────────────────────────────────────── */
@@ -1088,8 +840,6 @@ function setOpen(next) {
     if (_open) {
         closeOpenNativeDrawers();
         refreshTopBarOffset();
-    } else {
-        toggleSidebar(false);
     }
 
     _panelEl?.classList.toggle('is-open', _open);
@@ -1106,7 +856,7 @@ function setOpen(next) {
     writeSavedState();
 
     if (_open) {
-        void syncChatDropdown(true);
+        syncChatSummaryBar();
         if (_connOpen) void syncConnectionStatus();
         requestAnimationFrame(() => refreshTopBarOffset());
     } else {
@@ -1151,23 +901,70 @@ function ensureDomMounted() {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'mlm-topbar-toggle-btn';
-        btn.title = '展开 / 收起聊天顶栏';
-        btn.setAttribute('aria-label', '展开或收起聊天顶栏');
         btn.setAttribute('aria-expanded', 'false');
         btn.setAttribute('aria-controls', ID_PANEL);
 
         const ico = document.createElement('div');
-        ico.className = 'drawer-icon fa-solid fa-bars-staggered fa-fw closedIcon interactable mlm-topbar-toggle-icon';
+        ico.className = 'drawer-icon fa-fw closedIcon interactable mlm-topbar-toggle-icon';
+        ico.innerHTML = GROOVE_RING_SVG;
         btn.appendChild(ico);
 
+        btn.addEventListener('pointerdown', (ev) => {
+            if (ev.button && ev.button !== 0) return;
+            clearTriggerPressTimer();
+            _downX = Number(ev.clientX || 0);
+            _downY = Number(ev.clientY || 0);
+            _downTime = Date.now();
+            _movedTooFar = false;
+            _longPressFired = false;
+            _handledShortTap = false;
+
+            const spec = getTriggerGestureSpec();
+            if (typeof spec.secondary === 'function') {
+                _pressTimer = setTimeout(() => {
+                    _pressTimer = null;
+                    if (_movedTooFar) return;
+                    _longPressFired = true;
+                    spec.secondary();
+                }, LONG_PRESS_MS);
+            }
+        });
+        btn.addEventListener('pointermove', (ev) => {
+            if (!_pressTimer) return;
+            if (Math.hypot(Number(ev.clientX || 0) - _downX, Number(ev.clientY || 0) - _downY) > MOVE_CANCEL_PX) {
+                _movedTooFar = true;
+                clearTriggerPressTimer();
+            }
+        });
+        const onPointerEnd = (ev) => {
+            const hadDown = _downTime > 0;
+            const elapsed = hadDown ? Date.now() - _downTime : 0;
+            clearTriggerPressTimer();
+            _downTime = 0;
+            if (!hadDown || ev.type === 'pointercancel' || _longPressFired || _movedTooFar) return;
+            if (elapsed < LONG_PRESS_MS) {
+                _handledShortTap = true;
+                getTriggerGestureSpec().primary();
+            }
+        };
+        btn.addEventListener('pointerup', onPointerEnd);
+        btn.addEventListener('pointercancel', onPointerEnd);
         btn.addEventListener('click', (ev) => {
             ev.stopPropagation();
-            setOpen(!_open);
+            if (_longPressFired) { _longPressFired = false; _handledShortTap = false; return; }
+            if (_handledShortTap) { _handledShortTap = false; return; }
+            if (_movedTooFar) { _movedTooFar = false; return; }
+            getTriggerGestureSpec().primary();
+        });
+        btn.addEventListener('contextmenu', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
         });
 
         wrap.appendChild(btn);
         _triggerEl = wrap;
     }
+    syncTriggerTitle();
     placeTriggerButton();
 
     if (!_panelEl || !document.getElementById(ID_PANEL)) {
@@ -1177,23 +974,40 @@ function ensureDomMounted() {
         panel.setAttribute('role', 'region');
         panel.setAttribute('aria-label', '聊天快捷顶栏');
 
-        // Row 1: Chat selector + quick actions
+        // Row 1: Upgraded Chat Manager Trigger Capsule + Quick Actions
         const mainRow = document.createElement('div');
         mainRow.className = 'mlm-tb-row mlm-tb-main-row';
 
         const selWrap = document.createElement('div');
         selWrap.className = 'mlm-tb-select-wrap';
-        const chatSel = document.createElement('select');
-        chatSel.id = 'mlm-topbar-chat-select';
-        chatSel.title = '快速切换聊天记录';
-        chatSel.addEventListener('change', async () => {
-            const val = chatSel.value;
-            if (val && val !== getCtx()?.getCurrentChatId?.()) {
-                setOpen(false);
-                await openChatById(val);
-            }
+        const chatBtn = document.createElement('button');
+        chatBtn.type = 'button';
+        chatBtn.id = 'mlm-topbar-chat-trigger';
+        chatBtn.title = '打开聊天记录管理面板（切换 / 重命名 / 导入导出 / 全部近期）';
+
+        const chatIco = document.createElement('i');
+        chatIco.className = 'fa-solid fa-folder-open mlm-tb-chat-ico';
+        const chatName = document.createElement('span');
+        chatName.className = 'mlm-tb-chat-name';
+        chatName.textContent = '未选择聊天';
+        const chatMeta = document.createElement('span');
+        chatMeta.className = 'mlm-tb-chat-meta';
+        chatMeta.textContent = '管理';
+        const chatChev = document.createElement('i');
+        chatChev.className = 'fa-solid fa-chevron-right mlm-tb-chat-chev';
+
+        chatBtn.append(chatIco, chatName, chatMeta, chatChev);
+        chatBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            setOpen(false);
+            const ctx = getCtx();
+            const hasScope = Boolean(ctx?.groupId || (ctx?.characterId !== undefined && ctx?.characterId !== null));
+            openChatManager({
+                tab: hasScope ? 'current' : 'recent',
+                onChatSwitched: () => syncChatSummaryBar(),
+            });
         });
-        selWrap.appendChild(chatSel);
+        selWrap.appendChild(chatBtn);
 
         const actionsWrap = document.createElement('div');
         actionsWrap.className = 'mlm-tb-actions';
@@ -1201,7 +1015,7 @@ function ensureDomMounted() {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.id = def.id;
-            btn.className = 'mlm-tb-btn' + (def.danger ? ' is-danger' : '');
+            btn.className = 'mlm-tb-btn' + (def.danger ? ' is-danger' : '') + (def.accent ? ' is-accent' : '');
             btn.title = def.title;
             btn.setAttribute('aria-label', def.title);
             const i = document.createElement('i');
@@ -1217,7 +1031,7 @@ function ensureDomMounted() {
 
         mainRow.append(selWrap, actionsWrap);
 
-        // Row 2: Inline chat search with match count & navigation
+        // Row 2: Inline chat search with match count, navigation & handoff to full Floor Navigator
         const searchRow = document.createElement('div');
         searchRow.id = 'mlm-topbar-search-row';
         searchRow.className = 'mlm-tb-row';
@@ -1249,6 +1063,18 @@ function ensureDomMounted() {
         nextBtn.innerHTML = '<i class="fa-solid fa-chevron-down"></i>';
         nextBtn.addEventListener('click', () => focusSearchMatch(_searchIndex + 1));
 
+        const floorSearchBtn = document.createElement('button');
+        floorSearchBtn.type = 'button';
+        floorSearchBtn.id = 'mlm-tb-search-floor-btn';
+        floorSearchBtn.className = 'mlm-tb-btn mlm-tb-mini-btn is-accent';
+        floorSearchBtn.title = '转到全量楼层面板搜索（包含未加载历史）';
+        floorSearchBtn.innerHTML = '<i class="fa-solid fa-layer-group"></i>';
+        floorSearchBtn.addEventListener('click', () => {
+            const q = String(searchInp.value || '').trim();
+            setOpen(false);
+            openFloorNavigator(-1, q ? { initialQuery: q } : {});
+        });
+
         const clearBtn = document.createElement('button');
         clearBtn.type = 'button';
         clearBtn.className = 'mlm-tb-btn mlm-tb-mini-btn';
@@ -1278,7 +1104,7 @@ function ensureDomMounted() {
             }
         });
 
-        searchRow.append(searchBox, prevBtn, nextBtn, clearBtn);
+        searchRow.append(searchBox, prevBtn, nextBtn, floorSearchBtn, clearBtn);
 
         // Row 3: Connection Profiles collapsible bar
         const connRow = document.createElement('div');
@@ -1317,7 +1143,9 @@ function ensureDomMounted() {
         document.body.appendChild(panel);
 
         _panelEl = panel;
-        _chatSelectEl = chatSel;
+        _chatTriggerBtnEl = chatBtn;
+        _chatTriggerNameEl = chatName;
+        _chatTriggerMetaEl = chatMeta;
         _searchRowEl = searchRow;
         _searchInputEl = searchInp;
         _searchCountEl = searchCount;
@@ -1328,54 +1156,8 @@ function ensureDomMounted() {
         _connApiImgEl = connImg;
     }
 
-    if (!_sbBackdropEl || !document.getElementById(ID_SB_BACKDROP)) {
-        document.getElementById(ID_SB_BACKDROP)?.remove();
-        const bd = document.createElement('div');
-        bd.id = ID_SB_BACKDROP;
-        bd.addEventListener('click', () => toggleSidebar(false));
-        document.body.appendChild(bd);
-        _sbBackdropEl = bd;
-    }
-
-    if (!_sidebarEl || !document.getElementById(ID_SIDEBAR)) {
-        document.getElementById(ID_SIDEBAR)?.remove();
-        const sb = document.createElement('aside');
-        sb.id = ID_SIDEBAR;
-        sb.setAttribute('aria-label', '历史聊天列表');
-
-        const head = document.createElement('div');
-        head.className = 'mlm-tb-sb-head';
-        const title = document.createElement('span');
-        title.className = 'mlm-tb-sb-title';
-        title.textContent = '历史聊天';
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.className = 'mlm-tb-btn mlm-tb-mini-btn';
-        closeBtn.title = '关闭侧栏';
-        closeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
-        closeBtn.addEventListener('click', () => toggleSidebar(false));
-        head.append(title, closeBtn);
-
-        const filterInp = document.createElement('input');
-        filterInp.id = 'mlm-topbar-sb-filter';
-        filterInp.type = 'search';
-        filterInp.placeholder = '筛选聊天名或末尾消息...';
-        filterInp.autocomplete = 'off';
-        filterInp.addEventListener('input', () => renderSidebarItems());
-
-        const list = document.createElement('div');
-        list.id = 'mlm-topbar-sb-list';
-
-        sb.append(head, filterInp, list);
-        document.body.appendChild(sb);
-
-        _sidebarEl = sb;
-        _sbTitleEl = title;
-        _sbFilterEl = filterInp;
-        _sbListEl = list;
-    }
-
     _searchRowEl?.classList.toggle('is-hidden', !_opts.showSearch);
+    syncChatSummaryBar();
 }
 
 /* ─── Global Listeners ───────────────────────────────────────────────────────── */
@@ -1390,15 +1172,13 @@ function bindListeners() {
                 if (!_active) return;
                 clearSearchHighlights();
                 if (_searchInputEl) _searchInputEl.value = '';
-                if (!_open && !_sidebarOpen) return;
                 if (_chatRefreshTimer) clearTimeout(_chatRefreshTimer);
                 _chatRefreshTimer = setTimeout(() => {
                     _chatRefreshTimer = null;
-                    if (_open) void syncChatDropdown(true);
-                    if (_sidebarOpen) void populateSidebar();
-                }, 180);
+                    syncChatSummaryBar();
+                }, 150);
             };
-            for (const name of [et.CHAT_CHANGED, et.CHAT_DELETED, et.GROUP_CHAT_DELETED].filter(Boolean)) {
+            for (const name of [et.CHAT_CHANGED, et.CHAT_DELETED, et.GROUP_CHAT_DELETED, et.MESSAGE_RECEIVED, et.MESSAGE_SENT, et.MESSAGE_DELETED].filter(Boolean)) {
                 es.on(name, onChatEvent);
                 _boundEvents.push({ es, name, fn: onChatEvent });
             }
@@ -1425,13 +1205,12 @@ function bindListeners() {
 
     if (!_docPointerHandler) {
         _docPointerHandler = (ev) => {
-            if (!_open || !_opts.autoCloseOutside || _sidebarOpen) return;
+            if (!_open || !_opts.autoCloseOutside) return;
             const target = ev.target;
             if (!(target instanceof Element)) return;
-            if (target.closest(`#${ID_PANEL}`) || target.closest(`#${ID_TRIGGER}`) || target.closest(`#${ID_SIDEBAR}`)) {
+            if (target.closest(`#${ID_PANEL}`) || target.closest(`#${ID_TRIGGER}`) || target.closest('#mlm-chat-mgr-panel')) {
                 return;
             }
-            // Keep open while user is actively inspecting search highlights
             if (_searchInputEl && (document.activeElement === _searchInputEl || _searchInputEl.value.trim().length > 0)) {
                 return;
             }
@@ -1443,9 +1222,7 @@ function bindListeners() {
     if (!_docKeyHandler) {
         _docKeyHandler = (ev) => {
             if (ev.key !== 'Escape') return;
-            if (_sidebarOpen) {
-                toggleSidebar(false);
-            } else if (_open) {
+            if (_open) {
                 setOpen(false);
             }
         };
@@ -1495,16 +1272,19 @@ export function activateTopBar(options = {}) {
     _opts = {
         buttonPos: options.buttonPos || 'end',
         mode: options.mode === 'push' ? 'push' : 'overlay',
+        tapMode: options.tapMode || 'topbar_then_floor',
         showSearch: options.showSearch !== false,
         rememberOpen: Boolean(options.rememberOpen),
         autoCloseOutside: options.autoCloseOutside !== false,
         hideLegacy: options.hideLegacy !== false,
+        upgradeNativeChatManager: options.upgradeNativeChatManager !== false,
     };
 
     const wasActive = _active;
     _active = true;
     ensureDomMounted();
     bindListeners();
+    configureNativeChatManagerHook(_opts.upgradeNativeChatManager, () => syncChatSummaryBar());
 
     if (!_stateRestored) {
         _stateRestored = true;
@@ -1524,7 +1304,7 @@ export function activateTopBar(options = {}) {
     syncBodyFlags();
     refreshTopBarOffset();
     if (!wasActive) {
-        log(MODULE, 'Activated fused on-demand Chat Top Info Bar', _opts);
+        log(MODULE, 'Activated fused on-demand Chat Top Info Bar (Groove ring + Upgraded Chat Manager)', _opts);
     }
 }
 
@@ -1532,24 +1312,26 @@ export function deactivateTopBar() {
     if (!_active && !_triggerEl && !_panelEl) return;
     _active = false;
     _open = false;
-    _sidebarOpen = false;
     _stateRestored = false;
 
+    clearTriggerPressTimer();
     if (_searchTimer) { clearTimeout(_searchTimer); _searchTimer = null; }
     if (_statusTimer) { clearTimeout(_statusTimer); _statusTimer = null; }
     if (_chatRefreshTimer) { clearTimeout(_chatRefreshTimer); _chatRefreshTimer = null; }
 
     clearSearchHighlights();
     unbindListeners();
+    configureNativeChatManagerHook(false);
+    closeChatManager();
 
     _triggerEl?.remove();
     _panelEl?.remove();
-    _sidebarEl?.remove();
-    _sbBackdropEl?.remove();
 
     _triggerEl = null;
     _panelEl = null;
-    _chatSelectEl = null;
+    _chatTriggerBtnEl = null;
+    _chatTriggerNameEl = null;
+    _chatTriggerMetaEl = null;
     _searchRowEl = null;
     _searchInputEl = null;
     _searchCountEl = null;
@@ -1558,12 +1340,6 @@ export function deactivateTopBar() {
     _connSelectEl = null;
     _connStatusEl = null;
     _connApiImgEl = null;
-    _sidebarEl = null;
-    _sbBackdropEl = null;
-    _sbFilterEl = null;
-    _sbListEl = null;
-    _sbTitleEl = null;
-    _cachedSidebarChats = [];
 
     if (document.body) {
         document.body.classList.remove('mlm-topbar-enabled', 'mlm-topbar-push', 'mlm-topbar-open', 'mlm-topbar-hide-legacy');

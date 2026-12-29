@@ -10,6 +10,7 @@
 
 import { log }                  from './logger.js';
 import { resolveModelIconSpec } from './model-badge.js';
+import { ensureScreenshotButtonOnMessage, isMessageScreenshotActive } from './mes-screenshot.js';
 
 const MODULE                = 'mes-meta';
 const HEADER_CARD_CLASS     = 'mlm-header-card';
@@ -37,8 +38,9 @@ export const ACTION_ICON_DEFS = Object.freeze([
     { key: 'embed',     label: '附件 (📎)',       selectors: ['.mes_embed', '.fa-paperclip', '[title*="附件"]', '[title*="Embed" i]'] },
     { key: 'bookmark',  label: '书签 (⚑)',       selectors: ['.mes_create_bookmark', '.mes_bookmark', '.mes_swipe_picker', '.fa-flag-checkered', '.fa-flag', '.fa-bookmark', '[title*="书签"]', '[title*="检查点"]', '[title*="checkpoint" i]', '[data-tooltip*="checkpoint" i]'] },
     { key: 'branch',    label: '分叉 (⑂)',       selectors: ['.mes_create_branch', '.fa-code-branch', '[title*="分支"]', '[title*="分叉"]', '[title*="Branch" i]'] },
-    { key: 'cut',       label: '剪刀/截断 (✂)',   selectors: ['.mes_split_chat', '.mes_cut', '.stmb_mes_clip_button', '.fa-scissors', '.fa-cut', '[title*="截断"]', '[title*="剪切"]', '[title*="删除后续"]', '[title*="Split Chat" i]', '[title*="Clip" i]', '[title*="Cut" i]'] },
-    { key: 'copy',      label: '复制 (❐)',       selectors: ['.mes_copy', '.fa-copy', '[title*="复制"]', '[title*="Copy" i]'] },
+    { key: 'cut',        label: '剪刀/截断 (✂)',   selectors: ['.mes_split_chat', '.mes_cut', '.stmb_mes_clip_button', '.fa-scissors', '.fa-cut', '[title*="截断"]', '[title*="剪切"]', '[title*="删除后续"]', '[title*="Split Chat" i]', '[title*="Clip" i]', '[title*="Cut" i]'] },
+    { key: 'screenshot', label: '快速截图 (📷)',    selectors: ['.mlm-mes-shot-btn'] },
+    { key: 'copy',       label: '复制 (❐)',       selectors: ['.mes_copy', '.fa-copy', '[title*="复制"]', '[title*="Copy" i]'] },
     { key: 'edit',      label: '编辑 (✎)',       selectors: ['.mes_edit', '.fa-pencil', '.fa-pen', '[title*="编辑"]', '[title*="Edit" i]'] },
     { key: 'more',      label: '更多三点 (…)',    selectors: ['.extraMesButtonsHint', '.fa-ellipsis'] },
     { key: 'sd',        label: 'AI配图 (🎨)',    selectors: ['.sd_message_gen', '.sd_illustration_gen', '.fa-paintbrush', '.fa-image', '[title*="Generate Image" i]', '[title*="Illustration" i]'] },
@@ -683,6 +685,9 @@ function processSingleMessage(mes) {
     if (!chName) return;
 
     const hostContainer = ensureHeaderCardContainer(chName);
+    if (isMessageScreenshotActive()) {
+        ensureScreenshotButtonOnMessage(mes);
+    }
     syncEmptyActionRowState(chName);
     syncActionRowAutoFit(chName);
 

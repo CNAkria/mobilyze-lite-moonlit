@@ -25,6 +25,9 @@ import {
 }                                                                                                                                        from './luker-notifier.js';
 import { activateMediaBackground, deactivateMediaBackground }                                                              from './media-background.js';
 import { activateTopBar, deactivateTopBar, refreshTopBarOffset, ensureHostTopBarChildObserver }                            from './top-bar.js';
+import { configureNativeChatManagerHook, deactivateChatManager }                                                           from './chat-manager.js';
+import { activateChatScrollGuard, deactivateChatScrollGuard }                                                              from './chat-scroll-guard.js';
+import { activateMessageScreenshot, deactivateMessageScreenshot }                                                          from './mes-screenshot.js';
 import { activateSwipePickerFix, deactivateSwipePickerFix }                                                                from './swipe-picker-fix.js';
 import { closeFontGalleryModal }                                                                                           from './font-gallery.js';
 import { initFontManager, resolveFontValueToCss, isFontStoreHydrated, setActiveFontVaultRepo }                             from './font-manager.js';
@@ -624,6 +627,16 @@ function syncModules(settings) {
         deactivateAvatarEnhancer();
     }
 
+    if (active && settings.screenshotEnabled !== false) {
+        activateMessageScreenshot({
+            hideActionsRow: !!settings.screenshotHideActionsRow,
+            format:         settings.screenshotFormat || 'png',
+            bgMode:         settings.screenshotBgMode || 'theme_dark',
+        });
+    } else {
+        deactivateMessageScreenshot();
+    }
+
     if (active && (rippleOn || settings.relocateMesMeta || settings.headerCardEnabled || settings.hideAllActionsRow || settings.actionsAutoFit !== false || (Array.isArray(settings.hiddenActionKeys) && settings.hiddenActionKeys.length > 0))) {
         activateMesMeta({
             relocateEnabled:         !!settings.relocateMesMeta,
@@ -700,6 +713,15 @@ function syncModules(settings) {
         deactivateFloorNavigator();
     }
 
+    if (active && settings.autoLatestOnEnterEnabled !== false) {
+        activateChatScrollGuard({
+            alignMode:        settings.autoLatestAlignMode || 'top',
+            scrollOnUserSend: !!settings.autoScrollOnUserSend,
+        });
+    } else {
+        deactivateChatScrollGuard();
+    }
+
     if (active && settings.smoothCaretEnabled !== false) {
         activateSmoothCaret();
     } else {
@@ -735,15 +757,18 @@ function syncModules(settings) {
 
     if (active && settings.topBarEnabled !== false) {
         activateTopBar({
-            buttonPos:        settings.topBarButtonPos || 'end',
-            mode:             settings.topBarMode || 'overlay',
-            showSearch:       settings.topBarShowSearch !== false,
-            rememberOpen:     !!settings.topBarRememberOpen,
-            autoCloseOutside: settings.topBarAutoCloseOutside !== false,
-            hideLegacy:       settings.topBarHideLegacy !== false,
+            buttonPos:                settings.topBarButtonPos || 'end',
+            mode:                     settings.topBarMode || 'overlay',
+            tapMode:                  settings.topBarTapMode || 'topbar_then_floor',
+            showSearch:               settings.topBarShowSearch !== false,
+            rememberOpen:             !!settings.topBarRememberOpen,
+            autoCloseOutside:         settings.topBarAutoCloseOutside !== false,
+            hideLegacy:               settings.topBarHideLegacy !== false,
+            upgradeNativeChatManager: settings.upgradeNativeChatManager !== false,
         });
     } else {
         deactivateTopBar();
+        configureNativeChatManagerHook(active && settings.upgradeNativeChatManager !== false);
         refreshTopBarOffset();
     }
 
@@ -999,7 +1024,7 @@ async function bootstrap() {
         syncSettingsDrawerUI();
         syncAll();
     }
-    log(MODULE, 'Extension v1.6.0 modular visual engine initialized');
+    log(MODULE, 'Extension v1.7.0 modular visual engine initialized');
 }
 
 export function onEnable() {
@@ -1039,15 +1064,18 @@ export function onDisable() {
         }
     }
     deactivateAvatarEnhancer();
+    deactivateMessageScreenshot();
     deactivateMesMeta();
     deactivateTypingIndicator();
     deactivateInputBar();
     deactivateAvatarZoom();
     deactivateFloorNavigator();
+    deactivateChatScrollGuard();
     deactivateSmoothCaret();
     deactivateLukerNotifier();
     deactivateMediaBackground();
     deactivateTopBar();
+    deactivateChatManager();
     ensureHostTopBarChildObserver(false);
     deactivateSwipePickerFix();
     syncSlowRegexAutoAllow(false);
