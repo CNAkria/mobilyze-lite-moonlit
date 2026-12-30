@@ -135,7 +135,8 @@ let _loadBound           = false;
 let _visibilityBound     = false;
 let _bodyClassObserver   = null;
 let _slowRegexObserver   = null;
-let _hostLifecycleEvents = [];
+let _hostLifecycleEvents  = [];
+let _bindingHostLifecycle = false;
 let _startupTimers       = [];
 let _resizeTimer         = null;
 let _lastWasWide         = null;
@@ -892,7 +893,7 @@ function ensureBodyClassGuard() {
 }
 
 function bindHostLifecycleEvents() {
-    if (_hostLifecycleEvents.length > 0) return;
+    if (_hostLifecycleEvents.length > 0 || _bindingHostLifecycle) return;
     const ctx = globalThis.SillyTavern?.getContext?.();
     const eventSource = ctx?.eventSource;
     const eventTypes = ctx?.event_types || ctx?.eventTypes;
@@ -904,10 +905,19 @@ function bindHostLifecycleEvents() {
         eventTypes.CHAT_CHANGED,
     ].filter(Boolean);
 
-    for (const eventName of events) {
-        const handler = () => fullResyncFromHost();
-        eventSource.on(eventName, handler);
-        _hostLifecycleEvents.push({ eventSource, eventName, handler });
+    // Guard against SillyTavern/Luker sticky APP_READY synchronous replay on onEnable()
+    _bindingHostLifecycle = true;
+    try {
+        for (const eventName of events) {
+            const handler = () => {
+                if (_bindingHostLifecycle) return;
+                fullResyncFromHost();
+            };
+            _hostLifecycleEvents.push({ eventSource, eventName, handler });
+            eventSource.on(eventName, handler);
+        }
+    } finally {
+        _bindingHostLifecycle = false;
     }
 }
 
@@ -1030,7 +1040,7 @@ async function bootstrap() {
         syncSettingsDrawerUI();
         syncAll();
     }
-    log(MODULE, 'Extension v1.8.0 modular visual engine initialized');
+    log(MODULE, 'Extension v1.8.1 modular visual engine initialized');
 }
 
 export function onEnable() {

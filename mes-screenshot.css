@@ -1,7 +1,8 @@
 /**
  * @file mobilyze-lite-moonlit/mes-screenshot.css
  * @description Styles for the 2nd-row quick screenshot camera button (.mlm-mes-shot-btn)
- *              and the full-size zoomable Preview Modal (#mlm-shot-preview-modal).
+ *              and the full-size zoomable Preview Modal (#mlm-shot-preview-modal),
+ *              including seamless multi-strip stacking for ultra-long messages.
  */
 
 #chat .mes .mlm-mes-shot-btn {
@@ -26,6 +27,7 @@
     justify-content: center;
     padding: max(8px, env(safe-area-inset-top, 8px)) 8px max(8px, env(safe-area-inset-bottom, 8px));
     box-sizing: border-box;
+    touch-action: manipulation;
 }
 
 #mlm-shot-preview-modal.open {
@@ -164,6 +166,12 @@
     box-sizing: border-box;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+}
+
+#mlm-shot-preview-modal .mlm-shot-viewport.is-zoomed-view {
+    align-items: flex-start;
+    touch-action: pan-x pan-y;
 }
 
 #mlm-shot-preview-modal .mlm-shot-loading {
@@ -183,19 +191,57 @@
     font-size: 20px;
 }
 
+#mlm-shot-preview-modal .mlm-shot-stack {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 100%;
+    gap: 0;
+    flex-shrink: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
+}
+
+#mlm-shot-preview-modal .mlm-shot-stack.is-open {
+    display: flex;
+}
+
+#mlm-shot-preview-modal .mlm-shot-stack.is-zoomed {
+    width: max-content;
+    max-width: none;
+    align-items: flex-start;
+}
+
 #mlm-shot-preview-modal .mlm-shot-img {
     display: none;
+    width: 100%;
     max-width: 100%;
-    height: auto;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0;
+    padding: 0;
     border-radius: 8px;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
     cursor: zoom-in;
     flex-shrink: 0;
+    vertical-align: top;
 }
 
-#mlm-shot-preview-modal .mlm-shot-img.is-zoomed {
-    max-width: none;
+#mlm-shot-preview-modal .mlm-shot-stack .mlm-shot-img {
+    border-radius: 0;
+    box-shadow: none;
+}
+
+#mlm-shot-preview-modal .mlm-shot-img.is-tile {
+    display: block;
+}
+
+#mlm-shot-preview-modal .mlm-shot-img.is-zoomed,
+#mlm-shot-preview-modal .mlm-shot-stack.is-zoomed .mlm-shot-img {
     width: auto;
+    max-width: none;
     cursor: zoom-out;
 }
 
@@ -204,13 +250,14 @@
     align-items: center;
     justify-content: flex-end;
     gap: 7px;
+    flex-wrap: wrap;
     flex-shrink: 0;
     padding-top: 2px;
 }
 
 #mlm-shot-preview-modal .mlm-shot-btn {
     height: 34px;
-    padding: 0 14px;
+    padding: 0 13px;
     border-radius: 8px;
     border: 1px solid rgba(148, 163, 184, 0.28);
     background: rgba(30, 41, 59, 0.78);
@@ -222,6 +269,7 @@
     align-items: center;
     gap: 6px;
     touch-action: manipulation;
+    white-space: nowrap;
 }
 
 #mlm-shot-preview-modal .mlm-shot-btn.is-primary {

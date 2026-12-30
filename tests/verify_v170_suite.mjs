@@ -451,7 +451,7 @@ async function runTests() {
     /* ── Gate 1: Manifest, CSS Imports, Vendored SnapDOM & Copy Hygiene ── */
     console.log('[1/6] Verify manifest v1.7.0, style.css imports, offline SnapDOM, and zero exclamation marks...');
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'manifest.json'), 'utf8'));
-    assert.equal(manifest.version, '1.8.0');
+    assert.equal(manifest.version, '1.8.1');
     assert.equal(manifest.display_name, '✨ CN的视觉中心');
 
     const styleCss = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
@@ -641,6 +641,8 @@ async function runTests() {
 
     const {
         computeSafeCaptureScale,
+        computeTiledCapturePlan,
+        encodeRgbaStripsToPng,
         buildScreenshotFilename,
         prepareMessageCloneForCapture,
         ensureScreenshotButtonOnMessage,
@@ -648,11 +650,37 @@ async function runTests() {
         deactivateMessageScreenshot,
     } = await import('../mes-screenshot.js');
 
-    // Dynamic scale guard against Android WebView GPU canvas blackout
+    // Dynamic scale guard & ultra-long tiled capture plan
     const scaleShort = computeSafeCaptureScale(394, 800, 2);
     const scaleGiant = computeSafeCaptureScale(394, 10000, 2);
     assert.equal(scaleShort, 2, 'Short bubble keeps 2x retina scale');
     assert.ok(scaleGiant * 10000 <= 12000, `Giant 10000px bubble must clamp scale (${scaleGiant}) so output <= 12000px`);
+
+    const planMed = computeTiledCapturePlan(414, 4354, 2);
+    assert.equal(planMed.tiled, false, 'Medium 4354px bubble uses fast single-pass');
+    assert.equal(planMed.scale, 2);
+
+    const planUltra = computeTiledCapturePlan(414, 26080, 2);
+    assert.equal(planUltra.tiled, true, 'Ultra-long 26080px bubble must activate crisp tiled stitching');
+    assert.equal(planUltra.scale, 1.25, 'Ultra-long >22000px bubble keeps crisp 1.25x width (~518px)');
+    assert.ok(planUltra.sliceCount >= 5, `26080px bubble should split into >=5 safe <=6000px tiles, got ${planUltra.sliceCount}`);
+    const totalCssCovered = planUltra.slices.reduce((sum, s) => sum + s.height, 0);
+    assert.equal(totalCssCovered, 26080, 'Tiled slices must cover 100% of total height with zero loss');
+
+    // Pure-JS streaming PNG stitcher sanity check (valid PNG signature, IHDR width/height, IDAT, IEND)
+    if (typeof globalThis.CompressionStream === 'function') {
+        const stripA = new Uint8Array(4 * 2 * 4).fill(255);
+        const stripB = new Uint8Array(4 * 3 * 4).fill(128);
+        const pngBlob = await encodeRgbaStripsToPng(4, 5, [
+            { rgba: stripA, height: 2 },
+            { rgba: stripB, height: 3 },
+        ]);
+        const bytes = new Uint8Array(await pngBlob.arrayBuffer());
+        assert.deepEqual(Array.from(bytes.slice(0, 8)), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'Must emit valid PNG signature');
+        const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        assert.equal(dv.getUint32(16, false), 4, 'IHDR width must match 4');
+        assert.equal(dv.getUint32(20, false), 5, 'IHDR total stitched height must match 5');
+    }
 
     // Build sample message DOM with 2nd-row icons, regex-hidden span, closed <details>, and open <details open>
     const sampleMes = new FakeElement('div', { className: 'mes last_mes', attrs: { mesid: '7' } });
