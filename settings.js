@@ -66,6 +66,11 @@ import { ACTION_ICON_DEFS, discoverExtraActionButtons } from './mes-meta.js';
 import { DEFAULT_HIDDEN_OPTION_IDS, discoverLeftMenuItems } from './input-bar.js';
 import { hasLegacyTopBarInstalled, isTopBarOpen, setTopBarOpen } from './top-bar.js';
 import { openChatManager } from './chat-manager.js';
+import {
+    STORY_DRIVER_DEFAULTS,
+    openStoryDriverDrawer,
+    hasLegacyReplyQueueConflict,
+} from './story-driver.js';
 
 const MODULE               = 'settings';
 const EXT_NAME             = 'mobilyze_moonlit';
@@ -79,7 +84,7 @@ export const DEFAULT_TYPING_PRESETS = Object.freeze([
 ]);
 
 export const DEFAULTS = Object.freeze({
-    schemaVersion:             24,
+    schemaVersion:             25,
     enabled:                   true,
     debugLogging:              false,
     enableTextWrap:            true,
@@ -355,6 +360,10 @@ export const DEFAULTS = Object.freeze({
     topBarAutoCloseOutside:    true,
     topBarHideLegacy:          true,
 
+    // Module 14: Story Driver (Fixed Multi-Floor Reply Queue + Zero-API Story Objective Injection)
+    storyDriverEnabled:        true,
+    storyDriver:               STORY_DRIVER_DEFAULTS,
+
     // Luker regex slow-execution popup guard & mobile swipe-counter tap fix
     autoAllowSlowRegex:        true,
     swipeCounterTapFixEnabled: true,
@@ -622,12 +631,24 @@ export function getSettings() {
         settings.schemaVersion = 24;
         dirty = true;
     }
+    if ((settings.schemaVersion ?? 1) < 25) {
+        if (settings.storyDriverEnabled === undefined) settings.storyDriverEnabled = true;
+        if (!settings.storyDriver || typeof settings.storyDriver !== 'object') {
+            settings.storyDriver = structuredClone(STORY_DRIVER_DEFAULTS);
+        }
+        settings.schemaVersion = 25;
+        dirty = true;
+    }
 
     for (const [key, defaultVal] of Object.entries(DEFAULTS)) {
         if (settings[key] === undefined) {
-            settings[key] = Array.isArray(defaultVal)
-                ? defaultVal.map(item => (item && typeof item === 'object' ? { ...item } : item))
-                : defaultVal;
+            if (Array.isArray(defaultVal)) {
+                settings[key] = defaultVal.map(item => (item && typeof item === 'object' ? { ...item } : item));
+            } else if (defaultVal && typeof defaultVal === 'object') {
+                settings[key] = structuredClone(defaultVal);
+            } else {
+                settings[key] = defaultVal;
+            }
         }
     }
     if (!Array.isArray(settings.hiddenActionKeys)) {
@@ -1734,11 +1755,38 @@ function injectSettingsPanelHtml() {
                     </div>
                 </div>
             </details>
+
+            <!-- 模块 14：剧情推进引擎 · 固定多层回复队列 & 轻目标注入 -->
+            <details class="mlm-mod-card">
+                <summary>⑭ 剧情推进引擎 · 固定回复队列 &amp; 轻目标注入</summary>
+                <div class="mlm-mod-body">
+                    <div id="mlm-sd-legacy-box" style="display:none;font-size:0.78em;padding:6px 8px;border-radius:6px;background:rgba(245,158,11,0.14);border:1px solid rgba(251,191,36,0.42);color:#fde68a;line-height:1.45;">
+                        检测到旧版独立扩展 <b>luker-reply-queue</b> 仍在运行。本模块已完整修复底层重试与质检并接管原功能，建议在扩展管理中卸载旧版避免重复监听发送键。
+                    </div>
+                    <label class="checkbox_label flexGap5">
+                        <input type="checkbox" id="mlm-story-driver-enabled">
+                        <span>启用剧情推进引擎（长按右侧纸飞机发送键打开抽屉，短按保持原生发送）</span>
+                    </label>
+                    <div style="font-size:0.76em;opacity:0.78;line-height:1.5;">
+                        内置两项能力：① <b>固定多层回复队列</b>（逐层编辑、<code>---</code> 批量拆分、502/503 自动退避重成、6 闸门长文质检、与内置通知栏和音效直连）；② <b>轻剧情目标注入</b>（纯 <code>setExtensionPrompt</code> 零额外 API 消耗，按幕勾选稳步推进剧情）。生成中亦可从左下 <code>☰</code> 融合菜单随时打开。
+                    </div>
+                    <div class="mlm-reset-row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin-top:2px;">
+                        <button type="button" class="menu_button menu_button_icon" id="mlm-open-story-driver-btn" style="border-color:rgba(56,189,248,0.48);">
+                            <i class="fa-solid fa-paper-plane"></i>
+                            <span>打开回复队列面板</span>
+                        </button>
+                        <button type="button" class="menu_button menu_button_icon" id="mlm-open-story-objective-btn" style="border-color:rgba(52,211,153,0.45);">
+                            <i class="fa-solid fa-compass"></i>
+                            <span>编辑本聊天剧情目标</span>
+                        </button>
+                    </div>
+                </div>
+            </details>
         </div>
     </div>
 </div>`;
     $('#extensions_settings').append(html);
-    log(MODULE, 'Modular settings panel v15 (13 unified cards) injected');
+    log(MODULE, 'Modular settings panel v16 (14 unified cards) injected');
 }
 
 export function removeSettingsPanel() {
@@ -1823,6 +1871,7 @@ const BOOL_BINDINGS = [
     ['#mlm-topbar-autoclose',         'topBarAutoCloseOutside'],
     ['#mlm-topbar-remember-open',     'topBarRememberOpen'],
     ['#mlm-topbar-hide-legacy',       'topBarHideLegacy'],
+    ['#mlm-story-driver-enabled',     'storyDriverEnabled'],
     ['#mlm-auto-allow-slow-regex',    'autoAllowSlowRegex'],
     ['#mlm-swipe-tap-fix',            'swipeCounterTapFixEnabled'],
 ];
@@ -2753,6 +2802,7 @@ const PROFILE_EXCLUDED_KEYS = new Set([
     'activeConfigProfileId',
     'customModelIcons',
     'notifierVertinMigrated',
+    'storyDriver',
 ]);
 
 function deepCloneJson(obj) {
@@ -3206,6 +3256,9 @@ export function syncSettingsDrawerUI(forceHeavy = false) {
     const tbLegacyBox = document.getElementById('mlm-topbar-legacy-box');
     if (tbLegacyBox) tbLegacyBox.style.display = hasLegacyTopBarInstalled() ? '' : 'none';
 
+    const sdLegacyBox = document.getElementById('mlm-sd-legacy-box');
+    if (sdLegacyBox) sdLegacyBox.style.display = hasLegacyReplyQueueConflict() ? '' : 'none';
+
     const ratioSliderWrap = document.getElementById('mlm-ripple-ratio-slider-wrap');
     if (ratioSliderWrap) {
         const isFixed = (settings.rippleRatioMode || 'fixed') === 'fixed';
@@ -3643,6 +3696,26 @@ function bindSettingsPanelListeners() {
     $('#mlm-open-chat-manager-btn').on('click', () => {
         openChatManager();
     });
+    $('#mlm-open-story-driver-btn').on('click', () => {
+        const s = getSettings();
+        if (s.storyDriverEnabled === false) {
+            s.storyDriverEnabled = true;
+            $('#mlm-story-driver-enabled').prop('checked', true);
+            saveSettings();
+            notifySync();
+        }
+        openStoryDriverDrawer('queue');
+    });
+    $('#mlm-open-story-objective-btn').on('click', () => {
+        const s = getSettings();
+        if (s.storyDriverEnabled === false) {
+            s.storyDriverEnabled = true;
+            $('#mlm-story-driver-enabled').prop('checked', true);
+            saveSettings();
+            notifySync();
+        }
+        openStoryDriverDrawer('objective');
+    });
 
     // Module 5: Message Screenshot & Auto-Latest-On-Enter Controls
     $('#mlm-screenshot-bg-mode').on('change', function () {
@@ -4048,6 +4121,7 @@ function bindSettingsPanelListeners() {
         const keepModelIcon = s.modelIconId;
         const keepConfigProfiles = s.configProfiles;
         const keepVertinMigrated = !!s.notifierVertinMigrated;
+        const keepStoryDriver = s.storyDriver;
         for (const [k, defVal] of Object.entries(DEFAULTS)) {
             if (
                 k === 'enabled'
@@ -4061,12 +4135,13 @@ function bindSettingsPanelListeners() {
                 || k === 'modelIconId'
                 || k === 'configProfiles'
                 || k === 'notifierVertinMigrated'
+                || k === 'storyDriver'
             ) {
                 continue;
             }
             s[k] = Array.isArray(defVal)
                 ? defVal.map(item => (item && typeof item === 'object' ? { ...item } : item))
-                : defVal;
+                : (defVal && typeof defVal === 'object' ? structuredClone(defVal) : defVal);
         }
         s.modelPresets = keepModelPresets;
         s.customModelIcons = keepCustomModelIcons;
@@ -4077,6 +4152,7 @@ function bindSettingsPanelListeners() {
         s.modelIconId = keepModelIcon;
         s.configProfiles = Array.isArray(keepConfigProfiles) ? keepConfigProfiles : [];
         s.notifierVertinMigrated = keepVertinMigrated;
+        if (keepStoryDriver && typeof keepStoryDriver === 'object') s.storyDriver = keepStoryDriver;
         s.activeConfigProfileId = '';
         s.featherUserLeft = !s.forceUserAvatarLeft;
         s.featherUserRight = !!s.forceUserAvatarLeft;

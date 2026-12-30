@@ -451,19 +451,20 @@ async function runTests() {
     /* ── Gate 1: Manifest, CSS Imports, Vendored SnapDOM & Copy Hygiene ── */
     console.log('[1/6] Verify manifest v1.7.0, style.css imports, offline SnapDOM, and zero exclamation marks...');
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'manifest.json'), 'utf8'));
-    assert.equal(manifest.version, '1.7.1');
+    assert.equal(manifest.version, '1.8.0');
     assert.equal(manifest.display_name, '✨ CN的视觉中心');
 
     const styleCss = fs.readFileSync(path.join(ROOT_DIR, 'style.css'), 'utf8');
     assert.ok(styleCss.includes("@import './chat-manager.css';"), 'style.css must import chat-manager.css');
     assert.ok(styleCss.includes("@import './mes-screenshot.css';"), 'style.css must import mes-screenshot.css');
+    assert.ok(styleCss.includes("@import './story-driver.css';"), 'style.css must import story-driver.css');
 
     const snapdomPath = path.join(ROOT_DIR, 'vendor', 'snapdom.mjs');
     assert.ok(fs.existsSync(snapdomPath) && fs.statSync(snapdomPath).size > 100000, 'Vendored offline snapdom.mjs must exist');
     const snapdomSrc = fs.readFileSync(snapdomPath, 'utf8');
     assert.ok(/\bsnapdom\b/.test(snapdomSrc), 'Vendored snapdom.mjs must contain snapdom export');
 
-    for (const file of ['chat-manager.js', 'chat-scroll-guard.js', 'mes-screenshot.js', 'floor-navigator.js', 'top-bar.js']) {
+    for (const file of ['chat-manager.js', 'chat-scroll-guard.js', 'mes-screenshot.js', 'floor-navigator.js', 'top-bar.js', 'story-driver.js', 'story-driver-validator.js']) {
         const src = fs.readFileSync(path.join(ROOT_DIR, file), 'utf8');
         assert.equal(src.includes('！'), false, `${file} must not contain Chinese exclamation mark`);
     }
@@ -471,7 +472,7 @@ async function runTests() {
     /* ── Gate 2: Schema v24 Migration & Default Settings ── */
     console.log('[2/6] Verify schema v24 defaults & lossless migration (default-hide cut, hideActionsRow=false, align=top)...');
     const { getSettings, DEFAULTS } = await import('../settings.js');
-    assert.equal(DEFAULTS.schemaVersion, 24);
+    assert.equal(DEFAULTS.schemaVersion, 25);
     assert.deepEqual(Array.from(DEFAULTS.hiddenActionKeys), ['cut']);
     assert.equal(DEFAULTS.screenshotEnabled, true);
     assert.equal(DEFAULTS.screenshotHideActionsRow, false);
@@ -484,7 +485,7 @@ async function runTests() {
     // Fresh install check
     hostContext.extensionSettings = {};
     const fresh = getSettings();
-    assert.equal(fresh.schemaVersion, 24);
+    assert.equal(fresh.schemaVersion, 25);
     assert.deepEqual(fresh.hiddenActionKeys, ['cut']);
     assert.equal(fresh.screenshotHideActionsRow, false);
     assert.equal(fresh.autoLatestAlignMode, 'top');
@@ -498,7 +499,7 @@ async function runTests() {
         },
     };
     const migrated = getSettings();
-    assert.equal(migrated.schemaVersion, 24);
+    assert.equal(migrated.schemaVersion, 25);
     assert.deepEqual(migrated.hiddenActionKeys, ['bookmark', 'cut'], 'Must preserve bookmark and append cut');
     assert.equal(migrated.screenshotHideActionsRow, false, 'Migrated screenshotHideActionsRow must default to false');
     assert.equal(migrated.autoLatestAlignMode, 'top', 'Migrated autoLatestAlignMode must default to top');

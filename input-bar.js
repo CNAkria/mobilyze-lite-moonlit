@@ -12,6 +12,7 @@
 
 import { log } from './logger.js';
 import { openFloorNavigator } from './floor-navigator.js';
+import { openStoryDriverDrawer, isStoryDriverActive } from './story-driver.js';
 
 const MODULE          = 'input-bar';
 const MENU_ID         = 'mlm-unified-menu';
@@ -27,6 +28,7 @@ export const DEFAULT_HIDDEN_OPTION_IDS = Object.freeze([
 
 const KNOWN_SESSION_OPTION_DEFS = Object.freeze([
     { key: '__mlm_floor_nav__',       label: '楼层预览直跳' },
+    { key: '__mlm_story_driver__',    label: '剧情推进队列' },
     { key: 'option_toggle_AN',        label: '作者注释' },
     { key: 'option_toggle_CFG',       label: 'CFG 比例' },
     { key: 'option_toggle_logprobs',  label: '词符概率' },
@@ -402,6 +404,14 @@ function collectSessionOptionItems() {
             onClick: () => openFloorNavigator(-1),
             isDanger: false,
         },
+        ...(isStoryDriverActive() ? [{
+            id: '__mlm_story_driver__',
+            key: '__mlm_story_driver__',
+            label: '剧情推进队列',
+            iconHtml: '<i class="fa-solid fa-paper-plane"></i>',
+            onClick: () => openStoryDriverDrawer('queue'),
+            isDanger: false,
+        }] : []),
         ...collectRawSessionOptionItems(),
     ];
     const hiddenSet = getActiveHiddenSet();

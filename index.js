@@ -28,6 +28,7 @@ import { activateTopBar, deactivateTopBar, refreshTopBarOffset, ensureHostTopBar
 import { configureNativeChatManagerHook, deactivateChatManager }                                                           from './chat-manager.js';
 import { activateChatScrollGuard, deactivateChatScrollGuard }                                                              from './chat-scroll-guard.js';
 import { activateMessageScreenshot, deactivateMessageScreenshot }                                                          from './mes-screenshot.js';
+import { activateStoryDriver, deactivateStoryDriver }                                                                      from './story-driver.js';
 import { activateSwipePickerFix, deactivateSwipePickerFix }                                                                from './swipe-picker-fix.js';
 import { closeFontGalleryModal }                                                                                           from './font-gallery.js';
 import { initFontManager, resolveFontValueToCss, isFontStoreHydrated, setActiveFontVaultRepo }                             from './font-manager.js';
@@ -778,6 +779,11 @@ function syncModules(settings) {
     } else {
         deactivateSwipePickerFix();
     }
+    if (active && settings.storyDriverEnabled !== false) {
+        activateStoryDriver({ getSettings, saveSettings });
+    } else {
+        deactivateStoryDriver();
+    }
     syncSlowRegexAutoAllow(active && !!settings.autoAllowSlowRegex);
 }
 
@@ -1024,7 +1030,7 @@ async function bootstrap() {
         syncSettingsDrawerUI();
         syncAll();
     }
-    log(MODULE, 'Extension v1.7.0 modular visual engine initialized');
+    log(MODULE, 'Extension v1.8.0 modular visual engine initialized');
 }
 
 export function onEnable() {
@@ -1076,6 +1082,7 @@ export function onDisable() {
     deactivateMediaBackground();
     deactivateTopBar();
     deactivateChatManager();
+    deactivateStoryDriver();
     ensureHostTopBarChildObserver(false);
     deactivateSwipePickerFix();
     syncSlowRegexAutoAllow(false);
