@@ -174,17 +174,51 @@ body.mlm-active.mlm-last-mes-beam.mlm-hazard-bar.mlm-last-beam-gen-only:is([data
     width: auto !important;
 }
 
+/* Suppress legacy custom_css 【18】 #chat .mes.last_mes::before whenever MLM beam is disabled or waiting for generation */
+body.mlm-active:not(.mlm-last-mes-beam) #chat .mes.last_mes::before,
+body.mlm-active.mlm-last-mes-beam.mlm-last-beam-gen-only:not([data-mlm-input-state="generating"]):not([data-mlm-generating="true"]) #chat .mes.last_mes::before {
+    content: none !important;
+    display: none !important;
+}
+
+/* Pure vector evenodd polygon clip-path (sub-pixel 5-point corner arcs, 0 raster mask texture allocation):
+   defeats Chromium/Skia 65536px (2^16) GPU mask-image texture overflow that turned ultra-long floors (>20k px @ 3.25x DPR) white */
 body.mlm-active.mlm-last-mes-beam:not(.mlm-last-beam-gen-only) #chat .mes.last_mes::before,
 body.mlm-active.mlm-last-mes-beam.mlm-last-beam-gen-only:is([data-mlm-input-state="generating"], [data-mlm-generating="true"]) #chat .mes.last_mes::before {
+    --_mlm-bw: var(--mlm-last-beam-width, 1.5px);
+    --_mlm-ir: max(0px, calc(var(--mlm-last-beam-radius, 10px) - var(--_mlm-bw)));
     content: "" !important;
     position: absolute !important;
     inset: 0 !important;
     border-radius: var(--mlm-last-beam-radius, 10px) !important;
-    padding: var(--mlm-last-beam-width, 1.5px) !important;
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0) border-box;
-    mask-composite: exclude;
+    padding: var(--_mlm-bw) !important;
+    -webkit-mask: none !important;
+    mask: none !important;
+    clip-path: polygon(
+        evenodd,
+        0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+        var(--_mlm-bw) calc(var(--_mlm-bw) + var(--_mlm-ir)),
+        var(--_mlm-bw) calc(100% - var(--_mlm-bw) - var(--_mlm-ir)),
+        calc(var(--_mlm-bw) + var(--_mlm-ir) * 0.134) calc(100% - var(--_mlm-bw) - var(--_mlm-ir) * 0.5),
+        calc(var(--_mlm-bw) + var(--_mlm-ir) * 0.293) calc(100% - var(--_mlm-bw) - var(--_mlm-ir) * 0.293),
+        calc(var(--_mlm-bw) + var(--_mlm-ir) * 0.5) calc(100% - var(--_mlm-bw) - var(--_mlm-ir) * 0.134),
+        calc(var(--_mlm-bw) + var(--_mlm-ir)) calc(100% - var(--_mlm-bw)),
+        calc(100% - var(--_mlm-bw) - var(--_mlm-ir)) calc(100% - var(--_mlm-bw)),
+        calc(100% - var(--_mlm-bw) - var(--_mlm-ir) * 0.5) calc(100% - var(--_mlm-bw) - var(--_mlm-ir) * 0.134),
+        calc(100% - var(--_mlm-bw) - var(--_mlm-ir) * 0.293) calc(100% - var(--_mlm-bw) - var(--_mlm-ir) * 0.293),
+        calc(100% - var(--_mlm-bw) - var(--_mlm-ir) * 0.134) calc(100% - var(--_mlm-bw) - var(--_mlm-ir) * 0.5),
+        calc(100% - var(--_mlm-bw)) calc(100% - var(--_mlm-bw) - var(--_mlm-ir)),
+        calc(100% - var(--_mlm-bw)) calc(var(--_mlm-bw) + var(--_mlm-ir)),
+        calc(100% - var(--_mlm-bw) - var(--_mlm-ir) * 0.134) calc(var(--_mlm-bw) + var(--_mlm-ir) * 0.5),
+        calc(100% - var(--_mlm-bw) - var(--_mlm-ir) * 0.293) calc(var(--_mlm-bw) + var(--_mlm-ir) * 0.293),
+        calc(100% - var(--_mlm-bw) - var(--_mlm-ir) * 0.5) calc(var(--_mlm-bw) + var(--_mlm-ir) * 0.134),
+        calc(100% - var(--_mlm-bw) - var(--_mlm-ir)) var(--_mlm-bw),
+        calc(var(--_mlm-bw) + var(--_mlm-ir)) var(--_mlm-bw),
+        calc(var(--_mlm-bw) + var(--_mlm-ir) * 0.5) calc(var(--_mlm-bw) + var(--_mlm-ir) * 0.134),
+        calc(var(--_mlm-bw) + var(--_mlm-ir) * 0.293) calc(var(--_mlm-bw) + var(--_mlm-ir) * 0.293),
+        calc(var(--_mlm-bw) + var(--_mlm-ir) * 0.134) calc(var(--_mlm-bw) + var(--_mlm-ir) * 0.5),
+        var(--_mlm-bw) calc(var(--_mlm-bw) + var(--_mlm-ir))
+    ) !important;
     pointer-events: none !important;
     opacity: var(--mlm-last-beam-opacity, 1) !important;
     filter: brightness(var(--mlm-last-beam-brightness, 1.15)) !important;
